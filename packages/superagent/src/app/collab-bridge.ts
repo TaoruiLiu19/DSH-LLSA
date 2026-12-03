@@ -20,6 +20,7 @@ import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { applyWorkerReport } from './notices.ts'
 import { localArtifactContract } from './local-tasks.ts'
 import { localArtifactReceipts, readLocalArtifact } from './local-artifacts.ts'
+import { includeObservedReviewInputs } from './artifact-review-input.ts'
 
 export interface CollabRelay { id: string; text: string }
 export interface CollabSectionReview {
@@ -32,6 +33,7 @@ export interface ReadyReviewEvidenceScope {
 export type ReadyReviewEvidenceProjector = (scope: Readonly<ReadyReviewEvidenceScope>) => Record<string, unknown> | undefined;
 export type VerifiedReadyArtifact = Omit<ReadyReviewEvidenceScope, 'sessionId'>;
 type ReadyReviewEvidence = { inputVersion: string; assignmentId: string; data: Record<string, unknown> };
+type WorkerEvidence = NonNullable<ReturnType<typeof workerEvidence>>;
 export interface HistoricalObservation {
   ref: string; ticketId: string; assignmentId: string; inputVersion: string; tool: string;
   sourceSha256: string; bytes: number; historical: true; jsonPointer: '/text';
@@ -49,7 +51,9 @@ export interface CollabReportEvent {
     historicalObservations?: HistoricalObservation[];
     workspaceVerification?: { id: string; revision: string; checks: string[] };
     readyEvidence?: ReadyReviewEvidence;
-    workerEvidence?: NonNullable<ReturnType<typeof workerEvidence>> & { sources?: ReturnType<typeof instructionExcerpts> };
+    workerEvidence?: Omit<WorkerEvidence, 'observed'> & { observed: (WorkerEvidence['observed'][number] & {
+      inputFile?: { path: string; content: string };
+    })[]; sources?: ReturnType<typeof instructionExcerpts> };
     reviewHint?: string };
 }
 export interface CollabProjectionInput {
@@ -890,6 +894,8 @@ export class CollabBridge extends Service {
                   && evidence.observed.some(observation => observation.checks?.length)) {
                   event.reviewContext.reviewHint = 'Review the complete request, report and recorded outcomes here. Use orchestrator_collab_finish when they settle the result. Read a source only for a specific missing fact, conflict or requested audit.'
                 }
+                const workspace = event.reviewContext.readyEvidence && this.localArtifactWorkspace(ticket.id)
+                if (workspace?.inputs.length) includeObservedReviewInputs(event, history, workspace.inputs)
               }
             }
           } catch { event.workerEvidenceUnavailable = true } // Optional observations cannot interrupt the original review relay.

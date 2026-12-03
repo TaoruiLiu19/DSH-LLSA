@@ -13,6 +13,7 @@ import { publishSchema } from "./publish-schema.js";
 import { createDshBackend, normalizeDshUsage } from "./dsh-adapter.js";
 import { registerHttp } from "./http.js";
 import { StreamUsageLifecycle } from "./stream-lifecycle.js";
+import { cacheRequestSettings, observeCacheReadDrop } from "./cache-read-audit.js";
 import { requestAccountingContext, requestTokenAdmission, withSharedCoordinatorAccounting } from "./accounting.js";
 import { loadRegistry } from "./load-registry.js";
 import { projectBridgeReport } from "./bridge-projection.js";
@@ -159,7 +160,11 @@ export async function apply(ctx, rawConfig = {}) {
     calls.add(callId);
   };
   const streams = new StreamUsageLifecycle({
-    recordUsage: (row) => store.recordUsage(row),
+    recordUsage: (row) => {
+      const receipt = store.recordUsage(row);
+      try { observeCacheReadDrop(store, receipt); }
+      catch (error) { manager.lastError = String(error); }
+    },
     releaseCall: (id) => manager.releaseCall(id),
     normalizeUsage: normalizeDshUsage,
   });
@@ -617,10 +622,11 @@ export async function apply(ctx, rawConfig = {}) {
           tools: options.tools ?? [],
           purpose: options.purpose ?? "agent",
           requestLimits: accountingContext.requestLimits,
+          cacheSettings: cacheRequestSettings(options),
         }),
       );
       // Accounting metadata is not sent to the model and must not inflate its input estimate.
-      const { requestLimits: _limits, ...estimatedManifest } = manifest;
+      const { requestLimits: _limits, cacheSettings: _settings, ...estimatedManifest } = manifest;
       const estimatedInputTokens = countTokens(JSON.stringify(estimatedManifest));
       const reservationMaxOutputTokens = accountingContext.requestLimits.reservationMaxOutputTokens;
       const estimate = estimatedInputTokens + reservationMaxOutputTokens;

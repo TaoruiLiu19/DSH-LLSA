@@ -80,6 +80,9 @@ export class CollaborationStore {
       CREATE INDEX IF NOT EXISTS messages_pending ON messages(status,run_id);
       CREATE TABLE IF NOT EXISTS delivery_events(seq INTEGER PRIMARY KEY AUTOINCREMENT, message_id TEXT NOT NULL REFERENCES messages(id), data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS requests(id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id), data TEXT NOT NULL);
+      CREATE INDEX IF NOT EXISTS request_agent_attempt ON requests(run_id, json_extract(data,'$.agentId'),
+        COALESCE(json_extract(data,'$.attemptId'),'root'))
+        WHERE COALESCE(json_extract(data,'$.purpose'),'agent')='agent';
       CREATE TABLE IF NOT EXISTS usage_calls(id TEXT PRIMARY KEY, run_id TEXT NOT NULL REFERENCES runs(id), provider TEXT NOT NULL, account TEXT NOT NULL, provider_request_id TEXT, data TEXT NOT NULL);
       CREATE UNIQUE INDEX IF NOT EXISTS usage_provider_id ON usage_calls(provider,account,provider_request_id) WHERE provider_request_id IS NOT NULL;
       CREATE TABLE IF NOT EXISTS work_items(id TEXT NOT NULL, run_id TEXT NOT NULL REFERENCES runs(id), data TEXT NOT NULL, PRIMARY KEY(run_id,id));
@@ -280,6 +283,27 @@ export class CollaborationStore {
     this.db.prepare('INSERT INTO requests(id,run_id,data) VALUES (?,?,?)').run(id,input.runId,json(data)); return data;
   }
   listRequests(runId) { this.#run(runId); return this.db.prepare('SELECT data FROM requests WHERE run_id=? ORDER BY rowid').all(runId).map(parse); }
+  /** Find the immediately preceding ordinary request in the same agent and attempt. */
+  previousAgentRequest(runId, callId, agentId, attemptId = 'root') {
+    const pair = this.#adjacentAgentRequest(runId, callId, agentId, attemptId, false);
+    return pair && { current: pair.anchor, previous: pair.neighbor, usage: pair.usage };
+  }
+  /** A newer request may settle before the request it followed. */
+  nextAgentRequest(runId, callId, agentId, attemptId = 'root') {
+    const pair = this.#adjacentAgentRequest(runId, callId, agentId, attemptId, true);
+    return pair && { current: pair.anchor, next: pair.neighbor, usage: pair.usage };
+  }
+  #adjacentAgentRequest(runId, callId, agentId, attemptId, after) {
+    const row = this.db.prepare(`SELECT a.data AS anchor, b.data AS neighbor, usage.data AS usage
+      FROM requests a JOIN requests b ON b.run_id=a.run_id AND b.rowid${after ? '>' : '<'}a.rowid
+      LEFT JOIN usage_calls usage ON usage.id=b.id AND usage.run_id=b.run_id
+      WHERE a.id=? AND a.run_id=? AND json_extract(b.data,'$.agentId')=?
+        AND COALESCE(json_extract(b.data,'$.attemptId'),'root')=?
+        AND COALESCE(json_extract(b.data,'$.purpose'),'agent')='agent'
+      ORDER BY b.rowid ${after ? 'ASC' : 'DESC'} LIMIT 1`).get(callId, runId, agentId, attemptId);
+    return row && { anchor: JSON.parse(String(row.anchor)), neighbor: JSON.parse(String(row.neighbor)),
+      usage: typeof row.usage === 'string' ? JSON.parse(row.usage) : null };
+  }
   coordinatorTurnStart(runId, turn, startSeq) {
     const event = this.getEvent(`admission:${runId}:${startSeq}`);
     return event?.runId === runId && event.kind === 'coordinator_turn_started' && event.payload.turn === turn ? event : undefined;
