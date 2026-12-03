@@ -1,10 +1,18 @@
 # DSH-LLSA
 
-[简体中文](README.md) · [Quick start](#quick-start) · [Reproduce the benchmark](#verification-and-development)
+[简体中文](README.md) · [Codex study](#codex-continuation-study) · [Quick start](#quick-start) · [Reproduce the benchmark](#verification-and-development)
 
 **Auditable multi-agent handoffs for DeepSeek Harness and Codex.** When each agent forwards the task, evidence, and history at every hop, multiple models pay to read the same context. Later rounds can carry those copies forward and compound the cost of coordination.
 
 LeanLink supports compact tables and run-length encoding for structured content with matching quality evidence. A cross-agent handoff can carry findings and references while the host keeps originals available for review and follow-up.
+
+## Codex continuation study
+
+[![Sending only changes lowered estimated coordinator cost by 64.91% versus a full resend in the same thread. Every arm scored 72/72.](bench/codex-continuation/codex-continuation.en.png)](bench/codex-continuation/holdout.json)
+
+On four synthetic holdout jobs, the Codex continuation candidate verified the thread and sent only changes. Against a full resend in the same thread, estimated cost using observed cache hits fell **32.01% on short jobs and 68.67% on long jobs**. Every arm earned a strict score of **72/72**.
+
+Estimates cover Codex coordinator calls. With all input repriced as cache misses, sending only changes costs **54.99% less** than same-thread full resend and **3.65% more** than starting a new thread every round. [Per-job data](bench/codex-continuation/holdout.json) · [Figure script](bench/codex-continuation/figure.py)
 
 ## Measured costs and savings
 

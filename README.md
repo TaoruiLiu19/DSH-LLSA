@@ -1,10 +1,18 @@
 # DSH-LLSA
 
-[English](README.en.md) · [快速开始](#快速开始) · [复跑基准](#验证与开发)
+[English](README.en.md) · [Codex 实验](#codex-多轮续接实验) · [快速开始](#快速开始) · [复跑基准](#验证与开发)
 
 **为 DeepSeek Harness 和 Codex 提供可核验的多智能体交接。** 每多一跳，如果 Agent 都重发任务、资料和历史，上下文就会被多个模型重复读入。后续轮次还可能继续携带这些副本，放大协调费用。
 
 LeanLink 允许经过质量验证的结构化内容使用紧凑的表格或游程编码。跨 Agent 交接可以只传结论和引用，把原文留在宿主，验收或追问时按需取回。
+
+## Codex 多轮续接实验
+
+[![原线程只发变更与重发全文的对照。协调器估费下降 64.91%，三组严格得分均为 72/72。](bench/codex-continuation/codex-continuation.zh.png)](bench/codex-continuation/holdout.json)
+
+在四道合成留出工单中，Codex 续接候选实现核对原线程后只发变更。相较同一线程每轮重发全文，按实测缓存估费，**短任务费用下降 32.01%，长任务下降 68.67%**。三组严格得分均为 **72/72**。
+
+估费仅覆盖 Codex 协调器调用。将同一批调用按输入全部未命中重算，变更组相比原线程重发全文仍低 **54.99%**，相比每轮新开线程高 **3.65%**。[逐任务数据](bench/codex-continuation/holdout.json) · [复画脚本](bench/codex-continuation/figure.py)
 
 ## 实测费用与收益
 
