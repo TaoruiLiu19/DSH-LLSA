@@ -6,7 +6,7 @@ DSH-LLSA is a local workspace for multi-agent tasks on DeepSeek Harness. The mai
 
 The combined kit is for one user on a local machine. It includes the launcher, Super-agent, the collaboration workspace with a local CSV executor, and optional web collaboration. You supply the model API configuration in Harness. Start with tasks that have clear inputs and acceptance criteria, such as field extraction, document comparison, or applying a known rule to several CSV files.
 
-[Codex split-view HUD](#codex-split-view-hud)
+[Codex work orders](#codex-work-order-continuation)
 
 ## Install and start
 
@@ -126,7 +126,7 @@ If you previously installed Web Collab through `dsh plugin`, remove that standal
 
 LeanLink keeps structured exchanges compact and stores original evidence by reference. A worker can read the input in pages, and changes to source material require review against the new input version. The parent agent still checks the result before accepting it.
 
-The optional `@dsh-llsa/hud` is a read-only overlay for Harness sessions. It shows agent activity, tools, and requests for your attention. Install it separately through the Harness plugin manager. The HUD has its own package and release cycle on npm. The repository currently contains HUD source `0.4.5`, including support for the CSV tool's alias table. [HUD installation guide](https://github.com/TaoruiLiu19/DSH-LLSA/tree/main/packages/hud#readme) · [HUD on npm](https://www.npmjs.com/package/@dsh-llsa/hud)
+The optional `@dsh-llsa/hud` is a read-only overlay for Harness sessions. It shows agent activity, tools, and requests for your attention. It is now a separate project with its own repository, version and release cycle; this repository no longer contains its source. Install it through the Harness plugin manager. [HUD repository](https://github.com/TaoruiLiu19/dsh-hud) · [HUD on npm](https://www.npmjs.com/package/@dsh-llsa/hud)
 
 HUD snapshots keep schema version 1 and select the alias table for the tools they show. Ordinary tool activity uses `aliasVersion: 1`, CSV activity uses version 2, web consultation uses version 3, batch section delegation uses version 4, batch section review uses version 5, and workspace file tools use version 6. Native tool IDs stay the same. [Alias table v1](contracts/tool-aliases-v1.json) · [v2](contracts/tool-aliases-v2.json) · [v3](contracts/tool-aliases-v3.json) · [v4](contracts/tool-aliases-v4.json) · [v5](contracts/tool-aliases-v5.json) · [v6](contracts/tool-aliases-v6.json)
 
@@ -146,9 +146,9 @@ With the same short-task score, DSH-LLSA cost about 64% less than upstream Super
 
 All 12 external framework pairs delivered. On long tasks, LeanLink reduced handoff bytes by **98.63%**, strict score went from **212/216** to **213/216**, and total model tokens rose **0.07%**. Estimated cost fell **21.63%** at observed cache rates and **2.04%** when repricing the same usage as entirely uncached. Estimates use model usage receipts, with one short-task upstream receipt missing. Handoffs shrank consistently in this sample. Cost varied with caching and the task.
 
-### Codex split-view HUD
+### Codex work-order continuation
 
-Install the separate **LeanLink for Codex** plugin from the repository source to archive subagent results and evidence references. Start the local HUD. In Codex desktop on Windows, press `Ctrl+T`, paste the address printed in the terminal, and use `Ctrl+Shift+B` to cycle to split view. The same address opens in a regular browser on your machine. Once you review and trust the plugin's hooks, the HUD shows agent relationships, work states, and requests for attention reported by Codex. [Codex installation and permissions](https://github.com/TaoruiLiu19/DSH-LLSA/blob/main/packages/codex/README.en.md)
+**LeanLink for Codex** is an optional standalone plugin. Inside Codex it archives branch results, review decisions and exact evidence references, and lets an orchestrator send follow-up questions to the verified thread of an existing work order. It ships no overlay; install the HUD above when you want one. [Codex installation and permissions](https://github.com/TaoruiLiu19/DSH-LLSA/blob/main/packages/codex/README.en.md)
 
 ### Set an optional cost budget
 
@@ -173,7 +173,7 @@ DSH_LLSA_MONEY_POLICY="$PWD/my-money-policy.json" npm start
 | `@dsh-llsa/collab` and `@dsh-llsa/superagent` | `0.4.2` |
 | `@dsh-llsa/web-collab` (disabled by default) | `0.2.2` |
 | DeepSeek Harness | `0.2.2-rc.1` |
-| Optional `@dsh-llsa/hud` source | `0.4.5` |
+| Optional `@dsh-llsa/hud` (separate repository) | `0.5.0` |
 
 The combined kit uses the locked Harness dependency set. Use `npm ci` to restore it. Treat a Harness upgrade as a compatibility change and update the launcher checks, pinned dependencies, and lockfiles together. Validate the new build, collaboration bridge, and independent install kit before making the upgraded kit available.
 
@@ -187,7 +187,6 @@ From a source checkout, after `npm ci` and with Python available, run:
 npm run check
 npm run typecheck
 npm test
-npm run check --prefix packages/hud
 npm run pack:release
 npm run verify:rebuild
 npm run verify:kit

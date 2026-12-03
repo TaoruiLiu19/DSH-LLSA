@@ -12,7 +12,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-80cbc4" alt="MIT License"></a>
   <img src="https://img.shields.io/badge/Node.js-24.11%2B-89b4fa" alt="Node.js 24.11+">
 </p>
-<p align="center"><a href="#快速开始">快速开始</a> · <a href="#第一次协作">第一次协作</a> · <a href="#认识-leanlink">认识 LeanLink</a> · <a href="#网页协作">网页协作</a> · <a href="#hud-专注视图">Harness HUD</a> · <a href="#codex-分屏-hud">Codex HUD</a> · <a href="#使用帮助">使用帮助</a></p>
+<p align="center"><a href="#快速开始">快速开始</a> · <a href="#第一次协作">第一次协作</a> · <a href="#认识-leanlink">认识 LeanLink</a> · <a href="#网页协作">网页协作</a> · <a href="#hud-专注视图">Harness HUD</a> · <a href="#codex-工单续接">Codex</a> · <a href="#使用帮助">使用帮助</a></p>
 
 ---
 
@@ -39,7 +39,7 @@ DSH-LLSA 把工单编排、Agent 协作、启动器和可选的网页协作装�
 | `@dsh-llsa/launcher` | 按锁定版本启动 DeepSeek Harness，并加载上述组件 |
 | `@dsh-llsa/web-collab` | 提供网页初审和子 Agent 咨询，默认关闭 |
 
-使用 `/orchestrator/local` 提交工单，使用 `/collab` 查看协作记录。想在 Harness 对话界面实时看 Agent 状态时，可以[单独安装 HUD](https://github.com/TaoruiLiu19/DSH-LLSA/blob/main/packages/hud/README.zh.md)。
+使用 `/orchestrator/local` 提交工单，使用 `/collab` 查看协作记录。想在 Harness 对话界面实时看 Agent 状态时，可以[单独安装 HUD](https://github.com/TaoruiLiu19/dsh-hud)。
 
 ## 快速开始
 
@@ -97,13 +97,13 @@ npm start
 
 - 按 **Esc** 返回对话，点击状态胶囊重新查看；`Ctrl/Cmd+Shift+H` 临时隐藏。
 - **HUD 自身不调用模型**；LeanLink 优化协作通信，HUD 帮你看清运行状态。准确用量仍在 `/collab` 查看。
-- 在 Harness 插件页单独安装并启用 `@dsh-llsa/hud`。开发时也可以使用源码目录 `packages/hud`。浮层显示在 Harness 会话页。
+- HUD 已独立成项目，有自己的仓库、版本和发布节奏。在 Harness 插件页安装并启用 `@dsh-llsa/hud` 即可，本仓库不再包含它的源码。
 
-→ **[HUD 安装、使用与常见问题](https://github.com/TaoruiLiu19/DSH-LLSA/blob/main/packages/hud/README.zh.md)**
+→ **[dsh-hud 仓库](https://github.com/TaoruiLiu19/dsh-hud)** · [HUD 安装、使用与常见问题](https://github.com/TaoruiLiu19/dsh-hud/blob/main/README.zh.md)
 
-### Codex 分屏 HUD
+### Codex 工单续接
 
-从仓库源码安装独立的 **LeanLink for Codex** 插件，可保存分支结果和证据引用。启动本机 HUD 后，在 Windows 的 Codex 桌面端按 `Ctrl+T`，粘贴终端打印的地址，再按 `Ctrl+Shift+B` 循环切换至分屏。也可以在本机浏览器打开该地址。审核并信任插件 Hook 后，HUD 会显示宿主上报的父子 Agent、工作状态和待确认事件。 [Codex 安装及权限说明](https://github.com/TaoruiLiu19/DSH-LLSA/blob/main/packages/codex/README.md)
+**LeanLink for Codex** 是可选的独立插件，在 Codex 中归档分支结果、验收决定和原始证据引用，并让编排程序把后续问题续接到已核验的原线程。它不包含可视化浮层；需要浮层时安装上面的 HUD。[Codex 安装及权限说明](https://github.com/TaoruiLiu19/DSH-LLSA/blob/main/packages/codex/README.md)
 
 ### 工单内置 CSV 工作流
 
@@ -127,7 +127,7 @@ npm start
 
 也可以试「对 `workflow.csv` 和 `workflow-next.csv` 使用同一个批量工作项，分别统计已报名人数。按邮箱保留报名时间最新的一条，再按地区计数。给两份产物标上第一批和第二批，验收后对比地区变化」。第一批应为北区 1、南区 2，第二批应为东区 2、南区 1。
 
-无需 API 的回归测试覆盖批次执行、产物验收和子 Agent 授权。按以上方式处理 CSV 时，确定性步骤在本机执行，模型规划、分析和验收仍会使用 token。含 CSV 工具事件的快照使用别名表 v2，识别该工具类别可使用本仓库 `packages/hud`。
+无需 API 的回归测试覆盖批次执行、产物验收和子 Agent 授权。按以上方式处理 CSV 时，确定性步骤在本机执行，模型规划、分析和验收仍会使用 token。含 CSV 工具事件的快照使用别名表 v2，识别该工具类别见 dsh-hud 仓库的别名表。
 
 已保存规则、表头映射和 MCP 等用法见 [独立 Task Reuse 使用说明](https://github.com/TaoruiLiu19/DSH-LLSA/blob/main/task-reuse/README.md)。
 
@@ -297,7 +297,7 @@ DSH_LLSA_STATE="$HOME/dsh-llsa-data" npm start
 | `@dsh-llsa/web-collab`（默认关闭） | 0.2.2 |
 | DeepSeek Harness | 0.2.2-rc.1 |
 
-四个内置组件通过组合包安装。启动器按锁文件使用指定版本的 Harness。HUD 的 npm 包单独发行，[安装与版本信息见 HUD 文档](https://github.com/TaoruiLiu19/DSH-LLSA/blob/main/packages/hud/README.zh.md)。
+四个内置组件通过组合包安装。启动器按锁文件使用指定版本的 Harness。HUD 已独立成项目，有自己的版本与发布节奏，[安装与版本信息见 dsh-hud 仓库](https://github.com/TaoruiLiu19/dsh-hud)。
 
 组合包使用基于 [DeepSeek Super-agent 研究原型](https://github.com/deepseek-ai/dsh-superagent-prototype/commit/8c32a9dc5d72c033816c6a8110b37f40cf94fba4) 的修改版。完整工单流程依赖这份修改版提供的输入版本、验收和停止恢复接口。上游发布新版后，先验证兼容性及旧状态的恢复，再随组合包更新。现有安装可继续按原锁文件运行。[上游署名与派生说明](NOTICE)
 
@@ -308,6 +308,8 @@ DSH_LLSA_STATE="$HOME/dsh-llsa-data" npm start
 ## 开发与验证
 
 ### 可视化浮窗接口（只读）
+
+本仓库保留 `contracts/` 的冻结副本，用于生产方一致性测试；契约的权威版本在 [dsh-hud](https://github.com/TaoruiLiu19/dsh-hud) 仓库，随该包一起发布。
 
 编排层已预留多智能体工作状态投影，不依赖 HUD 包，也不实现浮窗布局或动画。
 

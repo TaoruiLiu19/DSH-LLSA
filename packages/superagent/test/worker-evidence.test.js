@@ -184,12 +184,12 @@ test('projects ordered exact pass and fail IDs, plus the relative path of a writ
   const checks = [{ id: 'motion-off', passed: true }, { id: '编号.007', passed: false }]
   const packet = inspect([
     mark(1, 'v2'),
-    call(2, 'edit', 'edit'), result(3, 'edit', { path: 'packages/hud/src/focus.js', written: true }),
+    call(2, 'edit', 'edit'), result(3, 'edit', { path: 'packages/superagent/src/app/worker-evidence.ts', written: true }),
     call(4, 'verify', 'verify'), result(5, 'verify', {
       passed: false, checks: checks.map(check => ({ ...check, diagnostic: 'private diagnostic', details: { key: 'secret' } })),
     }),
   ])
-  assert.equal(packet.observed[0].writtenPath, 'packages/hud/src/focus.js')
+  assert.equal(packet.observed[0].writtenPath, 'packages/superagent/src/app/worker-evidence.ts')
   assert.deepEqual(packet.observed[1].checks, checks)
   assert.equal(packet.observed[1].returned.passed, false)
   assert.equal(packet.observed[1].arrayLengths.checks, 2)
