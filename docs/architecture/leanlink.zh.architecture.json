@@ -1,0 +1,340 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "DSH-LLSA 架构",
+    "locale": "zh-CN",
+    "output": ".archify/architecture-leanlink-editorial-20261203-142846/leanlink.zh.html",
+    "quality_profile": "showcase",
+    "visual_preset": "editorial",
+    "feedback_links": false,
+    "repository": {
+      "url": "https://github.com/TaoruiLiu19/DSH-LLSA.git",
+      "revision": "b9fee84413133a8a6a3d01174baf5b5b61aa70d1"
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "harness",
+      "type": "frontend",
+      "label": "Harness Web",
+      "sublabel": "本机工单入口",
+      "explanation": "从 /orchestrator/local 提交本机任务。",
+      "sources": [
+        {
+          "path": "packages/superagent/src/app/http.ts",
+          "line": 174,
+          "end_line": 184
+        },
+        {
+          "path": "packages/superagent/src/app/http.ts",
+          "line": 272,
+          "end_line": 288
+        }
+      ],
+      "pos": [
+        55,
+        58
+      ],
+      "size": [
+        170,
+        62
+      ]
+    },
+    {
+      "id": "superagent",
+      "type": "backend",
+      "label": "SuperAgent",
+      "sublabel": "派单与验收",
+      "explanation": "将工单交给执行会话。正式交付沿 SuperAgent 工单的报告与验收路径。",
+      "sources": [
+        {
+          "path": "packages/superagent/src/executor/dsh.ts",
+          "line": 569,
+          "end_line": 592
+        },
+        {
+          "path": "packages/superagent/src/app/collab-bridge.ts",
+          "line": 902,
+          "end_line": 940
+        }
+      ],
+      "pos": [
+        342,
+        58
+      ],
+      "size": [
+        180,
+        62
+      ]
+    },
+    {
+      "id": "workers",
+      "type": "backend",
+      "label": "DSH 子 Agent",
+      "sublabel": "执行与提交结果",
+      "explanation": "按指派执行任务，可用 collab_publish 留下证据。原生工单仍按正式报告流程交付。",
+      "sources": [
+        {
+          "path": "packages/superagent/src/executor/dsh.ts",
+          "line": 569,
+          "end_line": 592
+        },
+        {
+          "path": "packages/dsh-collab/src/index.js",
+          "line": 330,
+          "end_line": 338
+        },
+        {
+          "path": "packages/dsh-collab/src/manager.js",
+          "line": 394,
+          "end_line": 402
+        }
+      ],
+      "pos": [
+        650,
+        58
+      ],
+      "size": [
+        180,
+        62
+      ]
+    },
+    {
+      "id": "dsh-collab",
+      "type": "backend",
+      "label": "DSH Collab",
+      "sublabel": "精简交接与引用",
+      "explanation": "协作层保存工作结果及原文，并对工单报告提供适合验收的精简视图。/collab 提供本机记录与用量回执。",
+      "sources": [
+        {
+          "path": "packages/dsh-collab/src/bridge-projection.js",
+          "line": 61,
+          "end_line": 91
+        },
+        {
+          "path": "packages/dsh-collab/src/manager.js",
+          "line": 394,
+          "end_line": 422
+        },
+        {
+          "path": "packages/dsh-collab/src/http.js",
+          "line": 159,
+          "end_line": 174
+        }
+      ],
+      "pos": [
+        650,
+        216
+      ],
+      "size": [
+        180,
+        62
+      ]
+    },
+    {
+      "id": "dsh-store",
+      "type": "database",
+      "label": "DSH 本机档案",
+      "sublabel": "事件与原始产物",
+      "explanation": "协作记录在 SQLite 中，原始产物按内容哈希存入 artifacts 目录。",
+      "sources": [
+        {
+          "path": "packages/dsh-collab/src/store.js",
+          "line": 48,
+          "end_line": 76
+        },
+        {
+          "path": "packages/dsh-collab/src/store.js",
+          "line": 185,
+          "end_line": 197
+        }
+      ],
+      "pos": [
+        342,
+        216
+      ],
+      "size": [
+        180,
+        62
+      ]
+    },
+    {
+      "id": "codex",
+      "type": "frontend",
+      "label": "Codex",
+      "sublabel": "独立插件入口",
+      "explanation": "Codex 使用自己的 Agent 运行环境。LeanLink 插件在本机配置 MCP 服务来处理证据。",
+      "sources": [
+        {
+          "path": "packages/codex/README.md",
+          "line": 1,
+          "end_line": 25
+        },
+        {
+          "path": "packages/codex/.mcp.json",
+          "line": 1,
+          "end_line": 9
+        }
+      ],
+      "pos": [
+        55,
+        394
+      ],
+      "size": [
+        170,
+        62
+      ]
+    },
+    {
+      "id": "mcp",
+      "type": "backend",
+      "label": "LeanLink MCP",
+      "sublabel": "版本、结果和验收",
+      "explanation": "以工作区和工单区分数据，记录输入版本、分支结果和验收决策，也能按引用回查原文。",
+      "sources": [
+        {
+          "path": "packages/codex/leanlink/server.mjs",
+          "line": 64,
+          "end_line": 86
+        },
+        {
+          "path": "packages/codex/leanlink/store.mjs",
+          "line": 134,
+          "end_line": 169
+        },
+        {
+          "path": "packages/codex/leanlink/store.mjs",
+          "line": 171,
+          "end_line": 205
+        }
+      ],
+      "pos": [
+        342,
+        394
+      ],
+      "size": [
+        180,
+        62
+      ]
+    },
+    {
+      "id": "codex-store",
+      "type": "database",
+      "label": "Codex 本机档案",
+      "sublabel": "工单证据与历史",
+      "explanation": "MCP 将明确交给它的数据归档在独立的本机 SQLite 文件中。",
+      "sources": [
+        {
+          "path": "packages/codex/leanlink/server.mjs",
+          "line": 81,
+          "end_line": 86
+        },
+        {
+          "path": "packages/codex/leanlink/store.mjs",
+          "line": 31,
+          "end_line": 61
+        }
+      ],
+      "pos": [
+        650,
+        394
+      ],
+      "size": [
+        180,
+        62
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "DeepSeek Harness · 本机工单",
+      "wraps": [
+        "harness",
+        "superagent",
+        "workers",
+        "dsh-collab",
+        "dsh-store"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "Codex · 独立插件",
+      "wraps": [
+        "codex",
+        "mcp",
+        "codex-store"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "open-work-order",
+      "from": "harness",
+      "to": "superagent",
+      "label": "提交工单",
+      "variant": "emphasis"
+    },
+    {
+      "id": "assign-work",
+      "from": "superagent",
+      "to": "workers",
+      "label": "指派执行",
+      "variant": "emphasis"
+    },
+    {
+      "id": "publish-work",
+      "from": "workers",
+      "to": "dsh-collab",
+      "label": "提交证据",
+      "variant": "emphasis"
+    },
+    {
+      "id": "review-evidence",
+      "from": "dsh-collab",
+      "to": "superagent",
+      "label": "精简报告",
+      "variant": "dashed"
+    },
+    {
+      "id": "archive-dsh",
+      "from": "dsh-collab",
+      "to": "dsh-store",
+      "label": "存取原文"
+    },
+    {
+      "id": "codex-tools",
+      "from": "codex",
+      "to": "mcp",
+      "label": "归档和回查",
+      "variant": "emphasis"
+    },
+    {
+      "id": "archive-codex",
+      "from": "mcp",
+      "to": "codex-store",
+      "label": "版本化存取"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "交接保留出处",
+      "items": [
+        "DSH 子 Agent 交回结果与证据引用，原始产物可按需读取。",
+        "工作状态、用量和回执在本机 /collab 查阅。"
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Codex 单独运行",
+      "items": [
+        "只归档显式提交给 MCP 的内容。工作区和工单各自限定可回查的引用。"
+      ]
+    }
+  ]
+}
