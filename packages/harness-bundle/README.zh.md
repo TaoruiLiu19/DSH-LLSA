@@ -6,7 +6,7 @@
 
 ## 安装到专用 Web 配置
 
-准备 **DeepSeek Harness CLI 0.2.2-rc.1**、**Node.js 24.11+**，并确保终端能找到 **pnpm**。从 [GitHub Releases](https://github.com/TaoruiLiu19/DSH-LLSA/releases) 下载 `dsh-llsa-harness-bundle-<版本>.tgz`。
+准备 **0.2.2 系列**的 **DeepSeek Harness CLI**（测试版本 `0.2.2-rc.1`）、**Node.js 24.11+**，并确保终端能找到 **pnpm**。插件接受该基线的任意预发布版本；基线不同会拒绝加载，而不是在未验证的宿主上运行。从 [GitHub Releases](https://github.com/TaoruiLiu19/DSH-LLSA/releases) 下载 `dsh-llsa-harness-bundle-<版本>.tgz`。
 
 第一条命令会创建配置并打印配置内容，只需运行一次。如果已有名为 `llsa` 的配置，请将三条命令中的 `llsa` 都换成一个新名字，避免替换已有配置。
 

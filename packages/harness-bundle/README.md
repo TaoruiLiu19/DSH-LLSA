@@ -6,7 +6,7 @@ Run local multi-agent work orders inside your existing Harness Web installation.
 
 ## Install in a dedicated Web profile
 
-Use **DeepSeek Harness CLI 0.2.2-rc.1**, **Node.js 24.11+**, and **pnpm** on your PATH. Download the `dsh-llsa-harness-bundle-<version>.tgz` asset from [GitHub Releases](https://github.com/TaoruiLiu19/DSH-LLSA/releases).
+Use a **DeepSeek Harness CLI** in the `0.2.2` line (tested with `0.2.2-rc.1`), **Node.js 24.11+**, and **pnpm** on your PATH. The plugin accepts any `0.2.2` prerelease and refuses a different base version instead of running untested. Download the `dsh-llsa-harness-bundle-<version>.tgz` asset from [GitHub Releases](https://github.com/TaoruiLiu19/DSH-LLSA/releases).
 
 Create the profile once. If `llsa` already exists, pick a new name for all three commands. The first command replaces a profile of the same name.
 

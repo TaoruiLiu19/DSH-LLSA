@@ -16,6 +16,7 @@ test('changing the root version updates kit filename and tag together', async ()
     assert.equal(release.version, version);
     assert.equal(release.kitFilename, `dsh-llsa-${version}.tgz`);
     assert.equal(release.harnessBundleFilename, `dsh-llsa-harness-bundle-${version}.tgz`);
+    assert.equal(release.codexBundleFilename, `dsh-llsa-codex-${version}.tgz`);
     assert.equal(release.plannedTag, `v${version}`);
   }
   await writeFile(path, JSON.stringify({ version: '../bad' }));

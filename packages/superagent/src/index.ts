@@ -9,7 +9,15 @@ export const name = 'dsh-superagent'
 export const inject = ['agents', 'sessionController', 'sessionPersistence', 'workspaceRegistry', 'permissionPresets', 'tools', 'systemPrompt', 'skills', 'webServer', 'connection', 'llm', 'subprocess']
 export { Config }
 export async function apply(ctx: Context, config: DeploymentConfig): Promise<void> {
-  assertHarnessCompatibility()
+  const compatibility = assertHarnessCompatibility()
+  if (!compatibility.tested) {
+    // Supported line, untested prerelease: load, but say so once instead of failing the whole profile.
+    ctx.logger.warn(
+      'dsh-superagent is tested with DeepSeek Harness %s; running on %s. Report unexpected behaviour against this pair.',
+      '0.2.2-rc.1',
+      compatibility.version,
+    )
+  }
   const machine = machineOf(config)
   // The management panel provides its own settings UI, so disable DSH's auto-generated settings page.
   ctx.inject(['settings'], child => { child.effect(() => child.settings.configure({ auto: false }, ctx.fiber)) })

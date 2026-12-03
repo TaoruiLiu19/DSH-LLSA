@@ -6,6 +6,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { create as createTar } from 'tar';
 import { readReleaseInfo } from './release-info.mjs';
+import { buildCodexMarketplace } from './build-codex-marketplace.mjs';
 
 const release = await readReleaseInfo();
 
@@ -307,7 +308,18 @@ for (const filename of ['LICENSE', 'NOTICE']) {
   await copyFile(join(repositoryRoot, filename), join(bundlePackage, filename));
 }
 const bundleFilename = await archive(bundleStage, release.harnessBundleFilename);
-const artifactFilenames = [...packages.map(packageArtifact => packageArtifact.filename), kitFilename, bundleFilename].sort();
+
+// Codex is the third channel: a separate host with no npm dependencies. The
+// archive is the built marketplace, so a Codex user downloads one file, extracts
+// it and points `codex plugin marketplace add` at the result.
+const codexStage = join(stagingDirectory, 'codex');
+const codexPluginManifest = join(repositoryRoot, 'packages/codex/.codex-plugin/plugin.json');
+const codexVersion = JSON.parse(await readFile(codexPluginManifest, 'utf8')).version;
+if (codexVersion !== release.version) throw new Error('Codex plugin version must match the root package version');
+await buildCodexMarketplace(join(codexStage, 'package'));
+const codexFilename = await archive(codexStage, release.codexBundleFilename);
+
+const artifactFilenames = [...packages.map(packageArtifact => packageArtifact.filename), kitFilename, bundleFilename, codexFilename].sort();
 const checksums = [];
 
 for (const filename of artifactFilenames) {

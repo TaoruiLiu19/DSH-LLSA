@@ -8,5 +8,6 @@ export async function readReleaseInfo(url = new URL('../package.json', import.me
   }
   const { version } = manifest;
   return { manifest, version, kitFilename: `dsh-llsa-${version}.tgz`,
-    harnessBundleFilename: `dsh-llsa-harness-bundle-${version}.tgz`, plannedTag: `v${version}` };
+    harnessBundleFilename: `dsh-llsa-harness-bundle-${version}.tgz`,
+    codexBundleFilename: `dsh-llsa-codex-${version}.tgz`, plannedTag: `v${version}` };
 }

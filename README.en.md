@@ -1,6 +1,6 @@
 # DSH-LLSA
 
-[简体中文](README.md) · [Architecture](#architecture) · [Office workflows](#where-to-start-at-work) · [Quick start](#quick-start) · [Reproduce the benchmark](#verification-and-development)
+[简体中文](README.md) · [Architecture](#architecture) · [Office workflows](#where-to-start-at-work) · [Install](#choose-a-channel) · [Reproduce the benchmark](#verification-and-development)
 
 When several agents work together, LeanLink lets them hand off short findings and links to the evidence. The originals stay available for review and follow-up, and validated structured records can travel in a more compact format. LeanLink works with DeepSeek Harness and is available as a standalone Codex plugin.
 
@@ -13,7 +13,7 @@ When several agents work together, LeanLink lets them hand off short findings an
 
 In DSH, SuperAgent dispatches and reviews work while LeanLink handles compact handoffs and preserves evidence. In Codex, agents use a local MCP server to archive branch results and reviews. Each host keeps its own local archive.
 
-[Download the interactive map](docs/architecture/leanlink.en.html?raw=true) and open it in a browser to follow handoffs or inspect a node’s source. [Run a task in Harness](#quick-start) · [Install the Codex plugin](packages/codex/README.en.md#install)
+[Download the interactive map](docs/architecture/leanlink.en.html?raw=true) and open it in a browser to follow handoffs or inspect a node’s source. [Run a task in Harness](#choose-a-channel) · [Install the Codex plugin](packages/codex/README.en.md#install)
 
 ## Keep the work order, send the changes
 
@@ -90,9 +90,30 @@ Strict score was 212/216 → 213/216. Costs are usage-based estimates. See the [
 - If you need to compare several sources, let agents read them separately and bring back the differences with citations. Try it on a small task you know well and check the results and estimated cost.
 - When making several rounds of changes to a file, check what each round produces. In the DSH long-task experiment above, strict delivery was limited. Cache hits and retries can change the total cost.
 
-## Quick start
+## Choose a channel
 
-Check the Node.js and npm requirements in [package.json](package.json#L7), then install from source.
+All three channels share one version number. Install one of them.
+
+| You have | Download | Install | Requires |
+| --- | ---: | --- | --- |
+| No DSH yet, or you want a pinned version | about 250 MB (0.7 MB archive + dependencies) | Kit `dsh-llsa-<version>.tgz` | Node.js 24.11+, npm 11+ |
+| A working DSH Web install | about 12 MB (0.4 MB archive + dependencies) | Plugin `dsh-llsa-harness-bundle-<version>.tgz` | DSH 0.2.2 line; `@deepseek-ai/*` resolvable in the profile |
+| Codex only | 73 KB (23 KB archive, no dependencies) | Plugin `dsh-llsa-codex-<version>.tgz` | Node.js; no DSH |
+
+All three archives sit under one [GitHub Releases](https://github.com/TaoruiLiu19/DSH-LLSA/releases) version next to `SHA256SUMS`. Replace `<version>` with that version; it is `0.4.2` today.
+
+### A. Kit with its own Harness (about 250 MB)
+
+Use this on a first install, or when you want an environment that does not drift with a host upgrade. It installs the pinned Harness from its lockfile and does not share anything with a DSH already on the machine.
+
+```sh
+tar -xzf dsh-llsa-0.4.2.tgz
+cd package
+npm ci
+npm start
+```
+
+Building from source works too:
 
 ```sh
 git clone https://github.com/TaoruiLiu19/DSH-LLSA.git
@@ -103,14 +124,31 @@ npm start
 ```
 
 1. Open the local authentication link printed in the terminal and configure the model in Harness.
-2. Go to `/orchestrator/local` on the same host. Submit a small, verifiable task with clear output and acceptance requirements.
+2. Go to `/orchestrator/local` on the same host and submit a small, verifiable task with clear output and acceptance requirements.
 3. Inspect the run at `/collab` and download accepted files from the task page. For file delivery, specify relative workspace output paths and attach source material as read-only input.
 
-If you already use Harness Web, see the [bundle installation guide](packages/harness-bundle/README.md). See [GitHub Releases](https://github.com/TaoruiLiu19/DSH-LLSA/releases) for packaged builds.
+### B. Existing DSH: install as a plugin (about 12 MB)
 
-### Use the same protocol in Codex
+Reuse the Harness you already run and add only the collaboration layer. If the host version does not match, fall back to the kit above.
 
-DSH and Codex use the LeanLink protocol for versioned work records, concise results, and references to originals. DSH integrates with Harness work orders and the collaboration page. Codex uses a local plugin and MCP tools for archiving and step retrieval while Codex still schedules agents. Each host manages its own state, permissions, and usage. See the [LeanLink for Codex guide](packages/codex/README.en.md).
+```sh
+dsh plugin --profile llsa add "<absolute path>/dsh-llsa-harness-bundle-0.4.2.tgz"
+dsh --profile llsa --host 127.0.0.1 --port 3095 --no-open
+```
+
+See the [bundle installation guide](packages/harness-bundle/README.md). The plugin declares the peer range `>=0.2.2-rc.1 <0.3.0`: prereleases of that base load, a different base refuses to start rather than run against an unverified host.
+
+### C. Codex only: local plugin (73 KB)
+
+No DSH needed. This archive holds an MCP server, a skill and the plugin manifest, with no npm dependencies.
+
+```sh
+tar -xzf dsh-llsa-codex-0.4.2.tgz
+codex plugin marketplace add ./package
+codex plugin add leanlink-codex@dsh-llsa-codex
+```
+
+DSH and Codex both keep versioned work records, concise results and references to originals under the LeanLink protocol, but each host schedules agents and owns its own state, permissions and usage. See the [LeanLink for Codex guide](packages/codex/README.en.md).
 
 ## Audit your costs
 

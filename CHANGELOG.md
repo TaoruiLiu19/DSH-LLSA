@@ -1,5 +1,14 @@
 # Changelog
 
+## 未发布 — 三条分发通道
+
+- `pack:release` 现在产出三个面向不同用户的归档，共用同一个版本号：整包 `dsh-llsa-<版本>.tgz`、宿主插件 `dsh-llsa-harness-bundle-<版本>.tgz`、Codex 插件 `dsh-llsa-codex-<版本>.tgz`。CI 的上传与跨平台比对自动覆盖新归档。
+- 新增 Codex 归档（约 23 KB，无 npm 依赖）：构建好的本机市场目录，解压后用 `codex plugin marketplace add` 安装，不需要 DSH。
+- `packages/codex/.codex-plugin/plugin.json` 的版本与根版本对齐，打包时会校验，避免出现通道版本漂移。
+- `harness-bundle` 不再锁死宿主版本：peer 与 `engines.dsh` 改为 `>=0.2.2-rc.1 <0.3.0`，同一基线的预发布版本可以直接加载；组件不再因为 `0.2.2-rc.5` 这类补丁版本而拒绝启动。
+- 兼容性守卫改为按基线判定：`0.2.2` 系列的任意预发布可以加载，未测试过的版本只记一条警告；跨基线仍然拒绝启动。
+- README 中英双版增加“选择安装方式”表：按是否已有 DSH、是否只用 Codex 给出下载量、装什么、前提。
+
 ## 未发布 — HUD 独立成项目
 
 - `@dsh-llsa/hud` 及其开发历史移出本仓库，成为独立项目 [dsh-hud](https://github.com/TaoruiLiu19/dsh-hud)。它有自己的版本（0.5.0 起）、仓库、CI 与发布节奏；本仓库不再包含 HUD 源码，也不再在 CI 中检查它。
