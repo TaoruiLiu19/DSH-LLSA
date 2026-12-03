@@ -8,10 +8,10 @@
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/architecture/leanlink.zh.dark.svg">
-  <img src="docs/architecture/leanlink.zh.light.svg" alt="DSH-LLSA 架构。Harness 工单由 SuperAgent 调度，DSH Collab 保存证据与短引用。Codex 通过独立的 LeanLink MCP 归档和回查。">
+  <img src="docs/architecture/leanlink.zh.light.svg" alt="DSH-LLSA 架构。Harness 工单由 SuperAgent 调度，DSH Collab 保存证据与短引用。其他宿主通过同一个 LeanLink MCP 归档和回查。">
 </picture>
 
-在 DSH 里，SuperAgent 派单、验收，LeanLink 负责精简交接和保留证据。在 Codex 里，Agent 通过本机 MCP 保存分支结果和验收记录。两条路径各有自己的本机档案。
+在 DSH 里，SuperAgent 派单、验收，LeanLink 负责精简交接和保留证据。在 Codex、WorkBuddy 这类其他宿主里，Agent 通过同一个本机 MCP 保存分支结果和验收记录。DSH 有独立的工单档案，其他宿主共用一份 LeanLink 归档。
 
 [下载交互图](docs/architecture/leanlink.zh.html?raw=true)后用浏览器打开，可点开节点看源码，也能沿箭头追踪交接。[在 Harness 跑一个工单](#选择安装方式) · [安装 Codex 插件](packages/codex/README.md#安装) · [在 WorkBuddy 中试用](https://llsa-collab-tool.app.workbuddy.host/?sharecode=3OOYNBI2HL)
 

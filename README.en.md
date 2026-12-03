@@ -8,10 +8,10 @@ When several agents work together, LeanLink lets them hand off short findings an
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/architecture/leanlink.en.dark.svg">
-  <img src="docs/architecture/leanlink.en.light.svg" alt="DSH-LLSA architecture. SuperAgent dispatches Harness work, DSH Collab keeps evidence and references, and Codex uses a standalone LeanLink MCP archive.">
+  <img src="docs/architecture/leanlink.en.light.svg" alt="DSH-LLSA architecture. SuperAgent dispatches Harness work, DSH Collab keeps evidence and references, and other hosts use the same LeanLink MCP archive.">
 </picture>
 
-In DSH, SuperAgent dispatches and reviews work while LeanLink handles compact handoffs and preserves evidence. In Codex, agents use a local MCP server to archive branch results and reviews. Each host keeps its own local archive.
+In DSH, SuperAgent dispatches and reviews work while LeanLink handles compact handoffs and preserves evidence. Through Codex, WorkBuddy and other hosts, agents use the same local MCP server to archive branch results and reviews. DSH keeps its own ticket archive; the other hosts share one LeanLink archive.
 
 [Download the interactive map](docs/architecture/leanlink.en.html?raw=true) and open it in a browser to follow handoffs or inspect a node’s source. [Run a task in Harness](#choose-a-channel) · [Install the Codex plugin](packages/codex/README.en.md#install) · [Try it in WorkBuddy](https://llsa-collab-tool.app.workbuddy.host/?sharecode=3OOYNBI2HL)
 

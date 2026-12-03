@@ -163,11 +163,11 @@
       ]
     },
     {
-      "id": "codex",
+      "id": "hosts",
       "type": "frontend",
-      "label": "Codex",
-      "sublabel": "独立插件入口",
-      "explanation": "Codex 使用自己的 Agent 运行环境。LeanLink 插件在本机配置 MCP 服务来处理证据。",
+      "label": "其他宿主",
+      "sublabel": "Codex · WorkBuddy · MCP",
+      "explanation": "Codex、WorkBuddy 和其它 MCP 客户端各自运行自己的 Agent，接入 LeanLink 的方式相同：在本机配置里注册同一个 MCP 服务。",
       "sources": [
         {
           "path": "packages/codex/README.md",
@@ -222,11 +222,11 @@
       ]
     },
     {
-      "id": "codex-store",
+      "id": "mcp-store",
       "type": "database",
-      "label": "Codex 本机档案",
-      "sublabel": "工单证据与历史",
-      "explanation": "MCP 将明确交给它的数据归档在独立的本机 SQLite 文件中。",
+      "label": "LeanLink 本机档案",
+      "sublabel": "版本与原文（共用）",
+      "explanation": "各宿主经同一个 MCP 服务写入同一份本机 SQLite，按工作区和工单区分可回查的引用。",
       "sources": [
         {
           "path": "packages/codex/leanlink/server.mjs",
@@ -263,11 +263,11 @@
     },
     {
       "kind": "region",
-      "label": "Codex · 独立插件",
+      "label": "其他宿主 · 本机 MCP",
       "wraps": [
-        "codex",
+        "hosts",
         "mcp",
-        "codex-store"
+        "mcp-store"
       ]
     }
   ],
@@ -308,7 +308,7 @@
     },
     {
       "id": "codex-tools",
-      "from": "codex",
+      "from": "hosts",
       "to": "mcp",
       "label": "归档和回查",
       "variant": "emphasis"
@@ -316,7 +316,7 @@
     {
       "id": "archive-codex",
       "from": "mcp",
-      "to": "codex-store",
+      "to": "mcp-store",
       "label": "版本化存取"
     }
   ],
@@ -331,9 +331,10 @@
     },
     {
       "dot": "cyan",
-      "title": "Codex 单独运行",
+      "title": "其他宿主如何接入",
       "items": [
-        "只归档显式提交给 MCP 的内容。工作区和工单各自限定可回查的引用。"
+        "只归档显式提交给 MCP 的内容；工作区和工单各自限定可回查的引用。",
+        "Codex 插件、WorkBuddy 一键脚本和任意 MCP 客户端共用同一份归档。"
       ]
     }
   ]

@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>DSH-LLSA · LeanLink 多智能体协作</title>
-  <meta name="description" content="多个 Agent 分工，只传结论和证据引用。原文留在本地随时回查，支持 WorkBuddy、Codex 和通用 MCP 宿主。">
+  <meta name="description" content="多个 Agent 分工，只传结论和证据引用。原文留在本地随时回查，面向 DSH 端与其他端（WorkBuddy、通用 MCP 宿主等）。">
   <style>
     :root {
       --bg: #f7fafb;
@@ -125,8 +125,9 @@
     <div class="hero">
       <div>
         <span class="tag">v0.4.2 · 多智能体协作</span>
+        <span class="tag" style="margin-left:8px">本页为静态演示</span>
         <h1>多个 Agent 分工，<br><em>只传结论和证据</em></h1>
-        <p class="lead">LeanLink 保留分支机构结果、验收记录和原始资料。下一位 Agent 只收到短引用，需要时再按引用回查原文。DeepSeek Harness、Codex 和 WorkBuddy 可以接入同一套协作闭环。</p>
+        <p class="lead">LeanLink 保留分支机构结果、验收记录和原始资料。下一位 Agent 只收到短引用，需要时再按引用回查原文。DSH 端与其他端（WorkBuddy、通用 MCP 宿主等）都能接入同一套协作闭环。</p>
         <div class="actions">
           <a class="btn primary" href="#start">在 WorkBuddy 中使用</a>
           <a class="btn ghost" href="#bench">看实测数据</a>
@@ -155,7 +156,7 @@
       <div class="arch" style="margin-top:18px">
         <picture>
           <source media="(prefers-color-scheme: dark)" srcset="assets/arch-dark.svg">
-          <img src="assets/arch-light.svg" alt="DSH-LLSA 架构：Harness 工单由 SuperAgent 调度，DSH Collab 保存证据与短引用，Codex 通过 LeanLink MCP 归档和回查。">
+          <img src="assets/arch-light.svg" alt="DSH-LLSA 架构：DSH 端由 SuperAgent 调度，DSH Collab 保存证据与短引用；其他端通过 LeanLink MCP 归档和回查。">
         </picture>
       </div>
     </section>
@@ -170,26 +171,26 @@
           </thead>
           <tbody>
             <tr><td>协作税（多 Agent ÷ 单 Agent 费用）</td><td>≥9.75×</td><td>3.52×</td><td>约 9.8× → 3.5×</td></tr>
-            <tr><td>Codex 续工单估费（只发改动 vs 重发全文）</td><td>基准</td><td>—</td><td>降低 64.91%</td></tr>
+            <tr><td>续工单估费（实测于 Codex，只发改动 vs 重发全文）</td><td>基准</td><td>—</td><td>降低 64.91%</td></tr>
             <tr><td>引用化交接字节数</td><td>205,706</td><td>2,808</td><td>降低 98.63%</td></tr>
             <tr><td>长任务严格得分（只发改动）</td><td colspan="2">72 / 72</td><td>三组一致</td></tr>
           </tbody>
         </table>
       </div>
       <div class="figures">
-        <img src="assets/continuation.png" alt="Codex 续工单费用对照图">
+        <img src="assets/continuation.png" alt="其他端续工单费用对照图，实测于 Codex">
         <img src="assets/office-fit.png" alt="办公任务适配度雷达图">
       </div>
     </section>
 
     <section id="multi">
       <h2>一套核心，多端可用</h2>
-      <p class="sub">协作内核是标准 MCP over stdio 服务，不绑定宿主。各端只做薄适配。</p>
+      <p class="sub">架构上分成两端：DSH 端用完整协作栈；其他端共用同一个 LeanLink MCP 内核，只做薄适配。</p>
       <div class="endpoints">
-        <div class="endpoint"><b>WorkBuddy</b><span>一键安装脚本 + 协作技能 + "LLSA 协作团"专家，点推荐提示词即可开工。</span></div>
-        <div class="endpoint"><b>Codex</b><span>插件市场安装 leanlink-codex，含 MCP 与技能，支持原线程续接。</span></div>
-        <div class="endpoint"><b>通用 MCP 宿主</b><span>任何支持本地 MCP 的 Agent 宿主，注册 server.mjs 即可调用 5 个工具。</span></div>
-        <div class="endpoint"><b>DSH Harness</b><span>dsh-collab / SuperAgent 完整栈，含费用记账、验收面板与 HUD 快照。</span></div>
+        <div class="endpoint"><b>DSH 端</b><span>Harness + dsh-collab / SuperAgent 完整栈，含费用记账、验收面板与 HUD 快照。</span></div>
+        <div class="endpoint"><b>其他端 · WorkBuddy</b><span>一键安装脚本 + 协作技能 + "LLSA 协作团"专家，点推荐提示词即可开工。</span></div>
+        <div class="endpoint"><b>其他端 · 插件宿主</b><span>以 Codex 插件为代表，含 MCP 与技能，支持原线程续接。</span></div>
+        <div class="endpoint"><b>其他端 · 通用 MCP</b><span>任何支持本地 MCP 的 Agent 宿主，注册 server.mjs 即可调用 5 个工具。</span></div>
       </div>
       <pre><code>{
   "mcpServers": {

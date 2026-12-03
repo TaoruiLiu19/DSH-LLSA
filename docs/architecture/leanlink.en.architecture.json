@@ -163,11 +163,11 @@
       ]
     },
     {
-      "id": "codex",
+      "id": "hosts",
       "type": "frontend",
-      "label": "Codex",
-      "sublabel": "Standalone plugin",
-      "explanation": "Codex uses its own agent runtime. The LeanLink plugin configures a local MCP server for evidence.",
+      "label": "Other hosts",
+      "sublabel": "Codex · WorkBuddy · MCP",
+      "explanation": "Codex, WorkBuddy and any other MCP client each run their own agents and attach the same way: register the same local MCP server.",
       "sources": [
         {
           "path": "packages/codex/README.md",
@@ -222,11 +222,11 @@
       ]
     },
     {
-      "id": "codex-store",
+      "id": "mcp-store",
       "type": "database",
-      "label": "Codex local archive",
-      "sublabel": "Evidence and history",
-      "explanation": "MCP archives the material supplied to it in its own local SQLite file.",
+      "label": "LeanLink local archive",
+      "sublabel": "Versions and originals (shared)",
+      "explanation": "Every host writes through the same MCP server into one local SQLite file, scoped by workspace and run.",
       "sources": [
         {
           "path": "packages/codex/leanlink/server.mjs",
@@ -263,11 +263,11 @@
     },
     {
       "kind": "region",
-      "label": "Codex · standalone plugin",
+      "label": "Other hosts · local MCP",
       "wraps": [
-        "codex",
+        "hosts",
         "mcp",
-        "codex-store"
+        "mcp-store"
       ]
     }
   ],
@@ -308,7 +308,7 @@
     },
     {
       "id": "codex-tools",
-      "from": "codex",
+      "from": "hosts",
       "to": "mcp",
       "label": "Call MCP tools",
       "variant": "emphasis"
@@ -316,7 +316,7 @@
     {
       "id": "archive-codex",
       "from": "mcp",
-      "to": "codex-store",
+      "to": "mcp-store",
       "label": "Read / write"
     }
   ],
@@ -331,9 +331,10 @@
     },
     {
       "dot": "cyan",
-      "title": "Codex runs independently",
+      "title": "How other hosts attach",
       "items": [
-        "The archive stores what agents explicitly send through MCP. Workspace and run scope limit what a reference can open."
+        "The archive stores what agents explicitly send through MCP. Workspace and run scope limit what a reference can open.",
+        "The Codex plugin, the WorkBuddy installer and any MCP client share one archive."
       ]
     }
   ]
