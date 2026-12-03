@@ -1,8 +1,19 @@
 # DSH-LLSA
 
-[简体中文](README.md) · [Office workflows](#where-to-start-at-work) · [Quick start](#quick-start) · [Reproduce the benchmark](#verification-and-development)
+[简体中文](README.md) · [Architecture](#architecture) · [Office workflows](#where-to-start-at-work) · [Quick start](#quick-start) · [Reproduce the benchmark](#verification-and-development)
 
 When several agents work together, LeanLink lets them hand off short findings and links to the evidence. The originals stay available for review and follow-up, and validated structured records can travel in a more compact format. LeanLink works with DeepSeek Harness and is available as a standalone Codex plugin.
+
+## Architecture
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture/leanlink.en.dark.svg">
+  <img src="docs/architecture/leanlink.en.light.svg" alt="DSH-LLSA architecture. SuperAgent dispatches Harness work, DSH Collab keeps evidence and references, and Codex uses a standalone LeanLink MCP archive.">
+</picture>
+
+In DSH, SuperAgent dispatches and reviews work while LeanLink handles compact handoffs and preserves evidence. In Codex, agents use a local MCP server to archive branch results and reviews. Each host keeps its own local archive.
+
+[Download the interactive map](docs/architecture/leanlink.en.html?raw=true) and open it in a browser to follow handoffs or inspect a node’s source. [Run a task in Harness](#quick-start) · [Install the Codex plugin](packages/codex/README.en.md#install)
 
 ## Keep the work order, send the changes
 
@@ -113,7 +124,7 @@ npm run estimate -- "Compare the records and cite the source of each discrepancy
 
 **Compare your own tasks.** Use the [custom benchmark template](bench/custom/README.md) to grade equivalent deliverables and generate a local table of cost, coordination tax, and completion.
 
-## Architecture
+## Packages
 
 | Package | Role |
 | --- | --- |

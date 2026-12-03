@@ -1,8 +1,19 @@
 # DSH-LLSA
 
-[English](README.en.md) · [适用场景](#从哪类办公任务开始) · [快速开始](#快速开始) · [复跑基准](#验证与开发)
+[English](README.en.md) · [架构](#架构) · [适用场景](#从哪类办公任务开始) · [快速开始](#快速开始) · [复跑基准](#验证与开发)
 
 多个 Agent 一起做事时，可以先把简短结论和证据引用交给下一位。LeanLink 会保留原始资料，有疑问时随时回查。通过质量验证的结构化记录也可以用更紧凑的格式传递。DeepSeek Harness 和 Codex 都能用，Codex 插件可以独立安装。
+
+## 架构
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture/leanlink.zh.dark.svg">
+  <img src="docs/architecture/leanlink.zh.light.svg" alt="DSH-LLSA 架构。Harness 工单由 SuperAgent 调度，DSH Collab 保存证据与短引用。Codex 通过独立的 LeanLink MCP 归档和回查。">
+</picture>
+
+在 DSH 里，SuperAgent 派单、验收，LeanLink 负责精简交接和保留证据。在 Codex 里，Agent 通过本机 MCP 保存分支结果和验收记录。两条路径各有自己的本机档案。
+
+[下载交互图](docs/architecture/leanlink.zh.html?raw=true)后用浏览器打开，可点开节点看源码，也能沿箭头追踪交接。[在 Harness 跑一个工单](#快速开始) · [安装 Codex 插件](packages/codex/README.md#安装)
 
 ## 同一个工单，后续只发改动
 
@@ -113,7 +124,7 @@ npm run estimate -- "对照两份记录，按条给出差异与出处" --output-
 
 **对比你自己的任务。** 使用 [自定义基准模板](bench/custom/README.md)，对匹配的成品按同一规则打分，并生成费用、协作税和完成度表。
 
-## 架构
+## 各组件做什么
 
 | 包 | 职责 |
 | --- | --- |

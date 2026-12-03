@@ -1,0 +1,340 @@
+{
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "DSH-LLSA architecture",
+    "locale": "en",
+    "output": ".archify/architecture-leanlink-20261203-141503/leanlink.en.html",
+    "quality_profile": "showcase",
+    "visual_preset": "blueprint",
+    "feedback_links": false,
+    "repository": {
+      "url": "https://github.com/TaoruiLiu19/DSH-LLSA.git",
+      "revision": "b9fee84413133a8a6a3d01174baf5b5b61aa70d1"
+    }
+  },
+  "layout": {
+    "mode": "auto"
+  },
+  "components": [
+    {
+      "id": "harness",
+      "type": "frontend",
+      "label": "Harness Web",
+      "sublabel": "Local task entry",
+      "explanation": "Submit a local task at /orchestrator/local.",
+      "sources": [
+        {
+          "path": "packages/superagent/src/app/http.ts",
+          "line": 174,
+          "end_line": 184
+        },
+        {
+          "path": "packages/superagent/src/app/http.ts",
+          "line": 272,
+          "end_line": 288
+        }
+      ],
+      "pos": [
+        55,
+        58
+      ],
+      "size": [
+        170,
+        62
+      ]
+    },
+    {
+      "id": "superagent",
+      "type": "backend",
+      "label": "SuperAgent",
+      "sublabel": "Dispatch and review",
+      "explanation": "Assigns work to an execution session. Formal delivery follows the SuperAgent ticket’s reporting and review path.",
+      "sources": [
+        {
+          "path": "packages/superagent/src/executor/dsh.ts",
+          "line": 569,
+          "end_line": 592
+        },
+        {
+          "path": "packages/superagent/src/app/collab-bridge.ts",
+          "line": 902,
+          "end_line": 940
+        }
+      ],
+      "pos": [
+        342,
+        58
+      ],
+      "size": [
+        180,
+        62
+      ]
+    },
+    {
+      "id": "workers",
+      "type": "backend",
+      "label": "DSH workers",
+      "sublabel": "Execute and report",
+      "explanation": "Execute the assigned work and use collab_publish to record evidence. Native tickets still use their formal reporting path.",
+      "sources": [
+        {
+          "path": "packages/superagent/src/executor/dsh.ts",
+          "line": 569,
+          "end_line": 592
+        },
+        {
+          "path": "packages/dsh-collab/src/index.js",
+          "line": 330,
+          "end_line": 338
+        },
+        {
+          "path": "packages/dsh-collab/src/manager.js",
+          "line": 394,
+          "end_line": 402
+        }
+      ],
+      "pos": [
+        650,
+        58
+      ],
+      "size": [
+        180,
+        62
+      ]
+    },
+    {
+      "id": "dsh-collab",
+      "type": "backend",
+      "label": "DSH Collab",
+      "sublabel": "Compact handoffs",
+      "explanation": "Stores results and originals and can project a compact view of a work report for review. The local /collab page exposes records and usage receipts.",
+      "sources": [
+        {
+          "path": "packages/dsh-collab/src/bridge-projection.js",
+          "line": 61,
+          "end_line": 91
+        },
+        {
+          "path": "packages/dsh-collab/src/manager.js",
+          "line": 394,
+          "end_line": 422
+        },
+        {
+          "path": "packages/dsh-collab/src/http.js",
+          "line": 159,
+          "end_line": 174
+        }
+      ],
+      "pos": [
+        650,
+        216
+      ],
+      "size": [
+        180,
+        62
+      ]
+    },
+    {
+      "id": "dsh-store",
+      "type": "database",
+      "label": "DSH local archive",
+      "sublabel": "Events and artifacts",
+      "explanation": "SQLite keeps collaboration records. Original artifacts are stored by content hash in the artifacts directory.",
+      "sources": [
+        {
+          "path": "packages/dsh-collab/src/store.js",
+          "line": 48,
+          "end_line": 76
+        },
+        {
+          "path": "packages/dsh-collab/src/store.js",
+          "line": 185,
+          "end_line": 197
+        }
+      ],
+      "pos": [
+        342,
+        216
+      ],
+      "size": [
+        180,
+        62
+      ]
+    },
+    {
+      "id": "codex",
+      "type": "frontend",
+      "label": "Codex",
+      "sublabel": "Standalone plugin",
+      "explanation": "Codex uses its own agent runtime. The LeanLink plugin configures a local MCP server for evidence.",
+      "sources": [
+        {
+          "path": "packages/codex/README.md",
+          "line": 1,
+          "end_line": 25
+        },
+        {
+          "path": "packages/codex/.mcp.json",
+          "line": 1,
+          "end_line": 9
+        }
+      ],
+      "pos": [
+        55,
+        394
+      ],
+      "size": [
+        170,
+        62
+      ]
+    },
+    {
+      "id": "mcp",
+      "type": "backend",
+      "label": "LeanLink MCP",
+      "sublabel": "Versions and review",
+      "explanation": "Records input versions, branch results, and review decisions by workspace and run. It can retrieve exact saved material by reference.",
+      "sources": [
+        {
+          "path": "packages/codex/leanlink/server.mjs",
+          "line": 64,
+          "end_line": 86
+        },
+        {
+          "path": "packages/codex/leanlink/store.mjs",
+          "line": 134,
+          "end_line": 169
+        },
+        {
+          "path": "packages/codex/leanlink/store.mjs",
+          "line": 171,
+          "end_line": 205
+        }
+      ],
+      "pos": [
+        342,
+        394
+      ],
+      "size": [
+        180,
+        62
+      ]
+    },
+    {
+      "id": "codex-store",
+      "type": "database",
+      "label": "Codex local archive",
+      "sublabel": "Evidence and history",
+      "explanation": "MCP archives the material supplied to it in its own local SQLite file.",
+      "sources": [
+        {
+          "path": "packages/codex/leanlink/server.mjs",
+          "line": 81,
+          "end_line": 86
+        },
+        {
+          "path": "packages/codex/leanlink/store.mjs",
+          "line": 31,
+          "end_line": 61
+        }
+      ],
+      "pos": [
+        650,
+        394
+      ],
+      "size": [
+        180,
+        62
+      ]
+    }
+  ],
+  "boundaries": [
+    {
+      "kind": "region",
+      "label": "DeepSeek Harness · local tickets",
+      "wraps": [
+        "harness",
+        "superagent",
+        "workers",
+        "dsh-collab",
+        "dsh-store"
+      ]
+    },
+    {
+      "kind": "region",
+      "label": "Codex · standalone plugin",
+      "wraps": [
+        "codex",
+        "mcp",
+        "codex-store"
+      ]
+    }
+  ],
+  "connections": [
+    {
+      "id": "open-work-order",
+      "from": "harness",
+      "to": "superagent",
+      "label": "Submit ticket",
+      "variant": "emphasis"
+    },
+    {
+      "id": "assign-work",
+      "from": "superagent",
+      "to": "workers",
+      "label": "Assign work",
+      "variant": "emphasis"
+    },
+    {
+      "id": "publish-work",
+      "from": "workers",
+      "to": "dsh-collab",
+      "label": "Publish evidence",
+      "variant": "emphasis"
+    },
+    {
+      "id": "review-evidence",
+      "from": "dsh-collab",
+      "to": "superagent",
+      "label": "Compact report",
+      "variant": "dashed"
+    },
+    {
+      "id": "archive-dsh",
+      "from": "dsh-collab",
+      "to": "dsh-store",
+      "label": "Archive / read"
+    },
+    {
+      "id": "codex-tools",
+      "from": "codex",
+      "to": "mcp",
+      "label": "Call MCP tools",
+      "variant": "emphasis"
+    },
+    {
+      "id": "archive-codex",
+      "from": "mcp",
+      "to": "codex-store",
+      "label": "Read / write"
+    }
+  ],
+  "cards": [
+    {
+      "dot": "cyan",
+      "title": "Handoffs keep evidence available",
+      "items": [
+        "DSH workers hand over findings and evidence references. Original artifacts stay available on demand.",
+        "Inspect run status and usage receipts in the local /collab page."
+      ]
+    },
+    {
+      "dot": "cyan",
+      "title": "Codex runs independently",
+      "items": [
+        "The archive stores what agents explicitly send through MCP. Workspace and run scope limit what a reference can open."
+      ]
+    }
+  ]
+}
