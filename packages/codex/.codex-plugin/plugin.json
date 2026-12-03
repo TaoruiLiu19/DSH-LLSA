@@ -1,6 +1,6 @@
 {
   "name": "leanlink-codex",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Compact Codex agent handoffs, immutable step history, and a read-only collaboration HUD.",
   "repository": "https://github.com/TaoruiLiu19/DSH-LLSA",
   "license": "MIT",

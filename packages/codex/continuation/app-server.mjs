@@ -1,0 +1,406 @@
+/** Present a real standalone user-message boundary to the signed-in Codex runtime. */
+import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { EventEmitter } from 'node:events';
+import { resolve } from 'node:path';
+import { createInterface } from 'node:readline';
+
+const instructions = resolve(import.meta.dirname, 'model-instructions.txt');
+const quietItem = new Set(['userMessage', 'agentMessage', 'reasoning', 'plan']);
+const sha256 = text => createHash('sha256').update(text).digest('hex');
+export const isTerminalFailure = status => status === 'failed' || status === 'interrupted';
+const safeConfig = {
+  forced_login_method: 'chatgpt',
+  model_provider: 'leanlink_https',
+  'model_providers.leanlink_https.name': 'OpenAI',
+  'model_providers.leanlink_https.wire_api': 'responses',
+  'model_providers.leanlink_https.requires_openai_auth': true,
+  'model_providers.leanlink_https.supports_websockets': false,
+  'model_providers.leanlink_https.request_max_retries': 0,
+  'model_providers.leanlink_https.stream_max_retries': 0,
+  model_instructions_file: instructions.replaceAll('\\', '/'),
+  web_search: 'disabled',
+  sandbox_mode: 'read-only',
+  approval_policy: 'never',
+  project_doc_max_bytes: 0,
+  'features.memories': false,
+  'features.external_agent_memory_import': false,
+  'features.shell_tool': false,
+  'features.view_image': false,
+};
+
+function cleanEnvironment() {
+  return Object.fromEntries(Object.entries(process.env).filter(([key]) =>
+    !/^(?:OPENAI|DEEPSEEK|ANTHROPIC|CHATGPT)_/i.test(key) &&
+    !/(?:API_KEY|ACCESS_TOKEN|AUTH_TOKEN|SECRET|CREDENTIAL|PASSWORD)$/i.test(key)));
+}
+
+function turnCounters(raw) {
+  if (!raw) return;
+  const counters = {
+    input_tokens: raw.inputTokens, cached_input_tokens: raw.cachedInputTokens,
+    output_tokens: raw.outputTokens, reasoning_output_tokens: raw.reasoningOutputTokens,
+    cache_write_input_tokens: raw.cacheWriteInputTokens ?? null,
+  };
+  if (Object.values(counters).slice(0, 4).some(value => !Number.isSafeInteger(value) || value < 0) ||
+    counters.cached_input_tokens > counters.input_tokens || counters.reasoning_output_tokens > counters.output_tokens ||
+    (counters.cache_write_input_tokens !== null &&
+      (!Number.isSafeInteger(counters.cache_write_input_tokens) || counters.cache_write_input_tokens < 0))) return;
+  return counters;
+}
+
+export function failedTurnUsage(snapshot, previousTotal) {
+  const last = turnCounters(snapshot?.last);
+  const total = turnCounters(snapshot?.total);
+  if (!last || !total || last.input_tokens + last.output_tokens === 0) return;
+  if (Object.entries(last).every(([key, count]) =>
+    count === null || total[key] === null || previousTotal?.[key] === null ||
+    total[key] - (previousTotal ? previousTotal[key] : 0) === count)) return last;
+}
+
+function messageText({ mode, prefix, suffix }) {
+  return mode === 'inline' ? prefix + suffix : suffix;
+}
+
+export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTimeout = 180_000,
+  developerInstructions = 'Use the supplied work order and sources. Never call tools. Return the requested JSON.',
+  modelInstructionsFile = safeConfig.model_instructions_file,
+  persistent = false,
+} = {}) {
+  const config = Object.entries({ ...safeConfig, model_instructions_file: modelInstructionsFile })
+    .flatMap(([key, value]) => ['-c', `${key}=${JSON.stringify(value)}`]);
+  config.push('-c', 'mcp_servers={}', '-c', 'notify=[]');
+  config.push('-c', 'skills.include_instructions=false');
+  const env = cleanEnvironment();
+  const child = spawnProcess('codex', ['app-server', '--stdio', ...config], {
+    cwd, env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  child.stderr.resume();
+  const reader = createInterface({ input: child.stdout });
+  const notices = new EventEmitter();
+  const pending = new Map();
+  let nextId = 0;
+  let brokerError;
+  const exited = new Promise(done => child.once('close', done));
+
+  function abort(problem) {
+    if (brokerError) return;
+    brokerError = problem;
+    for (const request of pending.values()) {
+      clearTimeout(request.timeout);
+      request.reject(problem);
+    }
+    pending.clear();
+    notices.emit('abort', problem);
+  }
+
+  reader.on('line', (line) => {
+    let event;
+    try {
+      event = JSON.parse(line);
+    } catch {
+      abort(new Error('Invalid Codex app-server event'));
+      child.kill();
+      return;
+    }
+    if (event.method && event.id != null) {
+      // This continuation permits model text output only, with no approval or tool service.
+      child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: event.id,
+        error: { code: -32601, message: 'No approval or tool service for this test' } }) + '\n');
+      abort(new Error(`Unexpected Codex request: ${event.method}`));
+      child.kill();
+      return;
+    }
+    if (event.id != null) {
+      const request = pending.get(event.id);
+      if (!request) return;
+      pending.delete(event.id);
+      clearTimeout(request.timeout);
+      if (event.error) request.reject(new Error(`${request.method}: ${event.error.message}`));
+      else request.resolve(event.result);
+      return;
+    }
+    notices.emit('event', event);
+  });
+  child.on('error', abort);
+  child.stdin.on('error', abort);
+  child.on('exit', (code, signal) => abort(new Error(`Codex app-server exited (${code ?? signal})`)));
+
+  function write(payload) {
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...payload }) + '\n');
+  }
+
+  function rpc(method, params) {
+    if (brokerError) return Promise.reject(brokerError);
+    return new Promise((resolveResult, reject) => {
+      const id = ++nextId;
+      const timeout = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error(`Timed out waiting for ${method}`));
+      }, rpcTimeout);
+      pending.set(id, { method, resolve: resolveResult, reject, timeout });
+      write({ id, method, params });
+    });
+  }
+
+  async function run(request, events, previous, { onAccepted, allowUnmeteredCompletion = false } = {}) {
+    if (brokerError) throw brokerError;
+    const { mode, prefix, suffix, model, effort, schema } = request;
+    let threadId = previous?.threadId;
+    if (previous) {
+      events.push({ method: 'continuation/continue', params: {
+        threadId, previous: previous.id, previousTurnId: previous.turnId,
+      } });
+    } else {
+      const { thread } = await rpc('thread/start', {
+        ephemeral: !persistent, model, cwd, approvalPolicy: 'never', sandbox: 'read-only', environments: [],
+        developerInstructions, historyMode: 'legacy',
+      });
+      if (!thread?.id || thread.ephemeral !== !persistent) throw new Error('Unexpected continuation thread persistence');
+      threadId = thread.id;
+      events.push({ method: 'thread/start', params: { threadId, model, ephemeral: !persistent } });
+    }
+    const observed = new Map();
+    let boundary, accepted, failure, usageTimer, recoveryTimer, recovery, closed = false, startedRequest = false;
+    let finish, rejectWait;
+    const completed = new Promise((resolveTurn, rejectTurn) => { finish = resolveTurn; rejectWait = rejectTurn; });
+    // The listener attaches before turn/start, so it also catches fast or mocked servers.
+    completed.catch(() => {});
+    const deadline = new Error('Timed out waiting for a complete Codex turn and usage');
+    const timer = setTimeout(() => rejectWait(deadline), turnTimeout);
+    let recoveryBlocked = false;
+    const abortWait = (problem) => { failure = problem; rejectWait(problem); };
+    function rejectConflictingObservation(message) {
+      recoveryBlocked = true;
+      abortWait(new Error(message));
+    }
+    async function recover() {
+      if (!accepted || !persistent || !allowUnmeteredCompletion || closed || failure) return false;
+      if (recovery) return recovery;
+      recovery = (async () => {
+        try {
+          const proof = await readAcceptedTurn(accepted, { observedText: () => observed.get(boundary)?.message });
+          const state = observed.get(boundary) ?? {};
+          if (!proof || failure || closed || (state.terminal && state.terminal.status !== 'completed') ||
+              (state.message !== undefined && state.message !== proof.message)) return false;
+          if (!state.terminal || !state.message) {
+            state.terminal ??= { id: boundary, status: 'completed' };
+            state.message ??= proof.message;
+            state.recovered = true;
+            observed.set(boundary, state);
+            const { message: _message, ...metadata } = proof;
+            events.push({ method: 'continuation/recoveredCompletion', params: metadata });
+          }
+          return true;
+        } catch {
+          return false;
+        }
+      })();
+      try { return await recovery; }
+      finally { recovery = undefined; }
+    }
+    function maybeFinish() {
+      const { terminal, usage, message } = observed.get(boundary) ?? {};
+      if (terminal && terminal.status !== 'completed') {
+        abortWait(new Error(terminal.error?.message ?? `Codex turn ended with status ${terminal.status}`));
+      } else if (terminal && message && usage) {
+        finish();
+      } else if (allowUnmeteredCompletion && terminal && message && !usageTimer) {
+        // Keep the verified result if a final token notification is lost or delayed.
+        usageTimer = setTimeout(finish, 50);
+      } else if (allowUnmeteredCompletion && persistent && accepted && !recoveryTimer &&
+          ((terminal && !message) || (!terminal && message && usage))) {
+        // A partial final notification is a cue for one read-only history check.
+        recoveryTimer = setTimeout(async () => { if (await recover()) maybeFinish(); }, 75);
+      }
+    }
+    function listener(event) {
+      const { method, params } = event;
+      if (params?.threadId !== threadId) return;
+      const turnId = params.turnId ?? params.turn?.id;
+      if (turnId && (turnId === previous?.turnId || (boundary && turnId !== boundary))) return;
+      if (method === 'model/rerouted' || method === 'model/reroute') {
+        events.push(event);
+        rejectConflictingObservation('Codex rerouted the requested continuation model');
+        return;
+      }
+      if (!turnId) return;
+      const state = observed.get(turnId) ?? {};
+      observed.set(turnId, state);
+      if (method === 'thread/tokenUsage/updated') {
+        events.push(event);
+        state.usage = params.tokenUsage;
+      } else if (method === 'turn/completed') {
+        const { id, status, error } = params.turn;
+        state.terminal = params.turn;
+        events.push({ method, params: { threadId, turn: { id, status, error } } });
+      } else if (method === 'item/started' || method === 'item/completed') {
+        const { item } = params;
+        if (!quietItem.has(item.type)) {
+          rejectConflictingObservation(`Unexpected Codex continuation item: ${item.type}`);
+          child.kill();
+        } else if (method === 'item/completed' && item.type === 'agentMessage') {
+          events.push({ method, params: { threadId, turnId, item } });
+          if (state.recovered && state.message !== item.text) {
+            rejectConflictingObservation('Stored and streamed coordinator answers differ');
+            return;
+          }
+          state.message = item.text;
+        }
+      }
+      maybeFinish();
+    }
+    notices.on('event', listener);
+    notices.on('abort', abortWait);
+    try {
+      events.push({ method: 'turn/start', params: { threadId } });
+      startedRequest = true;
+      const started = await rpc('turn/start', {
+        threadId, model, effort, outputSchema: schema,
+        input: [{ type: 'text', text: messageText(request) }],
+      });
+      boundary = started.turn.id;
+      accepted = { threadId, turnId: boundary, model, effort, inputSha256: sha256(messageText(request)) };
+      if (onAccepted) await onAccepted(accepted);
+      if (failure) throw failure;
+      maybeFinish();
+      try { await completed; }
+      catch (error) {
+        if (error !== deadline || !(await recover()) || failure) throw error;
+      }
+      const { terminal, usage, message, recovered } = observed.get(boundary);
+      if (terminal.id !== boundary) throw new Error('Mismatched Codex completed turn');
+      const counters = turnCounters(usage?.last) ?? null;
+      if (!counters && !allowUnmeteredCompletion) throw new Error('Invalid Codex turn token counters');
+      const total = turnCounters(usage?.total);
+      const lastTotal = previous?.thread_total_usage;
+      const deltaCheck = lastTotal && total && counters ? Object.entries(counters).every(([key, count]) =>
+        count === null || lastTotal[key] === null || total[key] === null ||
+        total[key] - lastTotal[key] === count) : undefined;
+      return { threadId, turnId: boundary, usage: counters, message, thread_total_usage: total,
+        total_delta_matches: deltaCheck, ...(recovered ? { completion_source: 'stored_turn' } : {}) };
+    } catch (error) {
+      // A failed follow-up can emit the previous call's `last`, with unchanged thread totals.
+      error.usage = previous && !previous.thread_total_usage ? undefined
+        : failedTurnUsage(observed.get(boundary)?.usage, previous?.thread_total_usage);
+      const { terminal, message } = observed.get(boundary) ?? {};
+      error.terminalStatus = terminal?.status;
+      error.recoveryBlocked = recoveryBlocked;
+      error.seenAnswerSha256 = typeof message === 'string' && message ? sha256(message) : undefined;
+      if (allowUnmeteredCompletion && startedRequest && !isTerminalFailure(terminal?.status)) {
+        error.pendingTurn = accepted ?? { threadId, inputSha256: sha256(messageText(request)) };
+      }
+      events.push({ method: 'continuation/failedUsage', params: { policy: 'cumulative-delta-v1' } });
+      throw error;
+    } finally {
+      closed = true;
+      clearTimeout(timer);
+      clearTimeout(usageTimer);
+      clearTimeout(recoveryTimer);
+      notices.off('event', listener);
+      notices.off('abort', abortWait);
+      if (!allowUnmeteredCompletion && !observed.get(boundary)?.terminal) child.kill();
+    }
+  }
+
+  function storedUserText(items) {
+    const user = items.filter(item => item.type === 'userMessage');
+    const content = user.length === 1 && user[0].content?.length === 1 && user[0].content[0];
+    return content?.type === 'text' && typeof content.text === 'string' ? content.text : undefined;
+  }
+
+  function verifyCheckpointFromTurns(checkpoint, turns, readInputs) {
+    const { threadId, turnId, inputSha256, outputSha256 } = checkpoint;
+    const turn = turns?.[0];
+    if (turn?.id !== turnId || turn.status !== 'completed') throw new Error('The stored last turn is not the completed checkpoint');
+    const items = turn.items ?? [];
+    const answer = items.findLast(item => item.type === 'agentMessage');
+    const text = storedUserText(items);
+    if (text === undefined || sha256(text) !== inputSha256 ||
+        typeof answer?.text !== 'string' || sha256(answer.text) !== outputSha256) {
+      throw new Error('Stored user message or answer did not match the checkpoint');
+    }
+    const proof = { threadId, turnId, inputSha256, outputSha256 };
+    if (readInputs) {
+      proof.inputSha256s = [];
+      for (const { status, items } of turns) {
+        // A transcript can still list messages which the active context compacted.
+        if (!items || items.some(item => item.type === 'contextCompaction')) break;
+        if (status !== 'completed') continue;
+        for (const item of items) {
+          if (item.type !== 'userMessage' || item.content?.length !== 1) continue;
+          const [content] = item.content;
+          if (content?.type === 'text' && typeof content.text === 'string') proof.inputSha256s.push(sha256(content.text));
+        }
+      }
+    }
+    return proof;
+  }
+
+  async function verifyStoredCheckpoint(checkpoint, {readInputs = false} = {}) {
+    const page = await rpc('thread/turns/list', { threadId: checkpoint.threadId,
+      limit: readInputs ? 32 : 1, sortDirection: 'desc', itemsView: 'full' });
+    return verifyCheckpointFromTurns(checkpoint, page.data, readInputs);
+  }
+
+  async function readAcceptedTurn(accepted, { observedText = () => undefined, includeFailure = false } = {}) {
+    const page = await rpc('thread/turns/list', { threadId: accepted.threadId,
+      limit: 1, sortDirection: 'desc', itemsView: 'full' });
+    const turn = page.data?.[0];
+    if (turn?.id !== accepted.turnId || !Array.isArray(turn.items) ||
+        turn.items.some(item => !quietItem.has(item.type))) return;
+    if (turn.status !== 'completed') {
+      const text = storedUserText(turn.items);
+      if (includeFailure && isTerminalFailure(turn.status) && text !== undefined && sha256(text) === accepted.inputSha256) {
+        const { threadId, turnId, inputSha256 } = accepted;
+        return { threadId, turnId, inputSha256, status: turn.status };
+      }
+      return;
+    }
+    const message = turn.items.findLast(item => item.type === 'agentMessage')?.text;
+    const visible = observedText();
+    if (typeof message !== 'string' || !message || (visible !== undefined && message !== visible)) return;
+    const proof = verifyCheckpointFromTurns({ ...accepted, outputSha256: sha256(message) }, page.data, false);
+    return { ...proof, message, status: 'completed' };
+  }
+
+  return {
+    get usable() { return !brokerError && !child.killed; },
+    async initialize() {
+      await rpc('initialize', { clientInfo: { name: 'leanlink-continuation', version: '0.1.0' },
+        capabilities: { experimentalApi: true } });
+      write({ method: 'initialized' });
+    },
+    async checkWorkspaceAccount() {
+      const { account } = await rpc('account/read', { refreshToken: false });
+      return account?.type ?? null;
+    },
+    run,
+    async resumeVerified(checkpoint, { readInputs = false } = {}) {
+      if (!persistent || !checkpoint?.threadId || !checkpoint.turnId || !checkpoint.inputSha256 ||
+          !checkpoint.outputSha256 || !checkpoint.model) throw new Error('A complete durable checkpoint is required');
+      const response = await rpc('thread/resume', { threadId: checkpoint.threadId, excludeTurns: true,
+        cwd, model: checkpoint.model, approvalPolicy: 'never', sandbox: 'read-only' });
+      if (response.thread?.id !== checkpoint.threadId || response.thread.ephemeral !== false || response.model !== checkpoint.model) {
+        throw new Error('Resumed thread identity or model differs from its checkpoint');
+      }
+      const proof = await verifyStoredCheckpoint(checkpoint, { readInputs });
+      return { ...proof, model: response.model };
+    },
+    async inspectAcceptedTurn(accepted, { includeFailure = false } = {}) {
+      if (!persistent || !accepted?.threadId || !accepted.turnId || !accepted.model || !accepted.inputSha256) return;
+      const { thread, model } = await rpc('thread/resume', { threadId: accepted.threadId, excludeTurns: true,
+        cwd, model: accepted.model, approvalPolicy: 'never', sandbox: 'read-only' });
+      if (thread?.id !== accepted.threadId || thread.ephemeral !== false || model !== accepted.model) return;
+      // This is stored turn history. Effective model and metering need independent evidence.
+      return readAcceptedTurn(accepted, { includeFailure });
+    },
+    async close() {
+      child.stdin.end();
+      const timer = setTimeout(() => child.kill(), 3000);
+      await exited;
+      clearTimeout(timer);
+      reader.close();
+    },
+  };
+}

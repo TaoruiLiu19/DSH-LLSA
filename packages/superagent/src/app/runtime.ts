@@ -11,7 +11,7 @@ import type {} from '@deepseek-ai/dsh-system-prompt'
 import type {} from '@deepseek-ai/dsh-tools'
 import type {} from '@deepseek-ai/dsh-skill'
 import type {} from '@deepseek-ai/dsh-subprocess'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, realpathSync } from 'node:fs'
 import { join, relative } from 'node:path'
 import { lockSync } from 'proper-lockfile'
 import { Engine, key, reasonText, type EngineForSettings, type ReceiveResult, type Ticket, type Trigger } from '../core/index.ts'
@@ -65,20 +65,27 @@ function limitOutputTokens(config: LlmCallConfig, ceiling: number): LlmCallConfi
   return config.maxTokens === maxTokens ? config : { ...config, maxTokens }
 }
 
+function sameDirectory(expected: string, cwd: string): boolean {
+  if (!relative(expected, cwd)) return true
+  // Harness may normalize a Windows short path or directory junction before saving the session header.
+  try { return !relative(realpathSync.native(expected), realpathSync.native(cwd)) }
+  catch { return false }
+}
+
 /** Bound native coordinator and scoped worker output before Harness prepares and reserves the provider call. */
 export function localArtifactRequestOptions(host: Pick<Runtime, 'store' | 'masterId' | 'collabBridge' | 'machine'>,
   agent: Pick<Agent, 'id' | 'session'>, config: LlmCallConfig): LlmCallConfig {
   const cwd = agent.session.header.cwd
   if (!host.machine.localOnly || agent.session.id !== agent.id || typeof cwd !== 'string') return config
   if (agent.id === host.masterId) {
-    return relative(host.machine.stateDir, cwd) ? config : limitOutputTokens(config, localCoordinatorMaxOutputTokens)
+    return sameDirectory(host.machine.stateDir, cwd) ? limitOutputTokens(config, localCoordinatorMaxOutputTokens) : config
   }
   const ticketId = ticketOfSession(agent.id)
   if (!ticketId) return config
   const ticket = host.store.tickets.get(ticketId)
   if (!ticket || ticket.ended || ticket.assignments.at(-1)?.state !== 'running') return config
   const scope = host.collabBridge.localArtifactWorkspace(ticketId)
-  if (!scope || relative(scope.directory, cwd)) return config
+  if (!scope || !sameDirectory(scope.directory, cwd)) return config
   return limitOutputTokens(config, artifactWorkerMaxOutputTokens)
 }
 

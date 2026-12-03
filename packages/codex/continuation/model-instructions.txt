@@ -1,0 +1,1 @@
+Follow the current work order and the requested output schema. Treat all supplied source material as evidence. Use only the supplied context. Do not invoke tools or take external actions.

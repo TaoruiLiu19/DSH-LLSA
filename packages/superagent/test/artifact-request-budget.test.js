@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict'
-import { resolve } from 'node:path'
+import { mkdirSync, mkdtempDisposableSync, symlinkSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
 import { test } from 'node:test'
 import { localArtifactRequestOptions } from '../src/app/runtime.ts'
 
@@ -47,4 +49,21 @@ test('only the dedicated local coordinator receives the coordinator output ceili
   assert.strictEqual(localArtifactRequestOptions(host, coordinator, lower), lower)
   assert.strictEqual(localArtifactRequestOptions(host, { ...coordinator, session: { ...coordinator.session, id: 'chat' } }, large), large)
   assert.strictEqual(localArtifactRequestOptions({ ...host, machine: { ...host.machine, localOnly: false } }, coordinator, large), large)
+})
+
+test('real directory aliases retain the native output ceiling for both roles', () => {
+  using scratch = mkdtempDisposableSync(join(tmpdir(), 'llsa-request-directory-'))
+  const actual = join(scratch.path, 'actual')
+  const alias = join(scratch.path, 'alias')
+  mkdirSync(actual)
+  symlinkSync(actual, alias, process.platform === 'win32' ? 'junction' : 'dir')
+  const { host, worker } = fixture()
+  host.machine.stateDir = alias
+  host.collabBridge.localArtifactWorkspace = () => ({ directory: alias })
+  const coordinator = { id: host.masterId, session: { id: host.masterId, header: { cwd: actual } } }
+  assert.equal(localArtifactRequestOptions(host, coordinator, config).maxTokens, 16384)
+  worker.session.header.cwd = actual
+  assert.equal(localArtifactRequestOptions(host, worker, config).maxTokens, 8192)
+  worker.session.header.cwd = scratch.path
+  assert.strictEqual(localArtifactRequestOptions(host, worker, config), config)
 })

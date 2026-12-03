@@ -42,6 +42,18 @@ Find earlier steps with `leanlink_lookup` and open the exact saved result with `
 - The read-only HUD listens on `127.0.0.1`. Handle approvals in Codex. Waiting states depend on the events supplied by Codex. A stall means that no new activity has been reported for a while during a run. When Codex reports only a shared session ID, the HUD shows child agents under the session root. Use the host's usage reports for tokens and costs.
 - Data lives in `~/.leanlink-codex/` by default. To change it, set the same absolute `CODEX_LEANLINK_HOME` path when building the marketplace, launching Codex, and starting the HUD. If no sessions appear, check that the plugin is enabled and its hooks are trusted, then run a task in a new session.
 
+## Continue a work order from an orchestrator
+
+The local continuation adapter uses the signed-in Codex CLI. It can send a new question to the verified thread of an existing work order.
+
+```sh
+node packages/codex/continuation/coordinator-session.mjs ./codex-work-orders --model gpt-6.2-sol --effort high
+```
+
+Write one JSON request per line and read one response per line. Start with `id`, `scope`, `prefix`, `suffix`, and `schema`. On a follow-up, supply the full authorized `prefix` for local verification and set `prior_key` to the request ID of the previous accepted result. Start with a new scope and request ID if the source, response contract, or permissions change. The orchestrator binds scope to the current user, work order, and authorization version.
+
+To look up a request, reuse its ID and input and set `replay_only: true`. The adapter checks the original receipt without dispatching a model turn. SQLite receipts and audit logs are stored in the specified local state directory. Use the provider's reported `usage` when measuring costs. A value of `null` means usage is unknown.
+
 ## Local verification
 
 Run the offline tests with `npm --prefix packages/codex test`. With a local Codex CLI, run `node scripts/smoke-codex-plugin.mjs --native-hud` to verify MCP installation, exact history, and native parent and child hooks in an isolated profile with responses from a local fixture endpoint. The Windows Codex built-in browser has been checked with activity recorded through these hooks.

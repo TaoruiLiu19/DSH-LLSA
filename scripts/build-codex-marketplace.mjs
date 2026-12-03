@@ -7,7 +7,7 @@ const root = fileURLToPath(new URL('../', import.meta.url));
 const pluginName = 'leanlink-codex';
 const marketplaceName = 'dsh-llsa-codex';
 const components = ['.codex-plugin', '.mcp.json', 'package.json', 'README.md', 'README.en.md',
-  'skills', 'hooks', 'leanlink', 'hud'];
+  'skills', 'hooks', 'leanlink', 'hud', 'continuation'];
 const sharedHud = ['materials.js', 'model.js', 'render.js'];
 
 export async function buildCodexMarketplace(output = join(root, 'artifacts', 'codex-marketplace'), {
