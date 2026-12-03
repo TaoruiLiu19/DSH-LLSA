@@ -20,37 +20,38 @@ from matplotlib.ticker import NullLocator
 from paperfig import paper_style, save
 
 ARMS = ("fresh", "full", "delta")
-PAPER = "#F4F8F7"
-INK = "#132A2D"
-MUTED = "#405C60"
-GREEN = "#08685D"
-GRID = "#D5E1E0"
-BAR_COLORS = ("#B9CBCD", "#688487", GREEN)
+PAPER = "#F4F7FC"
+INK = "#152744"
+MUTED = "#405979"
+BLUE = "#1D4DB4"
+GRID = "#D8E2F4"
+PANEL = "#E7EFFD"
+BAR_COLORS = ("#B5C8E8", "#6583BD", BLUE)
 
 LABELS = {
     "zh": {
-        "title": "沿用原线程，只发变更",
-        "sample": "{cases} 道合成工单 · 每组 {rounds} 轮 · 严格得分均为 {score}/{possible}",
-        "comparison": "相对同线程重发全文的估费",
-        "cost": "实测缓存口径下的协调器总估费",
+        "title": "同一个工单，后续只发改动",
+        "sample": "{cases} 道模拟工单 · 每组 {rounds} 轮 · 严格得分均为 {score}/{possible}",
+        "comparison": "相较原线程重发全文",
+        "cost": "按实际缓存命中估算的协调器费用",
         "arms": ("新线程发全文", "原线程发全文", "原线程只发变更"),
-        "savings": "同线程对照的估费降幅",
+        "savings": "短任务和长任务分别省了多少",
         "length": ("短任务", "长任务"),
-        "range": "横线为每类两道题的实测范围，圆点为合计降幅。",
-        "cold": "全未命中重算",
-        "cold_note": "相对原线程全文 {full}    ·    相对新线程全文 {fresh}",
+        "range": "横线是两道题的降幅范围，圆点按两题合计费用计算。",
+        "cold": "如果缓存都没命中",
+        "cold_note": "比原线程发全文 {full}    ·    比新线程发全文 {fresh}",
         "foot": "GPT-6.2 Sol High · 仅计 Codex 协调器 · 估费包含首轮",
     },
     "en": {
-        "title": "Keep the thread. Send the changes.",
+        "title": "Keep the thread. Resend less.",
         "sample": "{cases} synthetic jobs · {rounds} rounds per arm · {score}/{possible} strict score in every arm",
-        "comparison": "estimated cost vs. same-thread full resend",
-        "cost": "Total coordinator cost with observed cache",
+        "comparison": "estimated cost vs. resending in the same thread",
+        "cost": "Estimated cost with observed cache hits",
         "arms": ("New thread, full text", "Same thread, full text", "Same thread, changes only"),
-        "savings": "Cost reduction against same-thread full resend",
+        "savings": "Savings on short and long jobs",
         "length": ("Short jobs", "Long jobs"),
-        "range": "Line spans the two jobs in each group. Dot uses the pooled costs.",
-        "cold": "All inputs repriced as misses",
+        "range": "The line spans both jobs. The dot uses their combined costs.",
+        "cold": "If all inputs miss the cache",
         "cold_note": "{full} vs. same-thread full text    ·    {fresh} vs. new-thread full text",
         "foot": "GPT-6.2 Sol High · Codex coordinator calls · Includes initial rounds",
     },
@@ -123,11 +124,11 @@ def render(cases, language, output):
 
     n = len(cases)
     rounds = sum(case["rounds"] for case in cases)
-    text(.061, .940, "LEANLINK   /   CODEX", 13, GREEN, True)
+    text(.061, .940, "LEANLINK   /   CODEX", 13, BLUE, True)
     text(.061, .869, copy["title"], 33 if language == "zh" else 28, bold=True)
     text(.063, .802, copy["sample"].format(cases=n, rounds=rounds, score=total(cases, "delta", "score"),
                                           possible=total(cases, "delta", "possible")), 12, MUTED)
-    text(.944, .874, f"−{reduction(cases):.2f}%", 38, GREEN, True, "right")
+    text(.944, .874, f"−{reduction(cases):.2f}%", 38, BLUE, True, "right")
     text(.944, .808, copy["comparison"], 10, MUTED, align="right")
     fig.add_artist(Rectangle((.062, .759), .882, .0018, transform=fig.transFigure, color=GRID, linewidth=0))
 
@@ -140,11 +141,11 @@ def render(cases, language, output):
     for y, arm, label, color in zip((2, 1, 0), ARMS, copy["arms"], BAR_COLORS):
         value = float(total(cases, arm))
         cost.barh(y, value, height=.53, color=color, hatch="////" if arm == "full" else "",
-                  edgecolor="#D5E3E3" if arm == "full" else color, linewidth=.55)
-        cost.text(value + .012, y, f"${value:.5f}", va="center", color=GREEN if arm == "delta" else INK,
+                  edgecolor="#DCE6F8" if arm == "full" else color, linewidth=.55)
+        cost.text(value + .012, y, f"${value:.5f}", va="center", color=BLUE if arm == "delta" else INK,
                   fontsize=12.5, fontweight="bold", family=family)
         y_fig = .465 + .214 * (y + .54) / 3.08
-        text(.062, y_fig, label, 13, GREEN if arm == "delta" else INK, arm == "delta")
+        text(.062, y_fig, label, 13, BLUE if arm == "delta" else INK, arm == "delta")
 
     text(.062, .369, copy["savings"], 15, bold=True)
     spread = fig.add_axes((.310, .219, .630, .121))
@@ -157,13 +158,13 @@ def render(cases, language, output):
         paired = [reduction([case]) for case in cohort]
         lower, upper = min(paired), max(paired)
         spread.errorbar(pooled, y, xerr=[[pooled - lower], [upper - pooled]], fmt="o",
-                        capsize=4, elinewidth=2.7, color=GREEN, ecolor="#6A8986", markersize=7)
+                        capsize=4, elinewidth=2.7, color=BLUE, ecolor="#6C8CBF", markersize=7)
         y_fig = .219 + .121 * (y + .5) / 2
-        text(.062, y_fig, f"{label}  {pooled:.2f}%", 12, GREEN, True)
+        text(.062, y_fig, f"{label}  {pooled:.2f}%", 12, BLUE, True)
     text(.062, .163, copy["range"], 10.4, MUTED)
 
     fig.add_artist(Rectangle((.061, .072), .883, .063, transform=fig.transFigure,
-                             facecolor="#E4EEEC", linewidth=0, zorder=-1))
+                             facecolor=PANEL, linewidth=0, zorder=-1))
     text(.075, .104, copy["cold"], 11, INK, True)
     full = (total(cases, "delta", "cold") / total(cases, "full", "cold") - 1) * 100
     fresh = (total(cases, "delta", "cold") / total(cases, "fresh", "cold") - 1) * 100

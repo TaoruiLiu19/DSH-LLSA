@@ -1,18 +1,22 @@
 # DSH-LLSA
 
-[简体中文](README.md) · [Codex study](#codex-continuation-study) · [Quick start](#quick-start) · [Reproduce the benchmark](#verification-and-development)
+[简体中文](README.md) · [Office workflows](#where-to-start-at-work) · [Quick start](#quick-start) · [Reproduce the benchmark](#verification-and-development)
 
-**Auditable multi-agent handoffs for DeepSeek Harness and Codex.** When each agent forwards the task, evidence, and history at every hop, multiple models pay to read the same context. Later rounds can carry those copies forward and compound the cost of coordination.
+When several agents work together, LeanLink lets them hand off short findings and links to the evidence. The originals stay available for review and follow-up, and validated structured records can travel in a more compact format. LeanLink works with DeepSeek Harness and is available as a standalone Codex plugin.
 
-LeanLink supports compact tables and run-length encoding for structured content with matching quality evidence. A cross-agent handoff can carry findings and references while the host keeps originals available for review and follow-up.
-
-## Codex continuation study
+## Keep the work order, send the changes
 
 [![Sending only changes lowered estimated coordinator cost by 64.91% versus a full resend in the same thread. Every arm scored 72/72.](bench/codex-continuation/codex-continuation.en.png)](bench/codex-continuation/holdout.json)
 
-On four synthetic holdout jobs, the Codex continuation candidate verified the thread and sent only changes. Against a full resend in the same thread, estimated cost using observed cache hits fell **32.01% on short jobs and 68.67% on long jobs**. Every arm earned a strict score of **72/72**.
+If a source changes halfway through a job, the experimental Codex adapter can check the existing thread and send just the update. On four synthetic jobs, this cost an estimated **64.91% less** than resending the full material in the same thread. All three approaches scored **72/72**.
 
-Estimates cover Codex coordinator calls. With all input repriced as cache misses, sending only changes costs **54.99% less** than same-thread full resend and **3.65% more** than starting a new thread every round. [Per-job data](bench/codex-continuation/holdout.json) · [Figure script](bench/codex-continuation/figure.py)
+Estimates cover Codex coordinator calls. If all inputs miss the cache, sending only changes costs **54.99% less** than resending in the same thread and **3.65% more** than starting a new thread each round. [Per-job data](bench/codex-continuation/holdout.json) · [Figure script](bench/codex-continuation/figure.py)
+
+## Where to start at work
+
+[![Office workflow fit radar chart. Review and checks 92, data reconciliation 89, spreadsheets 83, research 77, presentations 68, and writing 63.](bench/codex-continuation/office-work-fit.en.png)](bench/codex-continuation/office-fit.json)
+
+Start with reviewing documents, reconciling data, or building a spreadsheet with clear checks. For example, agents can each read a separate source and hand back discrepancies with citations. The radar chart uses editorial ratings on a **0–100 scale** for evidence reuse, verifiability, delegation, and revisions. [Scoring rubric](bench/codex-continuation/office-fit.json) · [Figure script](bench/codex-continuation/radar.py)
 
 ## Measured costs and savings
 
@@ -71,9 +75,9 @@ Strict score was 212/216 → 213/216. Costs are usage-based estimates. See the [
 
 ## Where to start
 
-- Start with a single agent for small tasks, single-file changes, or work with no evidence requirements. When execution usage is equal and there is no evidence to reuse, extra coordination calls increase the cost.
-- Start using LeanLink on short or medium tasks with independent branches and checkable results, such as finding facts in separate sources or reconciling structured records with citations. Check delivery quality and total estimated cost on your own tasks.
-- The tested long-task group falls short of the strict delivery standard. Review outputs round by round for multi-turn file generation and revisions. Cache hits and retries can change total cost.
+- For a single-file change or a small task with no sources to check, try one agent first. If the work itself takes the same effort and there's no evidence to reuse, extra coordination adds cost.
+- If you need to compare several sources, let agents read them separately and bring back the differences with citations. Try it on a small task you know well and check the results and estimated cost.
+- When making several rounds of changes to a file, check what each round produces. In the DSH long-task experiment above, strict delivery was limited. Cache hits and retries can change the total cost.
 
 ## Quick start
 

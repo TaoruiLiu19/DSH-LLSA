@@ -1,0 +1,18 @@
+{
+  "basis": "Editorial ratings for representative office workflows using LeanLink handoffs",
+  "scaleMax": 5,
+  "criteria": [
+    { "key": "reuse", "weight": 30, "zh": "资料复用", "en": "Evidence reuse" },
+    { "key": "verify", "weight": 30, "zh": "结果可核对", "en": "Verifiability" },
+    { "key": "delegate", "weight": 25, "zh": "分工空间", "en": "Delegation" },
+    { "key": "revise", "weight": 15, "zh": "多轮修订", "en": "Revisions" }
+  ],
+  "tasks": [
+    { "zh": "审阅核对", "en": "Review & checks", "reuse": 5, "verify": 5, "delegate": 4, "revise": 4 },
+    { "zh": "资料检索", "en": "Research", "reuse": 4, "verify": 4, "delegate": 4, "revise": 3 },
+    { "zh": "制作表格", "en": "Spreadsheets", "reuse": 4, "verify": 5, "delegate": 4, "revise": 3 },
+    { "zh": "数据核算", "en": "Data reconciliation", "reuse": 5, "verify": 5, "delegate": 4, "revise": 3 },
+    { "zh": "内容写作", "en": "Writing", "reuse": 3, "verify": 3, "delegate": 3, "revise": 4 },
+    { "zh": "制作演示文稿", "en": "Presentations", "reuse": 3, "verify": 3, "delegate": 4, "revise": 4 }
+  ]
+}
