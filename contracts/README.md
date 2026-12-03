@@ -10,6 +10,7 @@ this repository emits fails against the published schema rather than against a
 copy that drifted quietly.
 
 Frozen at dsh-hud `0.5.0` (2026-12-03, split from this repository).
+`hud-v1.schema.json` SHA-256: `3E6C3BA501746B600EF502EA624A3C8549FE88142525AD76238B9DA6933A2E68`.
 
 ## What is checked here
 
