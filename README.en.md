@@ -1,8 +1,8 @@
 # DSH-LLSA
 
-[简体中文](README.md) · [Architecture](#architecture) · [Office workflows](#where-to-start-at-work) · [Install](#choose-a-channel) · [Reproduce the benchmark](#verification-and-development)
+[简体中文](README.md) · [Architecture](#architecture) · [Office workflows](#where-to-start-at-work) · [Install](#choose-a-channel) · [WorkBuddy Live](https://llsa-collab-tool.app.workbuddy.host/?sharecode=3OOYNBI2HL) · [Reproduce the benchmark](#verification-and-development)
 
-When several agents work together, LeanLink lets them hand off short findings and links to the evidence. The originals stay available for review and follow-up, and validated structured records can travel in a more compact format. LeanLink works with DeepSeek Harness and is available as a standalone Codex plugin.
+When several agents work together, LeanLink lets them hand off short findings and links to the evidence. The originals stay available for review and follow-up, and validated structured records can travel in a more compact format. LeanLink works with DeepSeek Harness and is available as a standalone Codex plugin; the [WorkBuddy adapter](workbuddy/README.md) installs in one command.
 
 ## Architecture
 
@@ -13,7 +13,7 @@ When several agents work together, LeanLink lets them hand off short findings an
 
 In DSH, SuperAgent dispatches and reviews work while LeanLink handles compact handoffs and preserves evidence. In Codex, agents use a local MCP server to archive branch results and reviews. Each host keeps its own local archive.
 
-[Download the interactive map](docs/architecture/leanlink.en.html?raw=true) and open it in a browser to follow handoffs or inspect a node’s source. [Run a task in Harness](#choose-a-channel) · [Install the Codex plugin](packages/codex/README.en.md#install)
+[Download the interactive map](docs/architecture/leanlink.en.html?raw=true) and open it in a browser to follow handoffs or inspect a node’s source. [Run a task in Harness](#choose-a-channel) · [Install the Codex plugin](packages/codex/README.en.md#install) · [Try it in WorkBuddy](https://llsa-collab-tool.app.workbuddy.host/?sharecode=3OOYNBI2HL)
 
 ## Keep the work order, send the changes
 
@@ -92,7 +92,7 @@ Strict score was 212/216 → 213/216. Costs are usage-based estimates. See the [
 
 ## Choose a channel
 
-All three channels share one version number. Install one of them.
+The three release channels share one version number. Install one of them; WorkBuddy uses the source adapter.
 
 | You have | Download | Install | Requires |
 | --- | ---: | --- | --- |
@@ -150,6 +150,12 @@ codex plugin add leanlink-codex@dsh-llsa-codex
 
 DSH and Codex both keep versioned work records, concise results and references to originals under the LeanLink protocol, but each host schedules agents and owns its own state, permissions and usage. See the [LeanLink for Codex guide](packages/codex/README.en.md).
 
+### D. WorkBuddy: one-command adapter
+
+No DSH needed. From the repository root, run `node workbuddy/install.mjs`. It registers the local `leanlink` MCP, installs the collaboration skill and runs a smoke check. Then trust `leanlink` in the WorkBuddy connector panel. The [LLSA Collab Team](workbuddy/llsa-collab-team.zip) expert package adds ready-made roles for dispatch, review and traceback. See the [WorkBuddy adapter guide](workbuddy/README.md).
+
+[Live overview and try-it entry](https://llsa-collab-tool.app.workbuddy.host/?sharecode=3OOYNBI2HL)
+
 ## Audit your costs
 
 **Plan a budget.** Run the following from the source directory, or read your task from `--file task.txt`. The bounds use low and high call counts, with the task description and configurable input and output allowances per call. It makes no model requests. Include system, tool, file, and history overhead in `--extra-input-per-call`. Run `npm run estimate -- --help` for options.
@@ -167,6 +173,7 @@ npm run estimate -- "Compare the records and cite the source of each discrepancy
 | Package | Role |
 | --- | --- |
 | [codex](packages/codex) | Codex work records and local evidence archive |
+| [workbuddy](workbuddy) | WorkBuddy one-command install, skill and expert team |
 | [dsh-collab](packages/dsh-collab) | LeanLink encoding, handoffs, review, and usage export |
 | [harness-bundle](packages/harness-bundle) | Bundled installation for Harness Web |
 | [launcher](packages/launcher) | Starts the pinned local Harness |

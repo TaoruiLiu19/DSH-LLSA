@@ -17,6 +17,7 @@
     "build": "node scripts/run-packages.mjs build && node scripts/build-local.mjs",
     "bench": "node bench/measure.mjs && node scripts/bench-report.mjs",
     "bench:check": "node bench/measure.mjs --check && node scripts/bench-report.mjs --check",
+    "smoke:workbuddy": "node workbuddy/smoke.mjs",
     "estimate": "node scripts/estimate.mjs",
     "start": "node dist/start.js",
     "pack:release": "node scripts/pack-release.mjs",

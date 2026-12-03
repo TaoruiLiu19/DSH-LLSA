@@ -33,6 +33,7 @@ jobs:
       - run: npm run bench:check
       - run: npm run typecheck
       - run: npm test
+      - run: npm run smoke:workbuddy
       - run: npm run pack:release
       - name: Verify byte-for-byte rebuild
         run: npm run verify:rebuild

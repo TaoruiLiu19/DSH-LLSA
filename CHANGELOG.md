@@ -1,5 +1,12 @@
 # Changelog
 
+## 未发布 — WorkBuddy 端与多端通用安装包
+
+- 新增 `workbuddy/` 适配包：`install.mjs` 一条命令检查 Node、合并 `mcp.json`、安装 `leanlink-collab` 技能并跑隔离冒烟验证；`smoke.mjs` 可独立复核 MCP 闭环。
+- 新增 WorkBuddy 专家团 `llsa-collab-team`：主理人、分支研究员、证据验收员三角色，内嵌协作技能与头像，可打包分享。
+- `leanlink` MCP 是标准 stdio 服务，同一份归档可供 WorkBuddy、Codex 与任意本地 MCP 宿主复用；各端只做薄适配。
+- 新增可发布的单页介绍站 `workbuddy/site/`，展示架构、实测数据、多端入口与 WorkBuddy 三步上手。
+
 ## 未发布 — 三条分发通道
 
 - `pack:release` 现在产出三个面向不同用户的归档，共用同一个版本号：整包 `dsh-llsa-<版本>.tgz`、宿主插件 `dsh-llsa-harness-bundle-<版本>.tgz`、Codex 插件 `dsh-llsa-codex-<版本>.tgz`。CI 的上传与跨平台比对自动覆盖新归档。

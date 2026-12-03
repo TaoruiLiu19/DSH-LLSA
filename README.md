@@ -1,8 +1,8 @@
 # DSH-LLSA
 
-[English](README.en.md) · [架构](#架构) · [适用场景](#从哪类办公任务开始) · [安装方式](#选择安装方式) · [复跑基准](#验证与开发)
+[English](README.en.md) · [架构](#架构) · [适用场景](#从哪类办公任务开始) · [安装方式](#选择安装方式) · [WorkBuddy 在线版](https://llsa-collab-tool.app.workbuddy.host/?sharecode=3OOYNBI2HL) · [复跑基准](#验证与开发)
 
-多个 Agent 一起做事时，可以先把简短结论和证据引用交给下一位。LeanLink 会保留原始资料，有疑问时随时回查。通过质量验证的结构化记录也可以用更紧凑的格式传递。DeepSeek Harness 和 Codex 都能用，Codex 插件可以独立安装。
+多个 Agent 一起做事时，可以先把简短结论和证据引用交给下一位。LeanLink 会保留原始资料，有疑问时随时回查。通过质量验证的结构化记录也可以用更紧凑的格式传递。DeepSeek Harness 和 Codex 都能用，Codex 插件可以独立安装；[WorkBuddy 端](workbuddy/README.md)可一键接入。
 
 ## 架构
 
@@ -13,7 +13,7 @@
 
 在 DSH 里，SuperAgent 派单、验收，LeanLink 负责精简交接和保留证据。在 Codex 里，Agent 通过本机 MCP 保存分支结果和验收记录。两条路径各有自己的本机档案。
 
-[下载交互图](docs/architecture/leanlink.zh.html?raw=true)后用浏览器打开，可点开节点看源码，也能沿箭头追踪交接。[在 Harness 跑一个工单](#选择安装方式) · [安装 Codex 插件](packages/codex/README.md#安装)
+[下载交互图](docs/architecture/leanlink.zh.html?raw=true)后用浏览器打开，可点开节点看源码，也能沿箭头追踪交接。[在 Harness 跑一个工单](#选择安装方式) · [安装 Codex 插件](packages/codex/README.md#安装) · [在 WorkBuddy 中试用](https://llsa-collab-tool.app.workbuddy.host/?sharecode=3OOYNBI2HL)
 
 ## 同一个工单，后续只发改动
 
@@ -92,7 +92,7 @@
 
 ## 选择安装方式
 
-三条通道共用一个版本号，装其中一条就够。先按你的情况选：
+三条发布通道共用一个版本号，装其中一条就够；WorkBuddy 走源码适配包。先按你的情况选：
 
 | 你的情况 | 下载 | 装什么 | 前提 |
 | --- | ---: | --- | --- |
@@ -150,6 +150,12 @@ codex plugin add leanlink-codex@dsh-llsa-codex
 
 DSH 和 Codex 都按 LeanLink 协议保存版本化工单、简短结果和原文引用，但由各自的宿主调度 Agent、保管状态、权限和用量。见 [LeanLink for Codex 安装与示例](packages/codex/README.md)。
 
+### D. WorkBuddy：一键接入（源码适配包）
+
+不用装 DSH。在仓库根目录运行 `node workbuddy/install.mjs`，脚本会注册本地 `leanlink` MCP、安装协作技能并做冒烟验证；之后在 WorkBuddy 连接器管理页给 `leanlink` 点 Trust 即可。还可用 [LLSA 协作团](workbuddy/llsa-collab-team.zip) 专家包，直接在专家中心分工、验收和回查。详见 [WorkBuddy 适配说明](workbuddy/README.md)。
+
+[在线介绍与试用入口](https://llsa-collab-tool.app.workbuddy.host/?sharecode=3OOYNBI2HL)
+
 ## 自助核算费用
 
 **跑之前估预算。** 在源码目录运行以下命令，或用 `--file task.txt` 读取任务文档。区间按低、高两种调用次数重读任务描述，并加上每次指定的输入和输出预算。不调用模型。系统提示、工具、附件和历史开销需计入 `--extra-input-per-call`。运行 `npm run estimate -- --help` 查看参数。
@@ -167,6 +173,7 @@ npm run estimate -- "对照两份记录，按条给出差异与出处" --output-
 | 包 | 职责 |
 | --- | --- |
 | [codex](packages/codex) | Codex 工单与本机证据归档 |
+| [workbuddy](workbuddy) | WorkBuddy 一键安装、协作技能与专家团 |
 | [dsh-collab](packages/dsh-collab) | LeanLink 编码、交接、验收和费用回执 |
 | [harness-bundle](packages/harness-bundle) | Harness Web 组合安装入口 |
 | [launcher](packages/launcher) | 启动锁定版本的本机 Harness |
