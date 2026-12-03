@@ -4,9 +4,9 @@
   "meta": {
     "title": "DSH-LLSA architecture",
     "locale": "en",
-    "output": ".archify/architecture-leanlink-20261203-141503/leanlink.en.html",
+    "output": ".archify/architecture-leanlink-editorial-20261203-142846/leanlink.en.html",
     "quality_profile": "showcase",
-    "visual_preset": "blueprint",
+    "visual_preset": "editorial",
     "feedback_links": false,
     "repository": {
       "url": "https://github.com/TaoruiLiu19/DSH-LLSA.git",
