@@ -1,0 +1,323 @@
+{
+  "source": {
+    "date": "2026-11-26",
+    "testedCommit": "a93207acc3d1a5202d9f3afe15407fc821f32436",
+    "publishedSummary": "https://github.com/TaoruiLiu19/DSH-LLSA/blob/b0a854a12f8932b66944188f6df5bc7e1dd3a6b2/README.md#长短任务实测",
+    "caseSha256": {
+      "conservation-grant-reconciliation": "f7e960f58a65fc78bc432f8187a833ba20115615879cc73661dfa8dc90225e37",
+      "drop-game-1184": "95dbea179858e5d2bd5160bf68efda1f992410c66891a09b0220d521bcdc5f0c",
+      "drop-history-2044": "0be46daccb1b2771be8830d1cc9fcdf8e9029e6ebdfe3638f44799d34c4adc66",
+      "gallery-conservation-changes": "756440f015d1e314d91ae16cd3d0dc316623f3af176927e819ab5d95d88e1b57"
+    },
+    "ratesUsdPerMillion": {
+      "gpt-6.2-sol": {
+        "cacheMiss": 2,
+        "cacheHit": 0.1,
+        "output": 10
+      },
+      "gpt-6-luna": {
+        "cacheMiss": 0.1,
+        "cacheHit": 0.01,
+        "output": 0.5
+      }
+    }
+  },
+  "nativeRuns": [
+    {
+      "arm": "single",
+      "task": "conservation-grant-reconciliation",
+      "length": "long",
+      "strictScore": 25,
+      "possible": 32,
+      "delivered": 4,
+      "meteredCalls": 4,
+      "unmeteredCalls": 0,
+      "observedCacheUsd": 0.095704,
+      "allInputMissUsd": 0.10908
+    },
+    {
+      "arm": "single",
+      "task": "drop-game-1184",
+      "length": "short",
+      "strictScore": 3,
+      "possible": 3,
+      "delivered": 1,
+      "meteredCalls": 1,
+      "unmeteredCalls": 0,
+      "observedCacheUsd": 0.01783,
+      "allInputMissUsd": 0.01783
+    },
+    {
+      "arm": "single",
+      "task": "drop-history-2044",
+      "length": "short",
+      "strictScore": 3,
+      "possible": 3,
+      "delivered": 1,
+      "meteredCalls": 1,
+      "unmeteredCalls": 0,
+      "observedCacheUsd": 0.019322,
+      "allInputMissUsd": 0.019322
+    },
+    {
+      "arm": "single",
+      "task": "gallery-conservation-changes",
+      "length": "long",
+      "strictScore": 40,
+      "possible": 40,
+      "delivered": 5,
+      "meteredCalls": 5,
+      "unmeteredCalls": 0,
+      "observedCacheUsd": 0.12631,
+      "allInputMissUsd": 0.12631
+    },
+    {
+      "arm": "llsa",
+      "task": "conservation-grant-reconciliation",
+      "length": "long",
+      "strictScore": 24,
+      "possible": 32,
+      "delivered": 3,
+      "meteredCalls": 23,
+      "unmeteredCalls": 0,
+      "observedCacheUsd": 0.29410464,
+      "allInputMissUsd": 0.3561424
+    },
+    {
+      "arm": "llsa",
+      "task": "drop-game-1184",
+      "length": "short",
+      "strictScore": 3,
+      "possible": 3,
+      "delivered": 1,
+      "meteredCalls": 7,
+      "unmeteredCalls": 0,
+      "observedCacheUsd": 0.07272318,
+      "allInputMissUsd": 0.0809139
+    },
+    {
+      "arm": "llsa",
+      "task": "drop-history-2044",
+      "length": "short",
+      "strictScore": 3,
+      "possible": 3,
+      "delivered": 1,
+      "meteredCalls": 6,
+      "unmeteredCalls": 0,
+      "observedCacheUsd": 0.0579476,
+      "allInputMissUsd": 0.0788116
+    },
+    {
+      "arm": "llsa",
+      "task": "gallery-conservation-changes",
+      "length": "long",
+      "strictScore": 8,
+      "possible": 40,
+      "delivered": 1,
+      "meteredCalls": 7,
+      "unmeteredCalls": 0,
+      "observedCacheUsd": 0.07980228,
+      "allInputMissUsd": 0.083673
+    },
+    {
+      "arm": "stock",
+      "task": "conservation-grant-reconciliation",
+      "length": "long",
+      "strictScore": 0,
+      "possible": 32,
+      "delivered": 0,
+      "meteredCalls": 7,
+      "unmeteredCalls": 0,
+      "observedCacheUsd": 0.18955096,
+      "allInputMissUsd": 0.1929148
+    },
+    {
+      "arm": "stock",
+      "task": "drop-game-1184",
+      "length": "short",
+      "strictScore": 3,
+      "possible": 3,
+      "delivered": 1,
+      "meteredCalls": 8,
+      "unmeteredCalls": 1,
+      "observedCacheUsd": 0.17592954,
+      "allInputMissUsd": 0.1918425
+    },
+    {
+      "arm": "stock",
+      "task": "drop-history-2044",
+      "length": "short",
+      "strictScore": 3,
+      "possible": 3,
+      "delivered": 1,
+      "meteredCalls": 8,
+      "unmeteredCalls": 0,
+      "observedCacheUsd": 0.18644778,
+      "allInputMissUsd": 0.1911249
+    },
+    {
+      "arm": "stock",
+      "task": "gallery-conservation-changes",
+      "length": "long",
+      "strictScore": 8,
+      "possible": 40,
+      "delivered": 1,
+      "meteredCalls": 14,
+      "unmeteredCalls": 0,
+      "observedCacheUsd": 0.3576305,
+      "allInputMissUsd": 0.4079217
+    }
+  ],
+  "externalLongPairs": [
+    {
+      "task": "conservation-grant-reconciliation",
+      "framework": "langgraph",
+      "frameworkVersion": "1.2.24",
+      "baseline": {
+        "strictScore": 31,
+        "possible": 32,
+        "handoffBytes": 30768,
+        "modelTokens": 129640,
+        "meteredCalls": 12,
+        "unmeteredCalls": 0,
+        "observedCacheUsd": 0.11948906,
+        "allInputMissUsd": 0.1201457
+      },
+      "candidate": {
+        "strictScore": 31,
+        "possible": 32,
+        "handoffBytes": 416,
+        "modelTokens": 130441,
+        "meteredCalls": 12,
+        "unmeteredCalls": 0,
+        "observedCacheUsd": 0.08597948,
+        "allInputMissUsd": 0.1206598
+      }
+    },
+    {
+      "task": "gallery-conservation-changes",
+      "framework": "autogen",
+      "frameworkVersion": "0.7.5",
+      "baseline": {
+        "strictScore": 40,
+        "possible": 40,
+        "handoffBytes": 37813,
+        "modelTokens": 165737,
+        "meteredCalls": 15,
+        "unmeteredCalls": 0,
+        "observedCacheUsd": 0.15184154,
+        "allInputMissUsd": 0.1544681
+      },
+      "candidate": {
+        "strictScore": 40,
+        "possible": 40,
+        "handoffBytes": 520,
+        "modelTokens": 165286,
+        "meteredCalls": 15,
+        "unmeteredCalls": 0,
+        "observedCacheUsd": 0.10543762,
+        "allInputMissUsd": 0.1540533
+      }
+    },
+    {
+      "task": "gallery-conservation-changes",
+      "framework": "crewai",
+      "frameworkVersion": "1.15.44",
+      "baseline": {
+        "strictScore": 40,
+        "possible": 40,
+        "handoffBytes": 37801,
+        "modelTokens": 165091,
+        "meteredCalls": 15,
+        "unmeteredCalls": 0,
+        "observedCacheUsd": 0.1161505,
+        "allInputMissUsd": 0.1570081
+      },
+      "candidate": {
+        "strictScore": 40,
+        "possible": 40,
+        "handoffBytes": 520,
+        "modelTokens": 165318,
+        "meteredCalls": 15,
+        "unmeteredCalls": 0,
+        "observedCacheUsd": 0.10229894,
+        "allInputMissUsd": 0.1552551
+      }
+    },
+    {
+      "task": "conservation-grant-reconciliation",
+      "framework": "autogen",
+      "frameworkVersion": "0.7.5",
+      "baseline": {
+        "strictScore": 31,
+        "possible": 32,
+        "handoffBytes": 30745,
+        "modelTokens": 130170,
+        "meteredCalls": 12,
+        "unmeteredCalls": 0,
+        "observedCacheUsd": 0.0907136,
+        "allInputMissUsd": 0.1256128
+      },
+      "candidate": {
+        "strictScore": 32,
+        "possible": 32,
+        "handoffBytes": 416,
+        "modelTokens": 131142,
+        "meteredCalls": 12,
+        "unmeteredCalls": 0,
+        "observedCacheUsd": 0.03533608,
+        "allInputMissUsd": 0.1182916
+      }
+    },
+    {
+      "task": "gallery-conservation-changes",
+      "framework": "langgraph",
+      "frameworkVersion": "1.2.24",
+      "baseline": {
+        "strictScore": 40,
+        "possible": 40,
+        "handoffBytes": 37810,
+        "modelTokens": 163560,
+        "meteredCalls": 15,
+        "unmeteredCalls": 0,
+        "observedCacheUsd": 0.10896666,
+        "allInputMissUsd": 0.1563177
+      },
+      "candidate": {
+        "strictScore": 40,
+        "possible": 40,
+        "handoffBytes": 520,
+        "modelTokens": 163882,
+        "meteredCalls": 15,
+        "unmeteredCalls": 0,
+        "observedCacheUsd": 0.1100175,
+        "allInputMissUsd": 0.1528207
+      }
+    },
+    {
+      "task": "conservation-grant-reconciliation",
+      "framework": "crewai",
+      "frameworkVersion": "1.15.44",
+      "baseline": {
+        "strictScore": 30,
+        "possible": 32,
+        "handoffBytes": 30769,
+        "modelTokens": 130797,
+        "meteredCalls": 12,
+        "unmeteredCalls": 0,
+        "observedCacheUsd": 0.07604776,
+        "allInputMissUsd": 0.1253316
+      },
+      "candidate": {
+        "strictScore": 30,
+        "possible": 32,
+        "handoffBytes": 416,
+        "modelTokens": 129520,
+        "meteredCalls": 12,
+        "unmeteredCalls": 0,
+        "observedCacheUsd": 0.08069212,
+        "allInputMissUsd": 0.1206742
+      }
+    }
+  ]
+}

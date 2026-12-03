@@ -1,0 +1,167 @@
+{
+  "measurement": "offline_model_facing_tokens_including_codec_instructions",
+  "qualityEvidence": "synthetic_fixture_test_gate_only",
+  "denominator": "plain_json_tokens_for_the_same_fixture_and_tokenizer",
+  "rows": [
+    {
+      "fixture": "records-20",
+      "tokenizer": "o200k_base",
+      "codec": "table",
+      "baselineTokens": 803,
+      "selectedTokens": 491,
+      "instructionTokens": 44,
+      "savingsTokens": 312,
+      "codecWithoutQualityEvidence": "json"
+    },
+    {
+      "fixture": "records-5",
+      "tokenizer": "o200k_base",
+      "codec": "table",
+      "baselineTokens": 203,
+      "selectedTokens": 176,
+      "instructionTokens": 44,
+      "savingsTokens": 27,
+      "codecWithoutQualityEvidence": "json"
+    },
+    {
+      "fixture": "repeated-log",
+      "tokenizer": "o200k_base",
+      "codec": "rle",
+      "baselineTokens": 223,
+      "selectedTokens": 94,
+      "instructionTokens": 62,
+      "savingsTokens": 129,
+      "codecWithoutQualityEvidence": "json"
+    },
+    {
+      "fixture": "mixed-log",
+      "tokenizer": "o200k_base",
+      "codec": "json",
+      "baselineTokens": 191,
+      "selectedTokens": 191,
+      "instructionTokens": 0,
+      "savingsTokens": 0,
+      "codecWithoutQualityEvidence": "json"
+    },
+    {
+      "fixture": "nested-object",
+      "tokenizer": "o200k_base",
+      "codec": "json",
+      "baselineTokens": 143,
+      "selectedTokens": 143,
+      "instructionTokens": 0,
+      "savingsTokens": 0,
+      "codecWithoutQualityEvidence": "json"
+    },
+    {
+      "fixture": "single-record",
+      "tokenizer": "o200k_base",
+      "codec": "json",
+      "baselineTokens": 41,
+      "selectedTokens": 41,
+      "instructionTokens": 0,
+      "savingsTokens": 0,
+      "codecWithoutQualityEvidence": "json"
+    },
+    {
+      "fixture": "tiny-records",
+      "tokenizer": "o200k_base",
+      "codec": "json",
+      "baselineTokens": 18,
+      "selectedTokens": 18,
+      "instructionTokens": 0,
+      "savingsTokens": 0,
+      "codecWithoutQualityEvidence": "json"
+    },
+    {
+      "fixture": "tiny-text",
+      "tokenizer": "o200k_base",
+      "codec": "json",
+      "baselineTokens": 3,
+      "selectedTokens": 3,
+      "instructionTokens": 0,
+      "savingsTokens": 0,
+      "codecWithoutQualityEvidence": "json"
+    },
+    {
+      "fixture": "records-20",
+      "tokenizer": "cl100k_base",
+      "codec": "table",
+      "baselineTokens": 823,
+      "selectedTokens": 478,
+      "instructionTokens": 50,
+      "savingsTokens": 345,
+      "codecWithoutQualityEvidence": "json"
+    },
+    {
+      "fixture": "records-5",
+      "tokenizer": "cl100k_base",
+      "codec": "table",
+      "baselineTokens": 208,
+      "selectedTokens": 178,
+      "instructionTokens": 50,
+      "savingsTokens": 30,
+      "codecWithoutQualityEvidence": "json"
+    },
+    {
+      "fixture": "repeated-log",
+      "tokenizer": "cl100k_base",
+      "codec": "rle",
+      "baselineTokens": 223,
+      "selectedTokens": 93,
+      "instructionTokens": 62,
+      "savingsTokens": 130,
+      "codecWithoutQualityEvidence": "json"
+    },
+    {
+      "fixture": "mixed-log",
+      "tokenizer": "cl100k_base",
+      "codec": "json",
+      "baselineTokens": 191,
+      "selectedTokens": 191,
+      "instructionTokens": 0,
+      "savingsTokens": 0,
+      "codecWithoutQualityEvidence": "json"
+    },
+    {
+      "fixture": "nested-object",
+      "tokenizer": "cl100k_base",
+      "codec": "json",
+      "baselineTokens": 144,
+      "selectedTokens": 144,
+      "instructionTokens": 0,
+      "savingsTokens": 0,
+      "codecWithoutQualityEvidence": "json"
+    },
+    {
+      "fixture": "single-record",
+      "tokenizer": "cl100k_base",
+      "codec": "json",
+      "baselineTokens": 42,
+      "selectedTokens": 42,
+      "instructionTokens": 0,
+      "savingsTokens": 0,
+      "codecWithoutQualityEvidence": "json"
+    },
+    {
+      "fixture": "tiny-records",
+      "tokenizer": "cl100k_base",
+      "codec": "json",
+      "baselineTokens": 18,
+      "selectedTokens": 18,
+      "instructionTokens": 0,
+      "savingsTokens": 0,
+      "codecWithoutQualityEvidence": "json"
+    },
+    {
+      "fixture": "tiny-text",
+      "tokenizer": "cl100k_base",
+      "codec": "json",
+      "baselineTokens": 3,
+      "selectedTokens": 3,
+      "instructionTokens": 0,
+      "savingsTokens": 0,
+      "codecWithoutQualityEvidence": "json"
+    }
+  ]
+}
