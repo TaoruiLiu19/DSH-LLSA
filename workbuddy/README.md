@@ -2,6 +2,8 @@
 
 LLSA 的多智能体协作核心是一个**标准 MCP over stdio 服务**，不绑定任何宿主。Codex 插件、WorkBuddy、以及任何支持本地 MCP 的 Agent 宿主，都接同一个 `leanlink` 服务，共用 `~/.leanlink-codex/archive/leanlink.sqlite` 里的版本化输入、短引用、验收记录和原文。
 
+[一键添加「LLSA 协作团」专家](https://www.workbuddy.cn/work/launch/?sharecode=6qfb43aAb1Lm8EHJp3DVyWv83SwTAuIL-JZ1uHNDGGh7p9qmiPwNsnpyUggtnCVT&expertname=LLSA+%E5%8D%8F%E4%BD%9C%E5%9B%A2&buddy_type=workbuddy)——专家包自带 MCP 服务和配置脚本，首次使用会自助完成安装，只需人工点一次 Trust。
+
 ## 一条命令装好 WorkBuddy 端
 
 ```sh

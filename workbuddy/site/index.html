@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>DSH-LLSA · LeanLink 多智能体协作</title>
-  <meta name="description" content="多个 Agent 分工，只传结论和证据引用。原文留在本地随时回查，面向 DSH 端与其他端（WorkBuddy、通用 MCP 宿主等）。">
+  <meta name="description" content="几个 Agent 分头干活，交接只给引用。原文留在本地，随时按引用翻出来核对。">
   <style>
     :root {
       --bg: #f7fafb;
@@ -115,10 +115,12 @@
     <header>
       <div class="brand">DSH-<span>LLSA</span> · LeanLink</div>
       <nav>
-        <a href="#why">为什么</a>
-        <a href="#bench">实测</a>
+        <a href="#why">解决什么</a>
+        <a href="#bench">数据</a>
         <a href="#multi">多端</a>
-        <a href="#start">开始使用</a>
+        <a href="https://www.workbuddy.cn/work/launch/?sharecode=6qfb43aAb1Lm8EHJp3DVyWv83SwTAuIL-JZ1uHNDGGh7p9qmiPwNsnpyUggtnCVT&expertname=LLSA+%E5%8D%8F%E4%BD%9C%E5%9B%A2&buddy_type=workbuddy">专家团</a>
+        <a href="https://github.com/TaoruiLiu19/DSH-LLSA">源码</a>
+        <a href="#start">上手</a>
       </nav>
     </header>
 
@@ -126,31 +128,32 @@
       <div>
         <span class="tag">v0.4.2 · 多智能体协作</span>
         <span class="tag" style="margin-left:8px">本页为静态演示</span>
-        <h1>多个 Agent 分工，<br><em>只传结论和证据</em></h1>
-        <p class="lead">LeanLink 保留分支机构结果、验收记录和原始资料。下一位 Agent 只收到短引用，需要时再按引用回查原文。DSH 端与其他端（WorkBuddy、通用 MCP 宿主等）都能接入同一套协作闭环。</p>
+        <h1>几个 Agent 分头干活，<br><em>交接只给引用</em></h1>
+        <p class="lead">同一份资料几个人分头查，最费时间的往往是来回复制上下文。LeanLink 把分支结论和原文分开存：交出去的只有一个 <code>ll1:</code> 引用，要核对时再按引用翻原文。DSH 端和其他端都能接。</p>
         <div class="actions">
-          <a class="btn primary" href="#start">在 WorkBuddy 中使用</a>
-          <a class="btn ghost" href="#bench">看实测数据</a>
+          <a class="btn primary" href="https://www.workbuddy.cn/work/launch/?sharecode=6qfb43aAb1Lm8EHJp3DVyWv83SwTAuIL-JZ1uHNDGGh7p9qmiPwNsnpyUggtnCVT&expertname=LLSA+%E5%8D%8F%E4%BD%9C%E5%9B%A2&buddy_type=workbuddy">添加 LLSA 协作团</a>
+          <a class="btn ghost" href="#bench">看数据</a>
         </div>
+        <p style="font-size:13px;color:var(--muted);margin:12px 0 0">加进来后，专家团会先看看 LeanLink 工具在不在；只有信任 MCP 那一步需要你点一下。<br>源码和反馈：<a href="https://github.com/TaoruiLiu19/DSH-LLSA" style="color:var(--accent)">GitHub</a></p>
       </div>
       <img src="assets/product-poster.png" alt="DSH-LLSA 产品海报">
     </div>
 
     <section id="why">
-      <h2>为什么需要它</h2>
-      <p class="sub">多 Agent 协作的成本主要花在重复上下文和口头交接上。LeanLink 把"证据"和"结论"分开存。</p>
+      <h2>解决什么问题</h2>
+      <p class="sub">多 Agent 协作的钱和时间，多半花在重复传上下文和口头交接上。这里把结论和原文分开存。</p>
       <div class="grid">
         <div class="card">
-          <h3>短引用交接</h3>
-          <p>分支结果只回传 <code>ll1:</code> 引用和摘要，正文留在本地归档。下一轮只发改动，不重发全文。</p>
+          <h3>交接只给引用</h3>
+          <p>分支结果留在本地，回给主 Agent 的只有一个 <code>ll1:</code> 引用和几句摘要。下一轮只说改了什么，不重新发全文。</p>
         </div>
         <div class="card">
-          <h3>原文可回查</h3>
-          <p>按引用分页读取原文并核对 SHA-256。输入修订会产生新版本，旧结果不能冒充新版本的验收依据。</p>
+          <h3>原文随时能翻</h3>
+          <p>按引用分页读原文，还能核对 SHA-256。资料改了就换一版，旧结果不能当新版本的验收依据。</p>
         </div>
         <div class="card">
-          <h3>验收有记录</h3>
-          <p>每条结果都有 accepted / rejected 决定和具体理由。拒绝可追溯，修订必须重新产出结果。</p>
+          <h3>验收写明理由</h3>
+          <p>每条结果都有 accepted / rejected 和具体理由。拒绝能回看，改完要重新出结果。</p>
         </div>
       </div>
       <div class="arch" style="margin-top:18px">
@@ -162,18 +165,18 @@
     </section>
 
     <section id="bench">
-      <h2>实测数据</h2>
-      <p class="sub">数据来自仓库内可复跑的评测与回执估算，README 标注了计算口径和适用边界。</p>
+      <h2>跑出来的数字</h2>
+      <p class="sub">这些数来自仓库里能复跑的脚本，算法和口径写在 README。</p>
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>指标</th><th>原方案</th><th>LeanLink / DSH-LLSA</th><th>变化</th></tr>
+            <tr><th>指标</th><th>原来</th><th>用了之后</th><th>变化</th></tr>
           </thead>
           <tbody>
-            <tr><td>协作税（多 Agent ÷ 单 Agent 费用）</td><td>≥9.75×</td><td>3.52×</td><td>约 9.8× → 3.5×</td></tr>
-            <tr><td>续工单估费（实测于 Codex，只发改动 vs 重发全文）</td><td>基准</td><td>—</td><td>降低 64.91%</td></tr>
-            <tr><td>引用化交接字节数</td><td>205,706</td><td>2,808</td><td>降低 98.63%</td></tr>
-            <tr><td>长任务严格得分（只发改动）</td><td colspan="2">72 / 72</td><td>三组一致</td></tr>
+            <tr><td>协作税（多 Agent 费用 ÷ 单 Agent 费用）</td><td>≥9.75×</td><td>3.52×</td><td>约 9.8× → 3.5×</td></tr>
+            <tr><td>续工单估费（Codex 实测，只发改动 vs 重发全文）</td><td>基准</td><td>—</td><td>降低 64.91%</td></tr>
+            <tr><td>交接字节数</td><td>205,706</td><td>2,808</td><td>降低 98.63%</td></tr>
+            <tr><td>长任务严格得分（只发改动）</td><td colspan="2">72 / 72</td><td>三组一样</td></tr>
           </tbody>
         </table>
       </div>
@@ -184,13 +187,13 @@
     </section>
 
     <section id="multi">
-      <h2>一套核心，多端可用</h2>
-      <p class="sub">架构上分成两端：DSH 端用完整协作栈；其他端共用同一个 LeanLink MCP 内核，只做薄适配。</p>
+      <h2>一套内核，几端共用</h2>
+      <p class="sub">DSH 端用完整栈；其他端共用一个 LeanLink MCP，各自套一层壳。</p>
       <div class="endpoints">
-        <div class="endpoint"><b>DSH 端</b><span>Harness + dsh-collab / SuperAgent 完整栈，含费用记账、验收面板与 HUD 快照。</span></div>
-        <div class="endpoint"><b>其他端 · WorkBuddy</b><span>一键安装脚本 + 协作技能 + "LLSA 协作团"专家，点推荐提示词即可开工。</span></div>
-        <div class="endpoint"><b>其他端 · 插件宿主</b><span>以 Codex 插件为代表，含 MCP 与技能，支持原线程续接。</span></div>
-        <div class="endpoint"><b>其他端 · 通用 MCP</b><span>任何支持本地 MCP 的 Agent 宿主，注册 server.mjs 即可调用 5 个工具。</span></div>
+        <div class="endpoint"><b>DSH 端</b><span>Harness + dsh-collab / SuperAgent。记账、验收面板和 HUD 快照都在这边。</span></div>
+        <div class="endpoint"><b>其他端 · WorkBuddy</b><span>安装脚本 + 协作技能 + 「LLSA 协作团」专家。进专家中心就能用。</span></div>
+        <div class="endpoint"><b>其他端 · 插件宿主</b><span>以 Codex 插件为例，带 MCP 和技能，能在原线程续工单。</span></div>
+        <div class="endpoint"><b>其他端 · 通用 MCP</b><span>能跑本地 MCP 的 Agent 宿主，注册 server.mjs 就能调那 5 个工具。</span></div>
       </div>
       <pre><code>{
   "mcpServers": {
@@ -203,30 +206,37 @@
     </section>
 
     <section id="start">
-      <h2>在 WorkBuddy 里开始</h2>
-      <p class="sub">从仓库根目录运行一条命令，剩下只需要在界面上点一次 Trust。</p>
+      <h2>在 WorkBuddy 里上手</h2>
+      <p class="sub">点链接把专家团加进来。第一次用的时候，它会先看看 LeanLink 工具在不在，只有信任 MCP 要你点一下。</p>
+      <div class="actions" style="margin-bottom:20px">
+        <a class="btn primary" href="https://www.workbuddy.cn/work/launch/?sharecode=6qfb43aAb1Lm8EHJp3DVyWv83SwTAuIL-JZ1uHNDGGh7p9qmiPwNsnpyUggtnCVT&expertname=LLSA+%E5%8D%8F%E4%BD%9C%E5%9B%A2&buddy_type=workbuddy">添加 LLSA 协作团</a>
+      </div>
       <div class="steps">
         <div class="step">
-          <h3>安装</h3>
-          <p>脚本会检查 Node 版本、合并 MCP 配置、安装协作技能，并跑一次隔离冒烟验证。</p>
-          <pre><code>node workbuddy/install.mjs</code></pre>
+          <h3>加专家团</h3>
+          <p>点上面的链接，「LLSA 协作团」就进你的专家中心。</p>
         </div>
         <div class="step">
-          <h3>信任 MCP</h3>
-          <p>打开 WorkBuddy 连接器管理页 → 自定义连接器 → 找到 <code>leanlink</code> → 点击 Trust，然后新开会话。</p>
+          <h3>先把工具装好</h3>
+          <p>第一次发任务时，主理人先看 <code>leanlink</code> 工具在不在。不在就跑包里的配置脚本，把 MCP 和技能写好，再试着跑一遍。不用先克隆仓库。</p>
         </div>
         <div class="step">
-          <h3>说一句话</h3>
-          <p>在"LLSA 协作团"里点推荐提示词，或直接输入：</p>
+          <h3>点一次信任</h3>
+          <p>到连接器管理页 → 自定义连接器 → <code>leanlink</code> → Trust，回来回一句「已信任」。</p>
+        </div>
+        <div class="step">
+          <h3>把任务说清楚</h3>
+          <p>在专家里点推荐提示词，或者直接写：</p>
           <pre><code>用 LeanLink 让两个子 Agent 分别核对这两份资料，只回传引用和结论，最后按证据验收</code></pre>
         </div>
       </div>
+      <p class="sub" style="margin-top:18px">已经有仓库？也可以在仓库根目录跑 <code>node workbuddy/install.mjs</code>，效果一样。</p>
     </section>
 
     <footer>
-      DSH-LLSA · MIT License · 项目源码与基准数据见
+      DSH-LLSA · MIT License · 源码和数据在
       <a href="https://github.com/TaoruiLiu19/DSH-LLSA">github.com/TaoruiLiu19/DSH-LLSA</a>。
-      费用为按回执估算，不代表实际账单；详见 README 的适用边界。
+      费用按回执估算，不是账单；算法和口径见 README。
     </footer>
   </div>
 </body>

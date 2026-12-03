@@ -152,7 +152,7 @@ DSH 和 Codex 都按 LeanLink 协议保存版本化工单、简短结果和原�
 
 ### D. WorkBuddy：一键接入（源码适配包）
 
-不用装 DSH。在仓库根目录运行 `node workbuddy/install.mjs`，脚本会注册本地 `leanlink` MCP、安装协作技能并做冒烟验证；之后在 WorkBuddy 连接器管理页给 `leanlink` 点 Trust 即可。还可用 [LLSA 协作团](https://www.workbuddy.cn/work/launch/?sharecode=6qfb43aAb1Lm8EHJp3DVyWv83SwTAuIL-JZ1uHNDGGh7p9qmiPwNsnpyUggtnCVT&expertname=LLSA+%E5%8D%8F%E4%BD%9C%E5%9B%A2&buddy_type=workbuddy) 专家包，直接在专家中心分工、验收和回查；点这个链接只会把专家团复制到你的 WorkBuddy，**LeanLink 工具仍来自本机 MCP**，所以要先跑上面的脚本。详见 [WorkBuddy 适配说明](workbuddy/README.md)。
+不用装 DSH。在仓库根目录运行 `node workbuddy/install.mjs`，脚本会注册本地 `leanlink` MCP、安装协作技能并做冒烟验证；之后在 WorkBuddy 连接器管理页给 `leanlink` 点 Trust 即可。还可用 [LLSA 协作团](https://www.workbuddy.cn/work/launch/?sharecode=6qfb43aAb1Lm8EHJp3DVyWv83SwTAuIL-JZ1uHNDGGh7p9qmiPwNsnpyUggtnCVT&expertname=LLSA+%E5%8D%8F%E4%BD%9C%E5%9B%A2&buddy_type=workbuddy) 专家包，直接在专家中心分工、验收和回查。专家包自带 LeanLink MCP 服务与配置脚本，首次使用时会自动检查并配置，只需在连接器页点一次 Trust，不必先跑上面的脚本。详见 [WorkBuddy 适配说明](workbuddy/README.md)。
 
 想先看效果，可以打开 [WorkBuddy 静态展示页](https://llsa-collab-tool.app.workbuddy.host/?sharecode=3OOYNBI2HL)。它只展示介绍、实测数据和上手步骤，**不提供在线使用**；要真正用起来，按上面的脚本在本机安装。
 

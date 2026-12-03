@@ -1,5 +1,11 @@
 # Changelog
 
+## 未发布 — 专家团自助配置与一键入口
+
+- `llsa-collab-team` 专家包内置精简版 LeanLink MCP 服务与 `bin/setup.mjs`：首次使用时自检工具、合并 `mcp.json`、安装技能并跑隔离冒烟；用户只需在连接器页点一次 Trust，不再依赖预先克隆仓库。
+- 主理人 MD 增加 Phase -1 环境自检与自助配置流程；专家包 README、WorkBuddy 适配说明与中英 README 同步更新一键添加链接。
+- 打包体积约 36 KB，包含 18 个文件；头像仍为轻量本地 JPEG。
+
 ## 未发布 — WorkBuddy 端与多端通用安装包
 
 - 新增 `workbuddy/` 适配包：`install.mjs` 一条命令检查 Node、合并 `mcp.json`、安装 `leanlink-collab` 技能并跑隔离冒烟验证；`smoke.mjs` 可独立复核 MCP 闭环。
