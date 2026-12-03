@@ -1,5 +1,12 @@
 # Changelog
 
+## 未发布 — HUD 独立成项目
+
+- `@dsh-llsa/hud` 及其开发历史移出本仓库，成为独立项目 [dsh-hud](https://github.com/TaoruiLiu19/dsh-hud)。它有自己的版本（0.5.0 起）、仓库、CI 与发布节奏；本仓库不再包含 HUD 源码，也不再在 CI 中检查它。
+- `contracts/` 保留为**冻结副本**，只服务本仓库生产方的一致性测试。契约权威版本随 dsh-hud 发布，改动流程见 `contracts/README.md`。
+- 移除两个实验性 HUD 宿主：Codex 分屏 HUD（`packages/codex/hud`、`packages/codex/hooks`）与 WorkBuddy 宿主（`packages/hud-workbuddy`）。它们未达到可用标准，且都依赖 HUD 源码目录。拆分前的状态保存在标签 `archive/hud-experiments-2026-12`。
+- LeanLink for Codex 相应精简：不再注册生命周期 Hook，不再复制 HUD 渲染资源，插件描述改为“紧凑交接 + 可回查证据”。离线测试与 `smoke-codex-plugin.mjs` 同步收敛到安装、技能发现与 MCP 归档回查。
+
 ## 未发布 — 工单内置 CSV 执行
 
 - 工单增加可随时切换的本机 CSV 处理，支持筛选、去重、分组计数和多文件批次。下游按产物引用读取已验收结果。

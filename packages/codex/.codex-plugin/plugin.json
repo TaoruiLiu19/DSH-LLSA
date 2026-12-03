@@ -1,16 +1,15 @@
 {
   "name": "leanlink-codex",
-  "version": "0.1.1",
-  "description": "Compact Codex agent handoffs, immutable step history, and a read-only collaboration HUD.",
+  "version": "0.1.2",
+  "description": "Compact Codex agent handoffs with an immutable step history and exact evidence replay.",
   "repository": "https://github.com/TaoruiLiu19/DSH-LLSA",
   "license": "MIT",
-  "keywords": ["codex", "leanlink", "multi-agent", "hud"],
+  "keywords": ["codex", "leanlink", "multi-agent", "handoff", "evidence"],
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",
-  "hooks": "./hooks/hooks.json",
   "interface": {
     "displayName": "LeanLink for Codex",
-    "shortDescription": "Compact agent handoffs and a local collaboration HUD.",
+    "shortDescription": "Compact agent handoffs with replayable evidence.",
     "category": "Developer Tools"
   }
 }

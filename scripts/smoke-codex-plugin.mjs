@@ -1,14 +1,11 @@
-/** Verify installation and MCP in an isolated Codex home, with optional local lifecycle playback. */
+/** Verify installation, the LeanLink skill, and the MCP archive round-trip in an isolated Codex home. */
 import assert from 'node:assert/strict';
-import { execFile, spawn, spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { isAbsolute, join, relative } from 'node:path';
 import { createInterface } from 'node:readline';
-import { setTimeout as delay } from 'node:timers/promises';
-import { promisify } from 'node:util';
 import { buildCodexMarketplace } from './build-codex-marketplace.mjs';
 
 const codex = process.env.CODEX_BIN || 'codex';
@@ -81,90 +78,6 @@ function connect() {
   };
 }
 
-async function verifyNativeHooks() {
-  let generations = 0;
-  let childRan = false;
-  let diagnostics;
-  const text = 'Local fixture finished.';
-  const childTask = 'Run only the LeanLink lifecycle child fixture.';
-  const childReachedProvider = Promise.withResolvers();
-  const provider = createServer(async (req, res) => {
-    if (req.method !== 'POST' || !req.url.startsWith('/v1/responses')) {
-      res.writeHead(404).end();
-      return;
-    }
-    const chunks = [];
-    for await (const chunk of req) chunks.push(chunk);
-    const request = JSON.parse(Buffer.concat(chunks).toString('utf8'));
-    const id = 'resp_fixture_' + (++generations);
-    const isChild = request.input.some(item => item.role === 'user' && JSON.stringify(item.content).includes(childTask));
-    if (isChild) {
-      childRan = true;
-      childReachedProvider.resolve();
-    }
-    let item = { id: 'msg_' + id, type: 'message', role: 'assistant', status: 'completed',
-      content: [{ type: 'output_text', text: isChild ? 'Local child fixture finished.' : text, annotations: [] }] };
-    if (generations === 1) {
-      const spawn = request.tools?.find(tool => tool.name === 'spawn_agent' || tool.tools?.some(entry => entry.name === 'spawn_agent'));
-      if (spawn) {
-        const spec = spawn.tools?.find(tool => tool.name === 'spawn_agent') ?? spawn;
-        const args = { message: childTask, fork_turns: 'none' };
-        if (spec.parameters?.properties?.task_name) args.task_name = 'fixture_child';
-        item = { id: 'fc_fixture', type: 'function_call', name: 'spawn_agent', call_id: 'call_fixture',
-          ...(spawn.type === 'namespace' ? { namespace: spawn.name } : {}), arguments: JSON.stringify(args), status: 'completed' };
-      } else {
-        diagnostics = `Native spawn_agent unavailable. Advertised tools: ${request.tools?.map(tool => tool.name).join(', ')}`;
-      }
-    } else if (!isChild && !childRan) {
-      await Promise.race([childReachedProvider.promise, delay(4000, undefined, { ref: false })]);
-    }
-    const response = { id, object: 'response', model: 'llsa-fixture', status: 'completed', output: [item],
-      usage: { input_tokens: 12, input_tokens_details: { cached_tokens: 0 }, output_tokens: 4,
-        output_tokens_details: { reasoning_tokens: 0 }, total_tokens: 16 } };
-    const events = [
-      { type: 'response.created', response: { ...response, status: 'in_progress', output: [], usage: null } },
-      { type: 'response.output_item.added', output_index: 0, item: { ...item,
-        ...(item.type === 'message' ? { content: [] } : { arguments: '' }), status: 'in_progress' } },
-      ...(item.type === 'message' ? [{ type: 'response.output_text.delta', item_id: item.id,
-        output_index: 0, content_index: 0, delta: item.content[0].text }] : []),
-      { type: 'response.output_item.done', output_index: 0, item },
-      { type: 'response.completed', response },
-    ];
-    res.writeHead(200, { 'content-type': 'text/event-stream' });
-    for (const event of events) res.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
-    res.end();
-  });
-  provider.listen(0, '127.0.0.1');
-  await once(provider, 'listening');
-  try {
-    const base = `http://127.0.0.1:${provider.address().port}/v1`;
-    // Only this disposable, locally built checkout is trusted for this fixture.
-    const run = promisify(execFile)(codex, ['exec', '--json', '--skip-git-repo-check',
-      '--sandbox', 'read-only', '--dangerously-bypass-hook-trust', '-m', 'llsa-fixture',
-      '-c', 'model_provider="fixture"', '-c', 'model_providers.fixture.name="Local fixture"',
-      '-c', `model_providers.fixture.base_url=${JSON.stringify(base)}`,
-      '-c', 'model_providers.fixture.wire_api="responses"', 'Reply with the fixture message.'],
-    { cwd: workspace, env, windowsHide: true, timeout: 30_000 });
-    run.child.stdin.end();
-    const { stdout, stderr } = await run;
-    assert.match(stdout, /Local fixture finished/);
-    assert.ok(childRan, diagnostics ?? 'The fixture must start a real child Agent\n' + stdout.slice(-3500));
-    const { listRuns, getSnapshot } = await import('../packages/codex/hud/collector.mjs');
-    const [record] = await listRuns({ home: env.CODEX_LEANLINK_HOME });
-    assert.ok(record, 'The installed Codex hooks must write HUD activity\n' +
-      (stdout + stderr).split('\n').filter(line => /hook|node/iu.test(line)).join('\n').slice(-4000));
-    const hud = await getSnapshot(record.runId, { home: env.CODEX_LEANLINK_HOME });
-    assert.ok(hud.events.some(event => event.kind === 'turn.start' || event.to === 'running'));
-    assert.ok(hud.agents.some(agent => agent.state === 'done' || agent.state === 'idle'));
-    const root = hud.agents.find(agent => agent.parentId === null);
-    assert.ok(root && hud.agents.some(agent => agent.parentId === root.id && agent.state === 'done'), JSON.stringify(hud.agents));
-    console.log('PASS: native Codex hooks captured a parent turn and its completed subagent using only the local fixture endpoint.');
-  } finally {
-    provider.closeAllConnections();
-    await new Promise(resolve => provider.close(resolve));
-  }
-}
-
 try {
   await mkdir(workspace);
   await mkdir(env.CODEX_HOME);
@@ -188,10 +101,6 @@ try {
     assert.ok(discovered.some(skill => skill.name === 'leanlink-codex:leanlink' && skill.enabled !== false),
       'The installed plugin must expose the LeanLink skill. Discovered: ' +
       JSON.stringify(discovered.map(skill => ({ name: skill.name, enabled: skill.enabled }))));
-    if (process.argv.includes('--native-hud')) {
-      const hooks = await client.rpc('hooks/list', { threadId: thread.id });
-      assert.ok(hooks.data.some(entry => entry.hooks.length >= 10), JSON.stringify(hooks.data));
-    }
     const list = await client.rpc('mcpServerStatus/list', { threadId: thread.id, detail: 'toolsAndAuthOnly' });
     const server = list.data.find(server => Object.values(server.tools ?? {}).some(tool => tool.name === 'leanlink_submit'));
     assert.ok(server, 'LeanLink unavailable: ' + JSON.stringify(list.data.map(server =>
@@ -213,7 +122,6 @@ try {
   } finally {
     await client.close();
   }
-  if (process.argv.includes('--native-hud')) await verifyNativeHooks();
 } finally {
   const name = relative(temporary, fixture);
   assert.ok(name.startsWith('llsa-codex-smoke-') && !name.includes('..') && !isAbsolute(name));
