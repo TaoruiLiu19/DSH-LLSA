@@ -1,6 +1,6 @@
 # DSH-LLSA
 
-[简体中文](README.md) · [Architecture](#architecture) · [Office workflows](#where-to-start-at-work) · [Install](#choose-a-channel) · [WorkBuddy Live](https://llsa-collab-tool.app.workbuddy.host/?sharecode=3OOYNBI2HL) · [Reproduce the benchmark](#verification-and-development)
+[简体中文](README.md) · [Architecture](#architecture) · [Office workflows](#where-to-start-at-work) · [Install](#choose-a-channel) · [WorkBuddy showcase](https://llsa-collab-tool.app.workbuddy.host/?sharecode=3OOYNBI2HL) · [Reproduce the benchmark](#verification-and-development)
 
 When several agents work together, LeanLink lets them hand off short findings and links to the evidence. The originals stay available for review and follow-up, and validated structured records can travel in a more compact format. LeanLink works with DeepSeek Harness and is available as a standalone Codex plugin; the [WorkBuddy adapter](workbuddy/README.md) installs in one command.
 
@@ -13,7 +13,7 @@ When several agents work together, LeanLink lets them hand off short findings an
 
 In DSH, SuperAgent dispatches and reviews work while LeanLink handles compact handoffs and preserves evidence. Through Codex, WorkBuddy and other hosts, agents use the same local MCP server to archive branch results and reviews. DSH keeps its own ticket archive; the other hosts share one LeanLink archive.
 
-[Download the interactive map](docs/architecture/leanlink.en.html?raw=true) and open it in a browser to follow handoffs or inspect a node’s source. [Run a task in Harness](#choose-a-channel) · [Install the Codex plugin](packages/codex/README.en.md#install) · [Try it in WorkBuddy](https://llsa-collab-tool.app.workbuddy.host/?sharecode=3OOYNBI2HL)
+[Download the interactive map](docs/architecture/leanlink.en.html?raw=true) and open it in a browser to follow handoffs or inspect a node’s source. [Run a task in Harness](#choose-a-channel) · [Install the Codex plugin](packages/codex/README.en.md#install) · [WorkBuddy showcase](https://llsa-collab-tool.app.workbuddy.host/?sharecode=3OOYNBI2HL)
 
 ## Keep the work order, send the changes
 
@@ -152,9 +152,9 @@ DSH and Codex both keep versioned work records, concise results and references t
 
 ### D. WorkBuddy: one-command adapter
 
-No DSH needed. From the repository root, run `node workbuddy/install.mjs`. It registers the local `leanlink` MCP, installs the collaboration skill and runs a smoke check. Then trust `leanlink` in the WorkBuddy connector panel. The [LLSA Collab Team](workbuddy/llsa-collab-team.zip) expert package adds ready-made roles for dispatch, review and traceback. See the [WorkBuddy adapter guide](workbuddy/README.md).
+No DSH needed. From the repository root, run `node workbuddy/install.mjs`. It registers the local `leanlink` MCP, installs the collaboration skill and runs a smoke check. Then trust `leanlink` in the WorkBuddy connector panel. The [LLSA Collab Team](https://www.workbuddy.cn/work/launch/?sharecode=6qfb43aAb1Lm8EHJp3DVyWv83SwTAuIL-JZ1uHNDGGh7p9qmiPwNsnpyUggtnCVT&expertname=LLSA+%E5%8D%8F%E4%BD%9C%E5%9B%A2&buddy_type=workbuddy) expert package adds ready-made roles for dispatch, review and traceback. Opening that link only copies the team into your WorkBuddy; the LeanLink tools still come from the local MCP, so run the script above first. See the [WorkBuddy adapter guide](workbuddy/README.md).
 
-[Live overview and try-it entry](https://llsa-collab-tool.app.workbuddy.host/?sharecode=3OOYNBI2HL)
+For a preview, open the [WorkBuddy static showcase](https://llsa-collab-tool.app.workbuddy.host/?sharecode=3OOYNBI2HL). It only presents the introduction, measurements and setup steps; it is **not a live runner**. Install locally with the script above to actually use it.
 
 ## Audit your costs
 

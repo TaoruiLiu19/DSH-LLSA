@@ -14,6 +14,14 @@ node workbuddy/install.mjs
 
 配置目录默认 `~/.workbuddy`，可用 `WORKBUDDY_CONFIG_DIR` 覆盖。
 
+## 在 WorkBuddy 里添加「LLSA 协作团」
+
+打开[一键添加专家团](https://www.workbuddy.cn/work/launch/?sharecode=6qfb43aAb1Lm8EHJp3DVyWv83SwTAuIL-JZ1uHNDGGh7p9qmiPwNsnpyUggtnCVT&expertname=LLSA+%E5%8D%8F%E4%BD%9C%E5%9B%A2&buddy_type=workbuddy)，会把三个角色（主理人、分支研究员、证据验收员）和协作技能复制到你自己的 WorkBuddy，之后从专家中心直接开工。
+
+专家团只提供角色、提示词和流程，**LeanLink 工具仍然来自本机 MCP**。所以顺序是：先跑上面的 `install.mjs`，在连接器管理页 Trust `leanlink`，再添加专家团。跳过这一步，专家团会找不到 `leanlink_*` 工具。
+
+另一个链接是[静态展示页](https://llsa-collab-tool.app.workbuddy.host/?sharecode=3OOYNBI2HL)，只用于介绍和看图，不能在上面跑任务。
+
 ## 多端怎么用
 
 | 端 | 接入方式 | 状态 |
