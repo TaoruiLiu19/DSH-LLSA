@@ -5,7 +5,7 @@ import { registerHttp } from '../src/http.js';
 import { PANEL_SCRIPT } from '../src/panel.js';
 import { Script } from 'node:vm';
 
-async function fixture(t, overrides = {}) {
+async function fixture(t, overrides = {}, requestRejection = () => undefined) {
   const calls = [];
   let handler, disposed = false;
   const service = {
@@ -24,7 +24,7 @@ async function fixture(t, overrides = {}) {
     operatorControl: async command => { calls.push(['control', command]); throw Object.assign(new Error('bridge unavailable'), { code: 'NO_BRIDGE' }); },
     ...overrides,
   };
-  const dispose = registerHttp({ connection: { requestRejection: () => undefined }, webServer: { register: route => {
+  const dispose = registerHttp({ connection: { requestRejection }, webServer: { register: route => {
     assert.equal(route.kind, 'prefix'); assert.equal(route.path, '/collab'); handler = route.handler;
     return () => { disposed = true; };
   } } }, service);
@@ -53,6 +53,27 @@ test('HUD view uses existing snapshot route and excludes all legacy raw fields',
   const {base,calls}=await fixture(t,{describeRun:()=>({hud,events:[{arguments:'PRIVATE_COMMAND'}],usage:{model:'PRIVATE_MODEL'}})});
   const response=await fetch(base+'/collab/api/runs/r1?view=hud');
   assert.equal(response.status,200);assert.deepEqual(await response.json(),hud);assert.deepEqual(calls,[]);
+});
+
+test('usage downloads require the host session and a valid known run', async t => {
+  const usage = { runId: 'r1', calls: [] };
+  const requested = [];
+  const { base } = await fixture(t, { exportRunUsage: runId => {
+    requested.push(runId);
+    if (runId !== 'r1') throw Object.assign(new Error('Unknown run'), { code: 'NOT_FOUND' });
+    return usage;
+  } }, req => req.headers.authorization === 'Bearer fixture' ? undefined : 401);
+  const authorized = { headers: { authorization: 'Bearer fixture' } };
+  const path = base + '/collab/api/runs/';
+  assert.equal((await fetch(path + 'r1/usage.json')).status, 401);
+  assert.equal((await fetch(path + 'r%2F1/usage.json', authorized)).status, 400);
+  assert.equal((await fetch(path + 'other/usage.json', authorized)).status, 404);
+  const response = await fetch(path + 'r1/usage.json', authorized);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'no-store');
+  assert.equal(response.headers.get('content-disposition'), 'attachment; filename="usage.json"');
+  assert.deepEqual(await response.json(), usage);
+  assert.deepEqual(requested, ['other', 'r1']);
 });
 
 test('JSON display redacts credential values inside ordinary text and nested arrays', async t => {

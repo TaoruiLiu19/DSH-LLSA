@@ -1,0 +1,26 @@
+{
+  "currency": "USD",
+  "tasks": [
+    {
+      "task": "Replace with your first task",
+      "maxScore": 10,
+      "single": { "delivered": null, "score": null, "totalCost": null, "usageFiles": [] },
+      "superagent": { "delivered": null, "score": null, "totalCost": null, "usageFiles": [] },
+      "llsa": { "delivered": null, "score": null, "totalCost": null, "usageFiles": [] }
+    },
+    {
+      "task": "Replace with your second task",
+      "maxScore": 10,
+      "single": { "delivered": null, "score": null, "totalCost": null, "usageFiles": [] },
+      "superagent": { "delivered": null, "score": null, "totalCost": null, "usageFiles": [] },
+      "llsa": { "delivered": null, "score": null, "totalCost": null, "usageFiles": [] }
+    },
+    {
+      "task": "Replace with your third task",
+      "maxScore": 10,
+      "single": { "delivered": null, "score": null, "totalCost": null, "usageFiles": [] },
+      "superagent": { "delivered": null, "score": null, "totalCost": null, "usageFiles": [] },
+      "llsa": { "delivered": null, "score": null, "totalCost": null, "usageFiles": [] }
+    }
+  ]
+}

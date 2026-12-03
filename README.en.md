@@ -1,18 +1,75 @@
 # DSH-LLSA
 
-[中文](README.md) · English · [Build and Test](https://github.com/TaoruiLiu19/DSH-LLSA/actions/workflows/ci.yml) · [Changelog](CHANGELOG.md)
+[简体中文](README.md) · [Quick start](#quick-start) · [Reproduce the benchmark](#verification-and-development)
 
-DSH-LLSA is a local workspace for multi-agent tasks on DeepSeek Harness. The main agent delegates work, checks the results, and delivers the final answer. LeanLink exchanges compact structured results and keeps the underlying evidence available for review.
+**Auditable multi-agent handoffs for DeepSeek Harness and Codex.** When each agent forwards the task, evidence, and history at every hop, multiple models pay to read the same context. Later rounds can carry those copies forward and compound the cost of coordination.
 
-The combined kit is for one user on a local machine. It includes the launcher, Super-agent, the collaboration workspace with a local CSV executor, and optional web collaboration. You supply the model API configuration in Harness. Start with tasks that have clear inputs and acceptance criteria, such as field extraction, document comparison, or applying a known rule to several CSV files.
+LeanLink supports compact tables and run-length encoding for structured content with matching quality evidence. A cross-agent handoff can carry findings and references while the host keeps originals available for review and follow-up.
 
-[Codex work orders](#codex-work-order-continuation)
+## Measured costs and savings
 
-## Install and start
+<!-- bench:start -->
+**On the matched short tasks, the coordination tax fell from about 9.8× to 3.5×.** Coordination tax = total multi-agent cost ÷ cost of the matched single-agent run. The upstream multiple is a lower bound because it includes only known charges.
 
-Use **Node.js 24.11+** and **npm 11+**. The first dependency installation requires an internet connection. Local CSV workflows also require **Python 3.10+**.
+| Architecture | Short-task estimate (observed cache) | Coordination tax | Short-task estimate (all misses) | Long-task strict score |
+| --- | ---: | ---: | ---: | ---: |
+| Single agent (baseline) | $0.03715 | 1.00× | $0.03715 | 65/72 |
+| Upstream SuperAgent | ≥$0.36238 | ≥9.75× | ≥$0.38297 | 8/72 |
+| DSH-LLSA (file mode) | $0.13067 | 3.52× | $0.15973 | 32/72 |
 
-### Build from source
+Each arm scored 6/6 on the short tasks. Upstream was missing 1 usage receipt. Both USD columns apply the study's fixed rates to known usage, with cached input repriced as misses in the all-miss column. Long-task strict credit requires both a correct answer and a correct citation. See the [2026-11-26](https://github.com/TaoruiLiu19/DSH-LLSA/blob/b0a854a12f8932b66944188f6df5bc7e1dd3a6b2/README.md#长短任务实测) run summary and [comparison data](bench/comparison.json).
+
+### Encoding · input tokens for the same content
+
+The denominator is the same payload as plain JSON. Encoded counts include decoding instructions. An offline synthetic quality gate exposes potential savings. The last column shows the production selector without quality evidence.
+
+<details>
+<summary>Show all 16 reproducible measurements</summary>
+
+| Fixture | Tokenizer | Codec | JSON tokens | Encoded tokens | Reduction | Without evidence |
+| --- | --- | --- | ---: | ---: | ---: | --- |
+| records-20 | o200k_base | table | 803 | 491 | 38.85% | json |
+| records-5 | o200k_base | table | 203 | 176 | 13.30% | json |
+| repeated-log | o200k_base | rle | 223 | 94 | 57.85% | json |
+| mixed-log | o200k_base | json | 191 | 191 | 0.00% | json |
+| nested-object | o200k_base | json | 143 | 143 | 0.00% | json |
+| single-record | o200k_base | json | 41 | 41 | 0.00% | json |
+| tiny-records | o200k_base | json | 18 | 18 | 0.00% | json |
+| tiny-text | o200k_base | json | 3 | 3 | 0.00% | json |
+| records-20 | cl100k_base | table | 823 | 478 | 41.92% | json |
+| records-5 | cl100k_base | table | 208 | 178 | 14.42% | json |
+| repeated-log | cl100k_base | rle | 223 | 93 | 58.30% | json |
+| mixed-log | cl100k_base | json | 191 | 191 | 0.00% | json |
+| nested-object | cl100k_base | json | 144 | 144 | 0.00% | json |
+| single-record | cl100k_base | json | 42 | 42 | 0.00% | json |
+| tiny-records | cl100k_base | json | 18 | 18 | 0.00% | json |
+| tiny-text | cl100k_base | json | 3 | 3 | 0.00% | json |
+
+</details>
+
+### Reference handoff · wire bytes and total cost
+
+These 6 matched long-task pairs cover LangGraph, AutoGen, and CrewAI. Each change uses the corresponding inline-handoff total as its denominator. Wire bytes measure application handoffs. Cost estimates cover all metered model calls in the group.
+
+| Metric | Inline handoff | Reference handoff | Change |
+| --- | ---: | ---: | ---: |
+| Handoff bytes | 205706 | 2808 | -98.63% |
+| Total model tokens | 884995 | 885589 | +0.07% |
+| Total estimate (observed cache) | $0.66321 | $0.51976 | -21.63% |
+| Total estimate (all misses) | $0.83888 | $0.82175 | -2.04% |
+
+Strict score was 212/216 → 213/216. Costs are usage-based estimates. See the [run aggregates](bench/comparison.json) and [offline encoding results](bench/results.json).
+<!-- bench:end -->
+
+## Where to start
+
+- Start with a single agent for small tasks, single-file changes, or work with no evidence requirements. When execution usage is equal and there is no evidence to reuse, extra coordination calls increase the cost.
+- Start using LeanLink on short or medium tasks with independent branches and checkable results, such as finding facts in separate sources or reconciling structured records with citations. Check delivery quality and total estimated cost on your own tasks.
+- The tested long-task group falls short of the strict delivery standard. Review outputs round by round for multi-turn file generation and revisions. Cache hits and retries can change total cost.
+
+## Quick start
+
+Check the Node.js and npm requirements in [package.json](package.json#L7), then install from source.
 
 ```sh
 git clone https://github.com/TaoruiLiu19/DSH-LLSA.git
@@ -22,176 +79,52 @@ npm run build
 npm start
 ```
 
-You can also download the source from **Code → Download ZIP** on GitHub. Extract it, open the directory containing `package.json`, and start with `npm ci`. Keep npm's installation scripts enabled so the component dependencies are installed.
+1. Open the local authentication link printed in the terminal and configure the model in Harness.
+2. Go to `/orchestrator/local` on the same host. Submit a small, verifiable task with clear output and acceptance requirements.
+3. Inspect the run at `/collab` and download accepted files from the task page. For file delivery, specify relative workspace output paths and attach source material as read-only input.
 
-### Start from a GitHub Release
+If you already use Harness Web, see the [bundle installation guide](packages/harness-bundle/README.md). See [GitHub Releases](https://github.com/TaoruiLiu19/DSH-LLSA/releases) for packaged builds.
 
-Download `dsh-llsa-0.4.2.tgz` and `SHA256SUMS` from [GitHub Releases](https://github.com/TaoruiLiu19/DSH-LLSA/releases). Check the SHA-256 with `Get-FileHash .\dsh-llsa-0.4.2.tgz -Algorithm SHA256` in PowerShell or `sha256sum dsh-llsa-0.4.2.tgz` on Ubuntu, then extract and start the kit.
+### Use the same protocol in Codex
 
-```sh
-tar -xzf dsh-llsa-0.4.2.tgz
-cd package
-npm ci
-npm start
-```
+DSH and Codex use the LeanLink protocol for versioned work records, concise results, and references to originals. DSH integrates with Harness work orders and the collaboration page. Codex uses a local plugin and MCP tools for archiving and step retrieval while Codex still schedules agents. Each host manages its own state, permissions, and usage. See the [LeanLink for Codex guide](packages/codex/README.en.md).
 
-Keep the `vendor/` directory with all four component archives. `npm ci` installs runtime dependencies from the included lockfile. The kit contains the built launcher and plugins, so it skips the source build.
+## Audit your costs
 
-If you already run Harness Web, download `dsh-llsa-harness-bundle-0.4.2.tgz` from the same Release and use `dsh plugin add` in a dedicated Web profile. [Plugin installation guide](https://github.com/TaoruiLiu19/DSH-LLSA/blob/main/packages/harness-bundle/README.md)
-
-### Open the workspace
-
-1. Open the Harness authentication link printed in the terminal. The default host and port are `127.0.0.1:3095`.
-2. Configure your model and API credentials in the native Harness model settings.
-3. Open `/orchestrator/local` on the same address to submit a task. Open `/collab` to view work items, results, evidence, and model usage.
-
-If port 3095 is busy, use `npm start -- 3096` and open the new authentication link. The launcher is designed for loopback access. Report failures with your OS, Node/npm versions, and redacted error output.
-
-### Deliver workspace files
-
-1. Select **File delivery** on the local task page. Describe the target and how it should be checked. Enter workspace-relative paths such as `index.html, styles.css` for new files.
-2. Add existing UTF-8 files. They default to read-only source material. Mark a file as editable to ask for changes to it. You can give each file a relative path such as `docs/notes.md`. Each submission accepts up to 12 uploads, at most 180 KiB each and 512 KiB in total.
-3. Use the task card to check progress, download files, or add requirements. Reviewed results are marked **Delivered**. Files saved before review are available as **Draft** downloads. Follow-ups keep the same workspace and file scope.
-
-If the worker reaches the token budget, the task card gives the reason and keeps the saved files. **Continue from saved files** starts a new model assignment in the same workspace using the configured model allowance. The coordinator still reviews the result. A draft download retrieves saved work without starting a model.
-
-The host rechecks file sizes and SHA-256 hashes at acceptance. Functional quality depends on the evidence required by the task. Authenticated API clients can use `artifactFiles` for outputs, `artifactInputs` for read-only paths, and `workspaceFiles: [{path, text}]` for their initial content. Each path list accepts up to 12 entries. File tasks use a text reply.
-
-## Try a task
-
-In the task page, submit this prompt with the final JSON option selected:
-
-```text
-Ask one child agent to check the facts, then review its result before replying.
-The ID is the exact string "007". No tests have run, the fix is unverified,
-and deployment is not allowed.
-Return only a JSON object with id, test_status, fix_verified, and deploy_allowed.
-Use "not_run" for test_status and booleans for the last two fields.
-```
-
-```json
-{
-  "id": "007",
-  "test_status": "not_run",
-  "fix_verified": false,
-  "deploy_allowed": false
-}
-```
-
-In `/collab`, open the result and the review record. Valid JSON, a finished task, and a correct answer are separate checks.
-
-## Run a local CSV workflow
-
-Set `DSH_LLSA_CSV_WORKSPACE` to a directory with CSV inputs. The example below works from either the source root after building or the extracted `package/` directory after installing:
-
-```powershell
-$env:DSH_LLSA_CSV_WORKSPACE = (Resolve-Path '.\examples\csv-workflow').Path
-npm start
-```
+**Plan a budget.** Run the following from the source directory, or read your task from `--file task.txt`. The bounds use low and high call counts, with the task description and configurable input and output allowances per call. It makes no model requests. Include system, tool, file, and history overhead in `--extra-input-per-call`. Run `npm run estimate -- --help` for options.
 
 ```sh
-DSH_LLSA_CSV_WORKSPACE="$PWD/examples/csv-workflow" DSH_LLSA_CSV_PYTHON=python3 npm start
+npm run estimate -- "Compare the records and cite the source of each discrepancy" --output-per-call 600
 ```
 
-Local CSV is disabled by default for each new run. Select the run in `/collab` and enable **Local CSV** (`本机 CSV`). To enable it before the first planning request for new runs, set `DSH_LLSA_CSV_DEFAULT_ON=1` before starting the app. Use paths relative to the configured workspace, such as `workflow.csv`.
+**Export per-call receipts.** In an authenticated local Harness browser, open `/collab/api/runs/<runId>/usage.json` on the same host. Look up the run ID at `/collab/api/runs`. The export shows recorded usage, the historical price snapshot, and estimates for cache reads, uncached input, cache writes, and output. `estimated` means the estimate has all required data, `partial` means some usage is unavailable, and `unpriced` means there is no usable price snapshot. The export covers only the selected run. Allocate separately recorded shared coordinator calls separately. To preserve price snapshots for new calls, set up a local copy of the [money policy example](examples/money-policy.example.json), point `DSH_LLSA_MONEY_POLICY` to it, and restart before running the comparison.
 
-Try asking the coordinator to apply the same steps to `workflow.csv` and `workflow-next.csv` as one batch. Filter `状态` (status) to `已报名` (registered), keep the latest row per `邮箱` (email) using `报名时间` (registration time), and count by `地区` (region). The first file should return `北区` (North) 1 and `南区` (South) 2. The second should return `东区` (East) 2 and `南区` 1. Review the receipts and output references before comparing the batches.
+**Compare your own tasks.** Use the [custom benchmark template](bench/custom/README.md) to grade equivalent deliverables and generate a local table of cost, coordination tax, and completion.
 
-The executor can run known filters, deduplication, and group counts locally. A batch accepts two to four CSV files, up to 16 MiB each and 32 MiB combined. The coordinator reviews the produced artifacts and can give an authorized child access to the CSV assigned to that work item. Model planning, analysis, and review still use tokens. For saved workflows, column mappings, and MCP access, see the separately maintained plugin. [Task Reuse guide](https://github.com/TaoruiLiu19/DSH-LLSA/tree/main/task-reuse#readme)
+## Architecture
 
-## Use web collaboration
-
-**Disabled by default.** A web model can offer an initial review or check a specific question. Harness agents verify the source material and deliver the result. Build from source or install a CI kit that includes web collaboration. Stop the running instance, open the source root or extracted `package/` directory, and start with the feature enabled.
-
-```powershell
-$env:DSH_LLSA_WEB_COLLAB = '1'
-npm start
-```
-
-```sh
-DSH_LLSA_WEB_COLLAB=1 npm start
-```
-
-Open the Harness authentication link printed in the terminal, then open `/web-collab` on the same address. Select **Web collaboration** (`网页协作`) for the task. For **Multi-agent** (`多智能体`), paste the source material into the task field. LLSA delegates and reviews the work item, and a child agent can consult the web model about its assigned evidence. The single-agent mode also accepts attachments. Open `/orchestrator/local` for multi-agent task progress and replies, or `/collab` for collaboration records and Harness model usage.
-
-- **Manual consultation** works with chat sites such as ChatGPT and DeepSeek. Copy the consultation prompt, send it on the site, and paste the reply back. For a child agent's request, keep the consultation ID in the reply or import the corresponding Markdown file.
-- **Automatic consultation** works with Open WebUI. Before starting DSH-LLSA, set `DSH_WEB_COLLAB_OPEN_WEBUI_URL` to the instance address, `DSH_WEB_COLLAB_OPEN_WEBUI_MODEL` to the model ID, and `DSH_WEB_COLLAB_OPEN_WEBUI_KEY` to the API key. Use HTTPS for non-local instances and keep the key in the local launch environment. Select **Consult Open WebUI** (`用 Open WebUI 咨询`) for an initial review. An opted-in child agent can also receive an automatic reply. [Open WebUI API](https://docs.openwebui.com/reference/api-endpoints/#chat-completions)
-
-Each consultation sends the content you provide or an excerpt relevant to the child's assigned check. Check that you can share it with the selected service. Treat replies as advice for the Harness agent to verify. Track web and Harness usage separately. Total cost depends on how much other model work the consultation replaces. The model behind Open WebUI may charge separately, outside the local Harness budget.
-
-To disable the feature, unset `DSH_LLSA_WEB_COLLAB` or set it to `0`, then restart DSH-LLSA.
-If you previously installed Web Collab through `dsh plugin`, remove that standalone installation from the same Harness profile before using the bundled version.
-
-## LeanLink, HUD, and model usage
-
-LeanLink keeps structured exchanges compact and stores original evidence by reference. A worker can read the input in pages, and changes to source material require review against the new input version. The parent agent still checks the result before accepting it.
-
-The optional `@dsh-llsa/hud` is a read-only overlay for Harness sessions. It shows agent activity, tools, and requests for your attention. It is now a separate project with its own repository, version and release cycle; this repository no longer contains its source. Install it through the Harness plugin manager. [HUD repository](https://github.com/TaoruiLiu19/dsh-hud) · [HUD on npm](https://www.npmjs.com/package/@dsh-llsa/hud)
-
-HUD snapshots keep schema version 1 and select the alias table for the tools they show. Ordinary tool activity uses `aliasVersion: 1`, CSV activity uses version 2, web consultation uses version 3, batch section delegation uses version 4, batch section review uses version 5, and workspace file tools use version 6. Native tool IDs stay the same. [Alias table v1](contracts/tool-aliases-v1.json) · [v2](contracts/tool-aliases-v2.json) · [v3](contracts/tool-aliases-v3.json) · [v4](contracts/tool-aliases-v4.json) · [v5](contracts/tool-aliases-v5.json) · [v6](contracts/tool-aliases-v6.json)
-
-Use `/collab` for model usage. It separates provider-reported usage, estimates, and missing data. The cost controls in the collaboration graph are for comparing scenarios. Real savings depend on the task, model, cached input, output length, and retries.
-
-### Short- and long-task benchmark
-
-On 2026-11-26, we ran two public DROP questions and two multi-round tasks with changing source material across nine configurations. The 36 runs covered a single agent, upstream SuperAgent, current DSH-LLSA, and LangGraph, AutoGen, and CrewAI with and without LeanLink. The single agent and coordinators used Sol high. Workers used Luna xhigh. Strict scoring checked both answers and evidence references. Items without a formal delivery received zero credit. [Tested revision](https://github.com/TaoruiLiu19/DSH-LLSA/commit/a93207acc3d1a5202d9f3afe15407fc821f32436)
-
-| Local configuration | Short-task strict score | Short-task estimated cost | Long-task delivery | Long-task strict score |
-| --- | ---: | ---: | ---: | ---: |
-| Single agent | 6/6 | $0.03715 | 9/9 rounds | 65/72 |
-| Upstream SuperAgent | 6/6 | ≥ $0.36238 | 1/9 rounds | 8/72 |
-| Current DSH-LLSA (file workflow) | 6/6 | $0.13067 | 4/9 rounds | 32/72 |
-
-With the same short-task score, DSH-LLSA cost about 64% less than upstream SuperAgent's metered lower bound and 3.52× as much as the single agent. The file workflow added calls for reading, writing, and review. One LLSA long-task run hit a benchmark relay error. Its independent rerun reached the ticket token budget in a later round, and the other long task reached that budget in its final round.
-
-All 12 external framework pairs delivered. On long tasks, LeanLink reduced handoff bytes by **98.63%**, strict score went from **212/216** to **213/216**, and total model tokens rose **0.07%**. Estimated cost fell **21.63%** at observed cache rates and **2.04%** when repricing the same usage as entirely uncached. Estimates use model usage receipts, with one short-task upstream receipt missing. Handoffs shrank consistently in this sample. Cost varied with caching and the task.
-
-### Codex work-order continuation
-
-**LeanLink for Codex** is an optional standalone plugin. Inside Codex it archives branch results, review decisions and exact evidence references, and lets an orchestrator send follow-up questions to the verified thread of an existing work order. It ships no overlay; install the HUD above when you want one. [Codex installation and permissions](https://github.com/TaoruiLiu19/DSH-LLSA/blob/main/packages/codex/README.en.md)
-
-### Set an optional cost budget
-
-Copy `examples/money-policy.example.json` to `my-money-policy.json`. Set the currency and supply the actual provider, model, and per-million-token rates for each model in use. Then point the launcher at the file:
-
-```powershell
-$env:DSH_LLSA_MONEY_POLICY = (Resolve-Path '.\my-money-policy.json').Path
-npm start
-```
-
-```sh
-DSH_LLSA_MONEY_POLICY="$PWD/my-money-policy.json" npm start
-```
-
-`maxCost` applies to the budget period identified by `id`, `maxRunCost` applies to one run, and `maxBranchCost` applies to a work item and its retries. The app reserves estimated spend before each managed model request and refuses new requests if there is insufficient budget or a model has no price entry. The budget combines estimated cost and outstanding reservations. Check the provider's billing page for actual charges.
-
-## Compatibility and validation
-
-| Component | Version in this repository |
+| Package | Role |
 | --- | --- |
-| Combined kit and `@dsh-llsa/launcher` | `0.4.2` |
-| `@dsh-llsa/collab` and `@dsh-llsa/superagent` | `0.4.2` |
-| `@dsh-llsa/web-collab` (disabled by default) | `0.2.2` |
-| DeepSeek Harness | `0.2.2-rc.1` |
-| Optional `@dsh-llsa/hud` (separate repository) | `0.5.0` |
+| [codex](packages/codex) | Codex work records and local evidence archive |
+| [dsh-collab](packages/dsh-collab) | LeanLink encoding, handoffs, review, and usage export |
+| [harness-bundle](packages/harness-bundle) | Bundled installation for Harness Web |
+| [launcher](packages/launcher) | Starts the pinned local Harness |
+| [superagent](packages/superagent) | Work orders, worker execution, and file delivery |
+| [web-collab](packages/web-collab) | Optional web consultation, off by default |
 
-The combined kit uses the locked Harness dependency set. Use `npm ci` to restore it. Treat a Harness upgrade as a compatibility change and update the launcher checks, pinned dependencies, and lockfiles together. Validate the new build, collaboration bridge, and independent install kit before making the upgraded kit available.
+The real-time HUD is maintained in the separate [dsh-hud](https://github.com/TaoruiLiu19/dsh-hud) repository.
 
-The kit uses an adapted version of the DeepSeek Super-agent research prototype at upstream commit `8c32a9d`. The work-item flow relies on that adaptation for versioned inputs, acceptance, and stop and resume controls. Check those interfaces and recovery from existing state when updating the upstream snapshot. [Pinned upstream commit](https://github.com/deepseek-ai/dsh-superagent-prototype/commit/8c32a9dc5d72c033816c6a8110b37f40cf94fba4)
-
-The default state directory is `.dsh-llsa/` relative to the launch directory. Set `DSH_LLSA_STATE` to choose another location. Stop the application and back up the entire state directory before upgrading so the database and its referenced artifacts are backed up together. Harness manages model settings and credentials separately.
-
-From a source checkout, after `npm ci` and with Python available, run:
+## Verification and development
 
 ```sh
+npm run bench
+npm run bench:check
 npm run check
 npm run typecheck
 npm test
-npm run pack:release
-npm run verify:rebuild
-npm run verify:kit
+npm run build
 ```
 
-CI runs these checks on Windows and Ubuntu. It compares the resulting archive checksums across platforms. Kit verification installs in an empty directory, runs the included CSV engine on a sample, and checks Harness startup and the per-run CSV switch. These checks run without model tasks.
+`bench` recomputes encoding token counts and regenerates the bilingual tables. `bench:check` compares a fresh run with the committed measurements and README sections. CI runs the same check. The historical model runs use saved receipt aggregates. Collect new provider receipts by running a separate model experiment.
 
-DSH-LLSA is an independent extension based on DeepSeek Harness and the DeepSeek Super-agent prototype. [MIT License](LICENSE) · [Upstream notices](NOTICE)
+[MIT License](LICENSE)

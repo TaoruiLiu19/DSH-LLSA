@@ -6,6 +6,7 @@ import { normalizeQualityEvidence, MIN_EVIDENCE_SAMPLES, TASK_TYPES } from './en
 import { NativeInputs } from './native-inputs.js';
 import { isSharedCoordinatorRun, summarizeAccounting } from './accounting.js';
 import { MoneyBudget } from './money-budget.js';
+import { exportRunUsage } from './usage-export.js';
 import { HudProjection } from './hud-projection.js';
 import { hudLabel } from './hud-label.js';
 import { runAgentCsvStep } from './csv-agent-step.js';
@@ -141,6 +142,10 @@ export class CollaborationManager {
       csvWorkflow: { available: !!this.csvExecutor, enabled: this.isCsvWorkflowEnabled(id) },
       accounting: summarizeAccounting(this.store.listRequests(id), usage.usage, events),
       moneyBudget: this.moneyBudget?.snapshot(id) ?? { enabled: false } };
+  }
+  /** @param {string} runId */
+  exportRunUsage(runId) {
+    return exportRunUsage(this.store, runId);
   }
   /** @param {string} sessionId @param {{runId?: string, ticketId?: string, assignmentId?: string, title?: string, assignmentTitle?:string, threadTitle?:string}} [details] */
   bindRoot(sessionId, details = {}) {

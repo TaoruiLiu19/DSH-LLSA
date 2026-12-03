@@ -11,6 +11,7 @@ import { parseExactJson } from './protocol.js';
  * @property {() => unknown} protocols
  * @property {() => unknown} listRuns
  * @property {(runId: string) => unknown} describeRun
+ * @property {(runId: string) => unknown} exportRunUsage
  * @property {(runId: string, stepId: string, options: import('./types.js').StepQuery) => unknown} inspect
  * @property {(runId: string, ref: string, options: import('./types.js').ArtifactRange) => {data: Buffer, mediaType: string}|Promise<{data: Buffer, mediaType: string}>} readArtifact
  * @property {(runId: string, paused: boolean) => unknown} pause
@@ -159,6 +160,11 @@ export function registerHttp(ctx, service) {
       const runId = identifier(match[1]);
       const tail = match[2] ?? '';
       if (req.method === 'GET') {
+        if (tail === 'usage.json') {
+          const usage = await service.exportRunUsage(runId);
+          res.setHeader('Content-Disposition', 'attachment; filename="usage.json"');
+          return send(res, 200, usage);
+        }
         if (!tail) {
           const snapshot=await service.describeRun(runId);
           if(url.searchParams.get('view')==='hud') {
