@@ -29,6 +29,7 @@ import { Store } from './store.ts'
 import { evalsHealth } from './views/overview.ts'
 import { TextCache } from './cache.ts'
 import { archiveWorkspace, deliveredFiles, stillWriting } from './delivered.ts'
+import { ticketUsage } from './usage.ts'
 import { Effects } from './effects.ts'
 import { Prompts } from './prompts.ts'
 import { registerHttp, type HttpHost } from './http.ts'
@@ -340,6 +341,7 @@ export class Runtime extends Service implements SourceHost {
         summary: typeof report?.summary === 'string' ? report.summary.slice(0, SUMMARY_CHARS) : null } : null,
       workspace: ticket.execution?.directory ?? null,
       delivered: deliveredFiles(this.machine.stateDir, ticket.id) ?? null,
+      usage: ticketUsage(this.machine.stateDir, ticket.id) ?? null,
     }
   }
   /** Waits for the ticket a just-submitted trigger becomes. Reception stores the trigger; a later pass turns it into a ticket. */
