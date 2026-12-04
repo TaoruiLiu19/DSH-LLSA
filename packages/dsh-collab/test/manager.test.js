@@ -837,6 +837,14 @@ test('new Assignment may rebind reused root Session; prior child is archived sta
   assert.ok(store.listEvents('r2').every(e=>e.kind==='hud_frame'&&e.payload.input.kind==='agent.register'));
 });
 
+test('an observed plain session is not stopped by the run budget',t=>{
+  const {manager}=fixture(t,{maxRunTokens:1000});
+  const binding=manager.bindRoot('plain-session');
+  assert.equal(binding.runId,'run-plain-session');
+  // The budget guards scheduled work; a conversation the plugin only observes is not paused or refused.
+  assert.equal(manager.reserveCall('plain-session','plain-call-1',5000).runId,'run-plain-session');
+  assert.equal(manager.reserveCall('plain-session','plain-call-2',5000).runId,'run-plain-session');
+});
 test('parallel admission reservations cannot each spend same remaining budget',async t=>{
   const {manager,root,store}=fixture(t,{maxRunTokens:1000});
   const child=await manager.delegate(root,{objective:'worker'});

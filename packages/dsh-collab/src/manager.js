@@ -1379,10 +1379,13 @@ export class CollaborationManager {
       }
       return b;
     }
+    // The budget guards work the plugin schedules, not an ordinary conversation it merely observes.
+    // A plain session is bound to `run-<sessionId>` with no parent and no ticket, and keeps running past the cap.
+    const scheduled = Boolean(b.parentId) || b.runId.startsWith('super-') || this.store.getRun(b.runId)?.source === 'superagent';
     const known = anchor ? this.store.tokensAfterTurnStart(b.runId, anchor) : this.store.usageSummary(b.runId).totalTokens;
     const pending = [...this.reservations.values()].filter(x => x.runId === b.runId &&
       (!anchor || x.tokenAdmission?.scope !== 'coordinator_turn' || sameTurn(x.tokenAdmission))).reduce((n,x) => n+x.tokens,0);
-    if (known + pending + estimate > (this.runLimits.get(b.runId)?.maxRunTokens??this.maxRunTokens)) {
+    if (scheduled && known + pending + estimate > (this.runLimits.get(b.runId)?.maxRunTokens??this.maxRunTokens)) {
       if (anchor) fail('TOKEN_BUDGET', 'Coordinator turn token admission budget exceeded');
       this.pause(b.runId,true,'token_budget'); fail('TOKEN_BUDGET', 'Run token admission budget exceeded');
     }
