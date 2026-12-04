@@ -1,5 +1,10 @@
 # Changelog
 
+## 未发布 — 记录表的 agent 数与 token 从状态工具直接读
+
+- 记录表要的「子 Agent 数」和 token 总数不在工单库里，在旁边的协作库 `dsh-llsa\collab\collaboration.sqlite`。`llsa_ticket_status` 现在只读打开它，把该工单 run 里的 agent 数、work item 数、调用次数和 token 汇总一起返回，不用再去 `/collab`（那里的 `usage.json` 还回 401）。
+- 本机实测：`84a6939` 用了 9 个 agent / 7 个子 Agent / 102 次调用（输入 3,641,738、输出 35,815、缓存 97.8%）；`d827847e` 是 1 / 0 / 10，和它会话里「没写过文件」的判断一致。
+- 协作库把每次调用的 `cost` 记成 `null`、`currency` 记成 `unspecified`，所以记录表的「费用」这一格取不到，得用用量面板的计价。
 ## 未发布 — 开工前先清走上一轮的残留文件
 
 - 工单 `d827847e` 打开共享目录，看见上一轮留下的 8 个文档，就直接报「已交付 8 个 Markdown 文件…预计 100/100」——它的会话里只有 8 次 `read`、5 次 `pwsh`、1 次 `orchestrator_report`，`write` / `edit` / `collab_delegate` 一次都没调。只在收尾时归档不够：目录在**开工时**也必须是空的。
