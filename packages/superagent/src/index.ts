@@ -44,6 +44,7 @@ export async function apply(ctx: Context, config: DeploymentConfig): Promise<voi
         properties: {
           prompt: { type: 'string', description: 'The complete task, expected output and acceptance rules.' },
           outputFormat: { type: 'string', enum: ['text', 'json'], description: 'Delivery format; defaults to text.' },
+          directory: { type: 'string', description: 'Absolute directory the worker should write its files into, normally the current working directory of this conversation. Omit to use the executor workspace.' },
         },
         required: ['prompt'],
         additionalProperties: false,
@@ -52,12 +53,13 @@ export async function apply(ctx: Context, config: DeploymentConfig): Promise<voi
         schema: { type: 'object', additionalProperties: true },
         render: (_args: unknown, value: unknown) => [{ type: 'text', text: JSON.stringify(value) }],
       },
-      execute: async (args: { prompt: string; outputFormat?: 'text' | 'json' }) => {
+      execute: async (args: { prompt: string; outputFormat?: 'text' | 'json'; directory?: string }) => {
         const submitted = runtime.submitLocal({
           requestId: randomUUID(),
           prompt: args.prompt,
           outputFormat: args.outputFormat ?? 'text',
           directRoute: true,
+          ...(args.directory ? { directory: args.directory } : {}),
         })
         // The coordinator has no other way to name this ticket: collab_status reports its own session's run.
         const ticket = await runtime.ticketForTrigger(submitted.triggerId)

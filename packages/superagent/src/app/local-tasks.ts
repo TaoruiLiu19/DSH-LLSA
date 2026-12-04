@@ -1,6 +1,7 @@
 /** Local source feeds the unchanged Engine admission/assignment path; replies stay in SQLite. */
 import { z } from 'zod'
 import { createHash } from 'node:crypto'
+import { isAbsolute, normalize } from 'node:path'
 import { isDeepStrictEqual } from 'node:util'
 import { key, liveTicket, threadKey, type AssessmentOutcome, type Candidate, type Ticket, type Trigger } from '../core/index.ts'
 import type { Store } from './store.ts'
@@ -43,6 +44,8 @@ export const LocalTaskSchema = z.object({
   artifactFiles: ArtifactPaths.optional(),
   artifactInputs: ArtifactPaths.optional(),
   workspaceFiles: WorkspaceFiles.optional(),
+  /** Absolute directory the worker should run in, so its files land where the requester expects them. */
+  directory: z.string().trim().min(1).max(4096).optional(),
   directRoute: z.literal(true).optional(),
   webConsultationEnabled: z.literal(true).optional(),
   browserAdvice: z.string().trim().min(1).refine(
@@ -160,7 +163,10 @@ function workspaceManifest(files: WorkspaceFiles): LocalArtifactReceipt[] {
 
 export function localTaskSubmission(input: unknown, store: Pick<Store, 'triggers'>, webCollaboration: boolean) {
   const { requestId, prompt, outputFormat, directRoute, webConsultationEnabled, browserAdvice,
-    artifactFiles, artifactInputs, workspaceFiles } = LocalTaskSchema.parse(input)
+    artifactFiles, artifactInputs, workspaceFiles, directory } = LocalTaskSchema.parse(input)
+  // A relative path would resolve against the host process, which is not the directory the requester meant.
+  if (directory !== undefined && !isAbsolute(directory)) throw new LocalTaskConflict('The work directory must be an absolute path')
+  const workspaceDirectory = directory === undefined ? undefined : normalize(directory)
   const contract = artifactFiles ? { files: artifactFiles, ...(artifactInputs ? { inputs: artifactInputs } : {}) } : undefined
   const manifest = workspaceFiles && workspaceManifest(workspaceFiles)
   if (webConsultationEnabled && !webCollaboration) throw new LocalTaskWebUnavailable('Web collaboration is disabled on this host')
@@ -170,6 +176,7 @@ export function localTaskSubmission(input: unknown, store: Pick<Store, 'triggers
     if (prior.text !== prompt || (prior.meta.outputFormat ?? 'text') !== outputFormat ||
       (prior.meta.directRoute === true) !== (directRoute === true) ||
       (prior.meta.webConsultationEnabled === true) !== (webConsultationEnabled === true) ||
+      (prior.meta.workspaceDirectory ?? undefined) !== workspaceDirectory ||
       browserAdviceOf(prior)?.text !== browserAdvice || !isDeepStrictEqual(localArtifactContract(prior), contract) ||
       !isDeepStrictEqual(prior.meta.workspaceManifest, manifest)) {
       throw new LocalTaskConflict('Local requestId reused with different content')
@@ -185,6 +192,7 @@ export function localTaskSubmission(input: unknown, store: Pick<Store, 'triggers
       ...(directRoute ? { directRoute } : {}),
       ...(contract ? { artifactContract: contract } : {}),
       ...(manifest ? { workspaceManifest: manifest } : {}),
+      ...(workspaceDirectory ? { workspaceDirectory } : {}),
       ...(advice ? { browserAdvice: advice } : {}) } }
   return { trigger, reused: false, workspaceFiles }
 }

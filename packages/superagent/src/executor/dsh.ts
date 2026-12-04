@@ -5,7 +5,7 @@ import type { Agent } from '@deepseek-ai/dsh-agent'
 import { artifactQuietDraft, draftSubmission, type DraftSubmission } from './draft-submission.ts'
 import { unfinishedEditDraft } from './edit-progress.ts'
 import { mkdir, rmdir, stat } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { dirname, join, normalize } from 'node:path'
 import { key, latestAssignment, latestReport, liveTicket, runningAssignment, threadKey, waitsForPerson } from '../core/index.ts'
 import type { AssessmentOutcome, Assignment, AssignmentFailure, EngineForExecutor, Execution, Executor, Mandate, PolicyEffect, Ticket, TicketInput, Trigger }
   from '../core/index.ts'
@@ -115,9 +115,20 @@ export function mandateInstructions(mandate: Pick<Mandate, 'strength'>): string 
     + 'internal to one module within the accepted rule scope. If it requires public-interface or behavior changes, new interaction, product '
     + 'decisions or clarification, stop and report dropped; do not expand scope.' : ''
 }
+/**
+ * The absolute directory a requester asked this ticket to run in.
+ *
+ * A person who submits a task from a conversation expects the files beside that conversation, not in the executor's
+ * shared folder, so a declared directory wins over both the shared root and the per-ticket directory.
+ */
+export const requestedWorkspace = (host: { store: Pick<Store, 'triggers'> }, ticket: Ticket): string | undefined => {
+  const declared = sourceTrigger(host, ticket)?.meta.workspaceDirectory
+  return typeof declared === 'string' && declared.trim() ? declared : undefined
+}
+
 /** Builds a newly accepted ticket's Execution metadata: its worktree name, workspace directory, and assignment text. */
 export function ticketExecution(ticket: Ticket, outcome: Extract<AssessmentOutcome, { kind: 'accept' }>, settings: Settings,
-  stateDir: string, sharedWorkspace = false): Execution {
+  stateDir: string, sharedWorkspace = false, requested?: string): Execution {
   const name = ticketWorktreeName(outcome.name ?? '', ticket.id)
   const source = ticket.origin.triggerId
   const note = outcome.note ? `\nRouting note (not the source request): ${outcome.note}` : ''
@@ -130,8 +141,9 @@ export function ticketExecution(ticket: Ticket, outcome: Extract<AssessmentOutco
     ? `Proactively accepted under ${ruleIds.join(', ')}. Scope: ${outcome.scope}.${precedence}${note}`
     : note.trim()
   const root = executionRoot(settings, stateDir)
-  // One workspace for every ticket keeps a person's files in the folder they already watch.
-  return { name, directory: sharedWorkspace ? root : join(root, name), assignment }
+  // One workspace for every ticket keeps a person's files in the folder they already watch; a requester who named a
+  // directory owns it instead, so the deliverables land where they asked for them.
+  return { name, directory: requested ? normalize(requested) : sharedWorkspace ? root : join(root, name), assignment }
 }
 /** Character limits for inline assignment and trigger text in worker messages; longer text is read via its resource. */
 const ASSIGNMENT_CHARS = 1500, TRIGGER_CHARS = 600
@@ -274,7 +286,8 @@ export class DshExecutor implements Executor {
   }
   /** Populates a newly accepted ticket's `execution` attributes (worktree name, workspace directory, and assignment text). */
   prepare(ticket: Ticket, outcome: Extract<AssessmentOutcome, { kind: 'accept' }>): Ticket {
-    return { ...ticket, execution: ticketExecution(ticket, outcome, this.host.store.settings(), this.host.machine.stateDir, this.host.machine.sharedWorkspace === true) }
+    return { ...ticket, execution: ticketExecution(ticket, outcome, this.host.store.settings(), this.host.machine.stateDir,
+      this.host.machine.sharedWorkspace === true, requestedWorkspace(this.host, ticket)) }
   }
   /**
    * Runs the configured `executor.prepare` command for a new ticket workspace in its parent directory with the ticket's
@@ -547,7 +560,8 @@ export class DshExecutor implements Executor {
     if (!current()) return
     // A shared directory outlives its tickets. Anything still here when this assignment starts belongs to an earlier
     // work order, and a worker that finds finished files reports work it never did, so they are archived first.
-    if (this.host.machine.sharedWorkspace === true && !this.host.store.tickets.list().some(item => item.id !== ticket.id && stillWriting(item, workspace))) {
+    if (this.host.machine.sharedWorkspace === true && workspace === executionRoot(this.host.store.settings(), this.host.machine.stateDir)
+      && !this.host.store.tickets.list().some(item => item.id !== ticket.id && stillWriting(item, workspace))) {
       const archived = archiveLeftovers(this.host.machine.stateDir, workspace, new Date().toISOString())
       if (archived) this.host.context.logger.info('dsh-superagent archived %d leftover file(s) from %s to %s', archived.files.length, workspace, archived.target)
     }
