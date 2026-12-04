@@ -9,7 +9,7 @@
         allowPaidManagedChildren: true
         encodingEvidenceFile: ''
         moneyPolicyFile: ''
-        maxRunTokens: !!js "Number(process.env.DSH_LLSA_MAX_RUN_TOKENS ?? 300000)"
+        maxRunTokens: !!js "Number(process.env.DSH_LLSA_MAX_RUN_TOKENS ?? 2000000)"
         maxOutputTokens: !!js "Number(process.env.DSH_LLSA_MAX_OUTPUT_TOKENS ?? 8192)"
     - id: llsa-worker
       name: '@deepseek-ai/dsh-agent-preset'

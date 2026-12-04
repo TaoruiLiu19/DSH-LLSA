@@ -44,6 +44,7 @@ Two cautions:
 - Setting a cap above the model's own output limit does not lengthen an answer; it makes the request fail. Raise in small steps and watch one run.
 - For multi-document work, do not expect the coordinator to write everything in one reply: have each branch write its own file and let the coordinator write only the overview.
 - Delegated children bill the model account you configured, bounded by DSH_LLSA_MAX_RUN_TOKENS. Set llowPaidManagedChildren back to alse to turn delegation off.
+- **Do not override a single key in the profile**: an `- id: llsa` entry under `~/.dsh/profiles/<name>/cordis.patch.yml` replaces the whole config instead of merging, so one key silently resets the others, including the delegation opt-in. Use the environment variables above.
 
 ## Stop or remove
 

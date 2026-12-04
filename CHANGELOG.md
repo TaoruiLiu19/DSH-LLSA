@@ -1,5 +1,9 @@
 # Changelog
 
+## 未发布 — 运行预算默认值与配置覆盖陷阱
+
+- `maxRunTokens` 默认从 300000 提到 2000000：在这个 profile 里工具定义有 300 多个，单个请求的估算就可能顶满 300000，工单会直接报 `Run token admission budget exceeded`。
+- 插件指南写明：在 profile 的 `cordis.patch.yml` 里写 `- id: llsa` + `config` 是**整体替换**而非合并。只覆盖 `maxRunTokens` 会把 `allowPaidManagedChildren`、`maxOutputTokens`、`stateDir` 等一起冲掉，退回默认值——这正是"授权了却仍然报 No free local model"的原因。
 ## 未发布 — 允许派发到付费子 Agent
 
 - `allowPaidManagedChildren` 在组合包和启动器里都改为 `true`。此前它是 `false`，而没有本地子模型路由时 `collab_delegate` 会直接报 `FREE_CHILD_UNAVAILABLE`——等于在普通机器上永远无法分派，多 Agent 这个核心能力是死的。
