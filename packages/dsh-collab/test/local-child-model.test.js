@@ -33,7 +33,7 @@ test('child starts use registered local route and fail closed without it', async
   const requests = [];
   const registered = [];
   const context = {
-    subagents: { startActivation(args) { requests.push(args.request); return { id: args.childId }; } },
+    subagents: { startActivation(args) { requests.push(args); return { id: args.childId }; } },
     llm: { registerAdapter(routes, adapter) { registered.push([routes, adapter]); } },
   };
   const start = { childId: 'test-child', parent: { ctx: { get: () => undefined } },
@@ -41,15 +41,21 @@ test('child starts use registered local route and fail closed without it', async
   const unconfigured = createDshBackend(context, {});
   await assert.rejects(unconfigured.start(start), { code: 'FREE_CHILD_MODEL_REQUIRED' });
   await unconfigured.start({ ...start, paid: true });
-  assert.deepEqual(requests[0].agentOptions, { maxTokens: 64 });
+  // The service selector stays spawn; a paid child inherits the parent's model when no route is given.
+  assert.equal(requests[0].provider, 'spawn');
+  assert.equal(requests[0].parent, start.parent);
+  assert.equal(requests[0].agentPreset, 'standard');
+  assert.deepEqual(requests[0].prompt, [{ type: 'text', text: 'test' }]);
+  assert.equal(requests[0].request, undefined);
+  assert.equal(requests[0].agentOptions, undefined);
   const backend = createDshBackend(context, {}, { localChildModel: { baseURL: 'http://127.0.0.1:48825/v1', model } });
   assert.equal(backend.canStartFree(), true);
   assert.equal(backend.isFreeRoute(LOCAL_CHILD_PROVIDER, model), true);
   assert.equal(backend.isFreeRoute('deepseek-official', model), false);
   await backend.start(start);
   assert.deepEqual(registered[0][0], [LOCAL_CHILD_PROVIDER]);
-  assert.deepEqual(requests[1].agentOptions, { provider: LOCAL_CHILD_PROVIDER, model, maxTokens: 64,
-    temperature: 0, reasoningEffort: 'off' });
+  assert.equal(requests[1].provider, 'spawn');
+  assert.deepEqual(requests[1].agentOptions, { provider: LOCAL_CHILD_PROVIDER, model, temperature: 0, reasoningEffort: 'off' });
 });
 
 test('local model translates an exact publication and local provider usage', async t => {

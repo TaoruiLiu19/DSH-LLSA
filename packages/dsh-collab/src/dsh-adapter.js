@@ -55,11 +55,16 @@ export function createDshBackend(ctx, manager, { childPreset = 'standard', local
         throw Object.assign(new Error('No loopback model is configured for free child execution.'), { code: 'FREE_CHILD_MODEL_REQUIRED' });
       }
       const subagents = parent.ctx.get('subagents') ?? ctx.subagents;
-      return subagents.startActivation({ provider: 'spawn', label, childId,
-        request: { parent, prompt: [{ type: 'text', text: prompt }], agentPreset: childPreset, maxDepth: 1,
-          agentOptions: { maxTokens: maxOutputTokens, ...(paid === true ? {} :
-            { ...localRoute, reasoningEffort: 'off', temperature: 0 }) } },
-        signal: new AbortController().signal, delivery: 'caller' });
+      // startActivation takes these flat; a nested `request` made the service read parent.id off undefined.
+      const cwd = parent.session?.header?.cwd;
+      return subagents.startActivation({
+        provider: 'spawn', label, delivery: 'caller',
+        signal: new AbortController().signal,
+        childId, parent, agentPreset: childPreset,
+        ...(typeof cwd === 'string' && cwd ? { cwd } : {}),
+        prompt: [{ type: 'text', text: prompt }],
+        ...(paid === true ? {} : { agentOptions: { ...localRoute, reasoningEffort: 'off', temperature: 0 } }),
+      });
     },
     async deliver({ recipientId, senderId, runId, messageId, text }) {
       manager.authorize(recipientId, runId);

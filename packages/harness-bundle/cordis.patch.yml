@@ -48,4 +48,5 @@
         stateDir: !!js "process.getBuiltinModule('node:path').join(ctx.get('profileContext').dir, 'dsh-llsa', 'superagent')"
         localOnly: true
         requireCollaboration: false
+        sharedWorkspace: true
         inlineLocalWorkerNotices: true

@@ -21,6 +21,7 @@ export const Config = s.object({
     .description('Deliver small authenticated local owner requests in full to their native worker when localOnly is enabled.'),
   webCollaboration: s.boolean().default(false).description('Allow per-task opt-in to the separately enabled web collaboration plugin.'),
   requireCollaboration: s.boolean().default(false).description('Refuse worker model requests until the collaboration lifecycle adapter is attached.'),
+  sharedWorkspace: s.boolean().default(false).description('Run every ticket in one workspace directory instead of one per ticket.'),
   stateDir: absolute('Directory for the database, locks, worker shims, the agent\'s git configuration and, by default, the ticket directories.').required(),
   promptMaxChars: s.number().min(LIMITS.promptMaxChars.min).max(LIMITS.promptMaxChars.max).step(1).default(100000)
     .description('Largest saved prompt configuration, in characters.').volatile(),
@@ -35,6 +36,7 @@ export interface Machine {
   inlineLocalWorkerNotices?: boolean
   webCollaboration?: boolean
   requireCollaboration?: boolean
+  sharedWorkspace?: boolean
   stateDir: string
   promptMaxChars: Volatile<number>
   admissionContextMaxPages: Volatile<number>
@@ -53,7 +55,8 @@ export function machineOf(config: DeploymentConfig): Machine {
   const { stateDir, promptMaxChars, admissionContextMaxPages, admissionContextTimeoutMs } = config
   return { stateDir, promptMaxChars, admissionContextMaxPages, admissionContextTimeoutMs, localOnly: config.localOnly,
     inlineLocalWorkerNotices: config.inlineLocalWorkerNotices,
-    webCollaboration: config.webCollaboration, requireCollaboration: config.requireCollaboration }
+    webCollaboration: config.webCollaboration, requireCollaboration: config.requireCollaboration,
+    sharedWorkspace: config.sharedWorkspace }
 }
 
 export const GithubAccountsSchema = z.object({
