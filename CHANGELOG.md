@@ -1,5 +1,11 @@
 # Changelog
 
+## 未发布 — 工单状态能在对话里读到，共享目录能真正清空
+
+- **共享目录清不空**：归档守卫把「工单没结束」当成「还在写」，而三张早先失败的工单（`fa94249`、`c178ca8e`、`d5c66339`）永远不会结束，于是每轮都跳过归档。现在只有「最新 assignment 正在跑且没有终态报告」的工单才算占用目录。
+- **协调者看不到自己的工单**：`collab_status` 带上 ticketId 只会回 `This session cannot view that ticket.`，模型只能答「查不到，去 /collab」。新增 `llsa_ticket_status`，直接读工单库，返回是否结束、worker 报告摘要和已交付文件——结果可以直接回复在对话里，桌面端用户不用再开网页。
+- **子 Agent 一律不能写**：`evidenceScope=assigned` 是只读证据契约（`manager.canUseTool` 对它拒绝一切非 `collab_` 工具，且有用例断言），而 worker 用它去分派「按天写文件」的分支，7 个子 Agent 全部回报「无法写入」。这是 dsh-collab 的有意设计，改的是提示词：需要写文件的分支不要用 assigned，用工单默认作用域。
+- 两条 persona 也改掉了「提示用户去 /collab 查看」的说法。
 ## 未发布 — 工单收尾把共享目录归档成交付物
 
 - 共享工作区下所有工单写同一个目录，新一轮会在上一轮的稿子上继续改（`d5c66339` 那次就打开了 14:55 留下的 `plan.md` 改稿）。直接清空又会删掉唯一一份交付物——那张工单的 `local_workspace_staging` 是 0 行，文件只在磁盘上。
