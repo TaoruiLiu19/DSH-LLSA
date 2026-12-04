@@ -356,7 +356,10 @@ export class Sessions {
   private workOnly(agent: Agent, ticketId: string): (() => void)[] {
     const store = this.host.store
     const parent = scopeParentOf(agent)
-    const allow = this.host.localOnly ? [] : WORK_TOOLS.filter(name => agent.ctx.tools.get(name, parent))
+    // A local ticket is still a work order: its worker needs the files, the shell and the web to produce
+    // anything. The earlier `localOnly ? []` left it with orchestration tools only, so a delivery either
+    // could not be written at all or had to be claimed as text.
+    const allow = WORK_TOOLS.filter(name => agent.ctx.tools.get(name, parent))
     return [agent.ctx.tools.restrict({ allow }), agent.ctx.tools.guard(() => {
       const current = store.tickets.get(ticketId)
       return !current || !liveTicket(current) ? 'Ticket ended; new work needs a new authorized ticket' : undefined
