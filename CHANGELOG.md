@@ -1,5 +1,12 @@
 # Changelog
 
+## 未发布 — 运行预算提到 2000 万，纠正「工具目录」限制的判断
+
+- `maxRunTokens` 默认从 2000000 提到 20000000（`DSH_LLSA_MAX_RUN_TOKENS` 可覆盖）。按 300 多个工具、单请求约 12 万 token 估算，16 步就顶满 200 万；实测 8 个文件已写完，第 16 步仍报 `Run token admission budget exceeded`。
+- 工单 worker 预设的 persona 补一句：工单要求分派时必须用 `collab_delegate`。此前任务写明「按天分派」，worker 一次都没调，自己串行写完了 8 个文件。
+- 纠正「协作模式会话继承 profile 工具目录」那一节的判断：288 个工具里 255 个来自单个 MCP 服务（`mcp__rea__*`），既不是 profile 的全部工具，也不是插件遮得住的。可用的开关在配置层——在声明该 MCP 的那一层设 `disabled: true`，按构成推算工具数会降到 33（协作模式）/ 48（worker）。指南按这组实测数字重写，并写明两个坑：profile 层改不动全局层条目（只会留下 `patch: entry "rea-mcp" not found`），以及工具数要用会话日志的 `request/header` 量、不要看界面。
+- 指南里 `DSH_LLSA_MAX_RUN_TOKENS` 的默认值从 300000 更正为 20000000：代码早已改过，文档漏了两轮。
+- 修复指南里被转义吃掉的三个词：`tools.restrict()`、`allowPaidManagedChildren`、`false` 在文件里原本是裸的 `\t` / `\a` / `\f` 控制字符，渲染出来少了首字母。同时把「两个注意点」改成与列表条数一致的「四个注意点」。
 ## 未发布 — 撤掉协作模式的工具遮罩，记录为已知限制
 
 - 移除 `modeOnly` / `ensureModeMask` 与 `llsa_unrestrict`：`tools.restrict()` 只作用于全局工具、且逐名点名，在预设作用域下不稳定——日志显示 337 个全局工具已 deny，该会话的请求仍带 288 个工具定义。继续维护一段不生效的复杂逻辑不如明确写清。

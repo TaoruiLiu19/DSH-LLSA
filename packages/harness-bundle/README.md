@@ -35,20 +35,46 @@ All four limits can be overridden with environment variables; restart after chan
 | Variable | Default | Effect |
 |---|---:|---|
 | `DSH_LLSA_MAX_OUTPUT_TOKENS` | 8192 | Output cap per delegated child, and the reservation used for cost estimates |
-| `DSH_LLSA_MAX_RUN_TOKENS` | 300000 | Cumulative token cap for one work order |
+| `DSH_LLSA_MAX_RUN_TOKENS` | 20000000 | Cumulative token cap for one work order |
 | `DSH_LLSA_COORDINATOR_MAX_OUTPUT_TOKENS` | 16384 | Output cap for the work-order coordinator |
 | `DSH_LLSA_WORKER_MAX_OUTPUT_TOKENS` | 8192 | Output cap for a work-item session |
 
-Two cautions:
+Four cautions:
 
 - Setting a cap above the model's own output limit does not lengthen an answer; it makes the request fail. Raise in small steps and watch one run.
 - For multi-document work, do not expect the coordinator to write everything in one reply: have each branch write its own file and let the coordinator write only the overview.
-- Delegated children bill the model account you configured, bounded by DSH_LLSA_MAX_RUN_TOKENS. Set llowPaidManagedChildren back to alse to turn delegation off.
+- Delegated children bill the model account you configured, bounded by DSH_LLSA_MAX_RUN_TOKENS. Set allowPaidManagedChildren back to false to turn delegation off.
 - **Do not override a single key in the profile**: an `- id: llsa` entry under `~/.dsh/profiles/<name>/cordis.patch.yml` replaces the whole config instead of merging, so one key silently resets the others, including the delegation opt-in. Use the environment variables above.
 
 ## Known limitation: the work-order conversation inherits the profile's tools
 
-The collaboration mode is an ordinary session with a preset, so the tools it sees are whatever the whole profile registers. When that profile mounts a large MCP server (a few hundred analysis tools, for example), every request of that conversation carries their definitions. 	ools.restrict() only masks global tools and needs each name explicitly, which is unreliable inside a preset scope, so the plugin no longer trims this list. The direct mitigation is to mount fewer plugins in that profile, or to use a lean profile for work orders.
+The collaboration mode is an ordinary session with a preset, so the tools it sees are every tool the profile registers, including everything a mounted MCP server registers. Those definitions ride along on each request of that conversation.
+
+Measured on a machine running the REA reverse-engineering MCP (0.4.2):
+
+| Session | Tools | Composition |
+|---|---:|---|
+| Collaboration mode | 288 | 255 MCP (`mcp__rea__*`) + 9 TTS + 8 collaboration + 16 core |
+| Work-order worker | 303 | 255 MCP (`mcp__rea__*`) + 48 of its own |
+
+About 87% of those definitions come from a single MCP server. The context cost, the bill, and the run budget of a work order are therefore set by how many MCP servers that profile mounts, not by the bundle.
+
+The plugin cannot mask them with `tools.restrict()`: it only acts on global tools and needs each name spelled out, which is unreliable in a preset scope (337 global tools were denied while the request still carried 288), so that code is gone. The switch that works is at the configuration layer — set `disabled: true` on the entry **in the layer that declares it**:
+
+```yaml
+- insert:
+    - id: rea-mcp
+      name: "@deepseek-ai/dsh-mcp-client"
+      disabled: true
+      config: ...
+```
+
+From the composition above, turning it off should bring this machine to 33 tools (collaboration mode) and 48 (worker).
+
+Two ways to get it wrong:
+
+- **Edit the layer that declares the entry.** Writing `- id: rea-mcp` + `disabled: true` into `~/.dsh/profiles/<name>/cordis.patch.yml` does nothing except log `patch: entry "rea-mcp" not found`. Any "profile layer patches a global layer entry" arrangement behaves the same way.
+- **Do not judge the result by the UI.** Decompress `%USERPROFILE%\.dsh\sessions\<workspace>\session-<id>\session.v4.jsonl.zstd` and count `data.header.tools.length` on the `request/header` events; that is the list the model actually receives.
 
 ## Stop or remove
 

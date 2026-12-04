@@ -35,20 +35,46 @@ dsh --profile llsa --host "127.0.0.1" --port "3095" --no-open
 | 环境变量 | 默认 | 作用 |
 |---|---:|---|
 | `DSH_LLSA_MAX_OUTPUT_TOKENS` | 8192 | 单个子 Agent 的输出上限，同时是费用估算的预留值 |
-| `DSH_LLSA_MAX_RUN_TOKENS` | 300000 | 单个工单累计 token 上限 |
+| `DSH_LLSA_MAX_RUN_TOKENS` | 20000000 | 单个工单累计 token 上限 |
 | `DSH_LLSA_COORDINATOR_MAX_OUTPUT_TOKENS` | 16384 | 工单协调者的输出上限 |
 | `DSH_LLSA_WORKER_MAX_OUTPUT_TOKENS` | 8192 | 工作项会话的输出上限 |
 
-两个注意点：
+四个注意点：
 
 - 调到**超过模型自身输出上限**不会让答复变长，只会让请求报错。先小步调，观察一次再继续。
 - 多文档任务不要指望协调者一口气写完：让每个分支各写一份文件，协调者只写总览，单次调用自然就短了。
-- 子 Agent 走你配置的模型账号计费，受 DSH_LLSA_MAX_RUN_TOKENS 约束。不想让插件分派时，把 llowPaidManagedChildren 改回 alse。
+- 子 Agent 走你配置的模型账号计费，受 DSH_LLSA_MAX_RUN_TOKENS 约束。不想让插件分派时，把 allowPaidManagedChildren 改回 false。
 - **不要用 profile 覆盖单键**：在 ~/.dsh/profiles/<名字>/cordis.patch.yml 里写 `- id: llsa` + config 是整体替换而不是合并，只写一个键会把其余键（包括允许分派）一起冲掉，退回默认值。改上限请用上面的环境变量。
 
-## 已知限制：协作模式会话继承 profile 的工具目录
+## 已知限制：协作模式会话继承 profile 注册的工具
 
-协作模式是普通会话加了一份预设，它看得见的工具就是整个 profile 注册的工具。如果 profile 里挂了体积大的 MCP 服务（例如数百个逆向分析工具），这个会话每次请求都会携带它们的定义。DSH 的 	ools.restrict() 只作用于全局工具、且要靠工具名逐一点名，在预设作用域下不稳定，因此插件没有再去裁剪这份清单。要减轻影响，最直接的办法是减少该 profile 挂载的插件，或为工单单独使用一个精简 profile。
+协作模式是普通会话加了一份预设，它看得见的工具就是整个 profile 注册的工具，其中包含 profile 挂载的 MCP 服务注册的全部工具。这些定义会出现在该会话的每一次请求里。
+
+在一台挂了 REA 逆向分析 MCP 的机器上实测（0.4.2）：
+
+| 会话 | 工具数 | 构成 |
+|---|---:|---|
+| 协作模式 | 288 | 255 个 MCP（`mcp__rea__*`）+ 9 个 TTS + 8 个协作 + 16 个核心 |
+| 工单 worker | 303 | 255 个 MCP（`mcp__rea__*`）+ 48 个自有工具 |
+
+也就是说约 87% 的定义来自单个 MCP 服务。工单的上下文占用、费用和运行预算主要由这个 profile 挂了多少 MCP 决定，而不由插件决定。
+
+插件侧的 `tools.restrict()` 遮不住这些工具：它只作用于全局工具、且要逐名点名，在预设作用域下不稳定（实测 337 个全局工具已 deny，请求仍带 288 个），这段逻辑已移除。正确的开关在配置层——在**声明该 MCP 的那一层**把条目设成 `disabled: true`：
+
+```yaml
+- insert:
+    - id: rea-mcp
+      name: "@deepseek-ai/dsh-mcp-client"
+      disabled: true
+      config: ...
+```
+
+按上面的构成推算，关掉它之后这台机器的工具数会降到 33（协作模式）和 48（worker）。
+
+两处容易踩空：
+
+- **必须在声明它的那一层改。** 在 `~/.dsh/profiles/<名字>/cordis.patch.yml` 里写 `- id: rea-mcp` + `disabled: true` 不生效，日志只会多一行 `patch: entry "rea-mcp" not found`。凡是「profile 层去改全局层条目」的写法都有这个现象。
+- **不要靠界面判断生效与否。** 解压 `%USERPROFILE%\.dsh\sessions\<工作区>\session-<id>\session.v4.jsonl.zstd`，数 `request/header` 事件里的 `data.header.tools.length`，那是模型实际收到的清单。
 
 ## 停止或卸载
 
