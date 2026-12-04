@@ -128,6 +128,8 @@ export class Sessions {
   /** Decorated agents mapped to their registered disposers and skill scope until the agent is disposed or `Sessions.dispose()` runs. */
   private readonly bindings = new Map<Agent, SessionBinding>()
   private readonly retryHealth = new RetryHealth()
+  /** Sessions whose work-order mask is already applied; the preset may be selected after creation. */
+  private readonly modeMasked = new WeakSet<Agent>()
   private readonly coordinatorClaims = new WeakMap<Agent, { turn: number; messages: UserMessage[] }>()
   private readonly ctx: Context
   /** Registers ordered `relay` and `notice` effect handlers that deliver to the main Session. */
@@ -356,6 +358,13 @@ export class Sessions {
       const value = selected ?? agent.session.header.agentPreset
       return typeof value === 'string' && value ? value : undefined
     } catch { return undefined }
+  }
+  /** Apply the work-order mask before the first model call; new sessions choose their preset after creation. */
+  ensureModeMask(agent: Agent): void {
+    if (this.modeMasked.has(agent)) return
+    if (this.selectedPreset(agent) !== LLSA_MODE_PRESET) return
+    this.modeMasked.add(agent)
+    this.modeOnly(agent)
   }
   /** A work-order Session keeps only what writes the ticket; its worker does the rest. */
   private modeOnly(agent: Agent): void {
