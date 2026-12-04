@@ -62,6 +62,14 @@ declare module '@deepseek-ai/cordis' {
  * changes the profile, schedules work or starts goals outside the worker slots, the pause and a person's hold, starts or
  * messages other Sessions, or edits documents.
  */
+/** The preset that submits a work order from an ordinary conversation. */
+const LLSA_MODE_PRESET = 'llsa-multi'
+/**
+ * A mode Session only writes the ticket: everything the order needs happens in its worker, which has its own
+ * tool set. Handing the conversation the profile's whole inventory put every tool definition into every
+ * request of a chat that never calls them.
+ */
+const MODE_TOOLS = ['llsa_start_ticket', 'read', 'write', 'edit', 'read_image', 'glob', 'grep', 'web_search', 'web_fetch', 'todo_write']
 const WORK_TOOLS = ['read', 'write', 'edit', 'read_image', 'glob', 'grep', 'bash', 'pwsh', 'job_output', 'job_list', 'job_kill', 'web_search',
   'web_fetch', 'skill', 'todo_write', 'subagent', 'list_subagent_models', 'send_message', 'list_agents', 'interrupt_agent']
 /** What the main Session is told when it would wait: what it waits for comes to it, and a waiting step holds back the next. */
@@ -294,7 +302,11 @@ export class Sessions {
     const host = this.host
     const master = agent.id === host.masterId
     const ticket = master ? undefined : this.ticketOf(agent)
-    if (!master && !ticket) { this.limitSubagent(agent); return }
+    if (!master && !ticket) {
+      if (this.selectedPreset(agent) === LLSA_MODE_PRESET) this.modeOnly(agent)
+      else this.limitSubagent(agent)
+      return
+    }
     const binding: SessionBinding = { disposers: [] }
     this.bindings.set(agent, binding)
     this.retryHealth.restore(agent.id, agent.session.snapshotEvents())
@@ -333,6 +345,24 @@ export class Sessions {
       // An Executor Session keeps the profile's work tools it has, which DSH requires to be known; its own tools are not masked.
       binding.disposers.push(...this.workOnly(agent, ticket!.id))
     }
+  }
+  /** The preset a Session runs, read the same way as `routed`. */
+  private selectedPreset(agent: Agent): string | undefined {
+    try {
+      const presets = this.ctx.get('agentPresets') as { presetForSession?: (session: Agent['session']) => string | null } | undefined
+      const projections = this.ctx.get('sessionProjections') as { stateOf?: (session: Agent['session'], key: string) => unknown } | undefined
+      const selected = typeof presets?.presetForSession === 'function' ? presets.presetForSession(agent.session)
+        : projections?.stateOf?.(agent.session, 'agentPreset')
+      const value = selected ?? agent.session.header.agentPreset
+      return typeof value === 'string' && value ? value : undefined
+    } catch { return undefined }
+  }
+  /** A work-order Session keeps only what writes the ticket; its worker does the rest. */
+  private modeOnly(agent: Agent): void {
+    const parent = scopeParentOf(agent)
+    // The host registers llsa_start_ticket globally, so it is kept even when the agent scope cannot see it.
+    const allow = MODE_TOOLS.filter(name => name === 'llsa_start_ticket' || agent.ctx.tools.get(name, parent))
+    agent.ctx.effect(() => agent.ctx.tools.restrict({ allow }))
   }
   /**
    * Whether a Session runs the router preset: as DSH's preset registry last selected it, read through the session projection
