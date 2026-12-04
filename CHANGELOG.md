@@ -1,5 +1,11 @@
 # Changelog
 
+## 未发布 — 按文件拆分的工单可以并行写
+
+- 工单 `7ff46efe` 把 7 天的子 Agent 在 0.5 秒内全部规划好，然后**一个接一个**跑完：每个子 Agent 的首个请求时间正好接在上一个的最后事件之后（16:24:08–16:24:40、16:24:41–16:25:12…），四分钟的串行尾巴本来两波就能写完。
+- 卡点不是 `maxActiveChildren`，是两处「写者互斥」：派发时只要还有 implementer/tester 活着就不启动新的；写工具也会回 `A managed writer owns this workspace; wait for it to settle.`。两条都假定子 Agent 会改同一批文件。
+- 新增 `parallelWriters`（默认 `false`）同时放开这两处；组合包打开它并把 `maxActiveChildren` 提到 4，7 个子 Agent 两波写完。子 Agent 共用文件的部署保持原来的单写者默认。
+- 验证：协作包测试 214/214（既有的单写者用例未改，另加一条并行用例），已重新构建、打包、安装，运行的 profile 无配置报错。
 ## 未发布 — 工单可以指定输出目录
 
 - 工单一直在执行器的共享目录里跑，所以从 `experiments\实验三` 这样的对话里提交任务，那个文件夹始终是空的，产物要去 `delivered\<ticketId>\` 里翻。`llsa_start_ticket` 现在接受绝对路径 `directory`，本地提交把它记在 trigger 上，`ticketExecution` 优先用它；协作模式的 persona 会把当前工作目录传进去。
