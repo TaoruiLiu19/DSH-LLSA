@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { archiveWorkspace, deliveredFiles } from '../src/app/delivered.ts'
+import { archiveLeftovers, archiveWorkspace, deliveredFiles } from '../src/app/delivered.ts'
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'llsa-delivered-'))
@@ -73,7 +73,20 @@ test('an absent or empty workspace archives nothing', t => {
   assert.equal(existsSync(f.target), false)
 })
 
-// The coordinator reports results in the conversation, so the delivery has to be readable by ticket id alone.
+// A worker that opens a shared directory and finds finished documents reports work it never did, so the directory is
+// emptied before the assignment starts, not only after one ends.
+test('a shared directory is emptied before the next assignment starts', t => {
+  const f = fixture(t)
+  writeFileSync(join(f.shared, 'plan.md'), 'previous work\n')
+  writeFileSync(join(f.shared, 'day1.md'), 'previous day\n')
+
+  const archived = archiveLeftovers(f.root, f.shared, '2026-12-04T08:04:22.493Z')
+  assert.deepEqual(readdirSync(f.shared), [])
+  assert.match(archived.target, /_leftover/)
+  assert.deepEqual(archived.files.map(file => file.path).sort(), ['day1.md', 'plan.md'])
+  // Nothing left to archive: the caller can start the worker immediately.
+  assert.equal(archiveLeftovers(f.root, f.shared, '2026-12-04T08:05:00.000Z'), undefined)
+})
 test('a delivered ticket reports the files the status read lists', t => {
   const f = fixture(t)
   assert.equal(deliveredFiles(f.root, 'ticket-1'), undefined)

@@ -28,7 +28,7 @@ import { KV } from '../kv.ts'
 import { Store } from './store.ts'
 import { evalsHealth } from './views/overview.ts'
 import { TextCache } from './cache.ts'
-import { archiveWorkspace, deliveredFiles } from './delivered.ts'
+import { archiveWorkspace, deliveredFiles, stillWriting } from './delivered.ts'
 import { Effects } from './effects.ts'
 import { Prompts } from './prompts.ts'
 import { registerHttp, type HttpHost } from './http.ts'
@@ -102,21 +102,6 @@ export const defersReadyCompletion = (requireCollaboration: boolean | undefined)
 
 /** How much of a worker report a status read returns; the ticket keeps the full text. */
 const SUMMARY_CHARS = 4000
-/** Reports a worker has finished with: a ticket carrying one is not writing files any more. */
-const SETTLED = new Set(['ready', 'failed', 'blocked', 'dropped'])
-
-/**
- * Whether `other` may still write files into `directory`.
- *
- * An unfinished ticket holds the directory only while its latest assignment runs without a terminal report. Tickets
- * that ended, or whose worker already reported ready, failed or blocked, must not block a finished ticket's delivery —
- * otherwise one abandoned ticket keeps the shared directory from ever being cleared.
- */
-export const stillWriting = (other: Pick<Ticket, 'ended' | 'execution' | 'assignments'>, directory: string): boolean => {
-  if (other.ended || other.execution?.directory !== directory) return false
-  const latest = other.assignments.at(-1)
-  return latest?.state === 'running' && !SETTLED.has(latest.report?.state ?? '')
-}
 
 /**
  * Composition root of dsh-superagent that connects `Store`, `Setup`, `Engine`, `SourceRegistry`, `Effects`, `Outbox`, `Passes`, `Sessions`, `Settings`, `Prompts`, `DshExecutor`, and `MasterAssessor`.

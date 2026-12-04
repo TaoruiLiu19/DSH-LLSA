@@ -15,6 +15,7 @@ import type { Settings } from '../policy.ts'
 import type { Store } from '../app/store.ts'
 import { Later, type Effects } from '../app/effects.ts'
 import { executionRoot, type Variable } from '../app/execution-environment.ts'
+import { archiveLeftovers, stillWriting } from '../app/delivered.ts'
 import type { Sessions } from '../app/sessions.ts'
 import { WorktreeNameSchema } from '../app/assessment.ts'
 import { resultRelay } from '../app/notices.ts'
@@ -544,6 +545,12 @@ export class DshExecutor implements Executor {
       if (!current()) return
     }
     if (!current()) return
+    // A shared directory outlives its tickets. Anything still here when this assignment starts belongs to an earlier
+    // work order, and a worker that finds finished files reports work it never did, so they are archived first.
+    if (this.host.machine.sharedWorkspace === true && !this.host.store.tickets.list().some(item => item.id !== ticket.id && stillWriting(item, workspace))) {
+      const archived = archiveLeftovers(this.host.machine.stateDir, workspace, new Date().toISOString())
+      if (archived) this.host.context.logger.info('dsh-superagent archived %d leftover file(s) from %s to %s', archived.files.length, workspace, archived.target)
+    }
     if (source && this.host.stageWorkspace) this.host.stageWorkspace(source, ticket.id, workspace)
     const sessionId = workerSessionId(ticket.id)
     const agent = await this.host.sessions.ensure(sessionId, workspace, ticket.title, 'worker')

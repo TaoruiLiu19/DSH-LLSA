@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Runtime, defersReadyCompletion, stillWriting } from '../src/app/runtime.ts'
+import { Runtime, defersReadyCompletion } from '../src/app/runtime.ts'
+import { stillWriting } from '../src/app/delivered.ts'
 import { liftSessionArchive } from '../src/app/sessions.ts'
 
 // One abandoned ticket kept the shared directory from ever being cleared: the delivery guard treated "not ended" as

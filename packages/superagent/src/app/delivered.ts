@@ -9,6 +9,23 @@
 import { cpSync, existsSync, mkdirSync, readdirSync, renameSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import type { Ticket } from '../core/model.ts'
+
+/** Reports a worker has finished with: a ticket carrying one is not writing files any more. */
+const SETTLED = new Set(['ready', 'failed', 'blocked', 'dropped'])
+
+/**
+ * Whether `other` may still write files into `directory`.
+ *
+ * An unfinished ticket holds the directory only while its latest assignment runs without a terminal report. Tickets
+ * that ended, or whose worker already reported ready, failed or blocked, must not block a delivery — otherwise one
+ * abandoned ticket keeps the shared directory from ever being cleared.
+ */
+export const stillWriting = (other: Pick<Ticket, 'ended' | 'execution' | 'assignments'>, directory: string): boolean => {
+  if (other.ended || other.execution?.directory !== directory) return false
+  const latest = other.assignments.at(-1)
+  return latest?.state === 'running' && !SETTLED.has(latest.report?.state ?? '')
+}
 
 /** One archived file, relative to the delivery directory and POSIX-separated for a stable manifest. */
 export interface DeliveredFile { path: string, bytes: number }
@@ -48,6 +65,19 @@ export function deliveredFiles(stateDir: string, ticketId: string): { directory:
   const directory = join(stateDir, 'delivered', ticketId)
   const files = recorded(directory, ticketId)
   return files.length ? { directory, files } : undefined
+}
+
+/**
+ * Archives what earlier work orders left in a shared directory, before a new assignment starts in it.
+ *
+ * A shared directory outlives its tickets, so files from a finished one are still there when the next worker opens it.
+ * A worker then reads them as its own output and reports work it never did — the run of ticket d827847e wrote nothing,
+ * found the previous eight documents, and answered "已交付 8 个 Markdown 文件 … 预计 100/100".
+ */
+export function archiveLeftovers(stateDir: string, directory: string, at: string): DeliveredArchive | undefined {
+  const target = join(stateDir, 'delivered', '_leftover', at.replace(/[:.]/gu, '-'))
+  const { files } = archiveWorkspace(directory, target, '_leftover', at)
+  return files.length ? { target, files } : undefined
 }
 
 /**
