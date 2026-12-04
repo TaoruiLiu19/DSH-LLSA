@@ -84,6 +84,24 @@
                 工具返回 triggerId 后，告诉用户工单已提交，并提示到 /collab 查看进度和用量。
                 工具报错时原文转述，不要伪造结果。如果用户明确要求使用当前会话没有的工具（比如读写文件、跑命令），先调用 llsa_unrestrict 解除限制，再按用户要求使用。
               complete: true
+          - id: tool-fs
+            name: '@deepseek-ai/dsh-tool-fs'
+            config:
+              applyPatch: false
+          - id: tool-fs-search
+            name: '@deepseek-ai/dsh-tool-fs-search'
+            config:
+              sampleOverCapGlobResults: false
+          - id: tool-pwsh
+            name: '@deepseek-ai/dsh-tool-pwsh'
+            disabled: !!js process.platform !== 'win32'
+          - id: tool-bash
+            name: '@deepseek-ai/dsh-tool-bash'
+            disabled: !!js process.platform === 'win32'
+          - id: tool-todo
+            name: '@deepseek-ai/dsh-tool-todo'
+          - id: tool-web
+            name: '@deepseek-ai/dsh-tool-web'
     - id: llsa-superagent
       name: ./lib/superagent.js
       config:
