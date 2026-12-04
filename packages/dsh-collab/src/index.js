@@ -210,7 +210,8 @@ const install = (agent) => {
     // an empty allow-list left it with the collaboration tools only, unable to read or write anything.
     if (manager.hasAssignedEvidence(agent.id)) {
       const allow = CHILD_TOOLS.filter(name => agent.ctx.tools.get(name));
-      agent.ctx.tools.restrict({ allow });
+      // Fail open: a scope that cannot name the work tools keeps the profile's set rather than none at all.
+      if (allow.length) agent.ctx.tools.restrict({ allow });
     }
     const register = (toolName, description, schema, execute) =>
       disposers.push(

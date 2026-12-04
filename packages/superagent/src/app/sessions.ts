@@ -361,8 +361,8 @@ export class Sessions {
   private modeOnly(agent: Agent): void {
     const parent = scopeParentOf(agent)
     // The host registers llsa_start_ticket globally, so it is kept even when the agent scope cannot see it.
-    const allow = MODE_TOOLS.filter(name => name === 'llsa_start_ticket' || agent.ctx.tools.get(name, parent))
-    agent.ctx.effect(() => agent.ctx.tools.restrict({ allow }))
+    const allow = MODE_TOOLS.filter(name => name === 'llsa_start_ticket' || agent.ctx.tools.get(name, parent) || this.ctx.tools.get(name))
+    if (allow.length) agent.ctx.effect(() => agent.ctx.tools.restrict({ allow }))
   }
   /**
    * Whether a Session runs the router preset: as DSH's preset registry last selected it, read through the session projection
@@ -389,8 +389,14 @@ export class Sessions {
     // A local ticket is still a work order: its worker needs the files, the shell and the web to produce
     // anything. The earlier `localOnly ? []` left it with orchestration tools only, so a delivery either
     // could not be written at all or had to be claimed as text.
-    const allow = WORK_TOOLS.filter(name => agent.ctx.tools.get(name, parent))
-    return [agent.ctx.tools.restrict({ allow }), agent.ctx.tools.guard(() => {
+    // A preset realm may not expose the host tools through this scope. An empty allow-list would strip the
+    // worker down to the collaboration tools, so a scope that cannot name them keeps the profile's set.
+    const known = (name: string) => {
+      try { return agent.ctx.tools.get(name, parent) ?? this.ctx.tools.get(name) } catch { return undefined }
+    }
+    const allow = WORK_TOOLS.filter(known)
+    const restriction = allow.length ? [agent.ctx.tools.restrict({ allow })] : []
+    return [...restriction, agent.ctx.tools.guard(() => {
       const current = store.tickets.get(ticketId)
       return !current || !liveTicket(current) ? 'Ticket ended; new work needs a new authorized ticket' : undefined
     })]
