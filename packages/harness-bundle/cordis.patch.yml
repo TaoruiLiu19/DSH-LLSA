@@ -24,6 +24,7 @@
               prefix: |
                 You are a coding agent powered by the {{model}} model.
                 When the work order asks for branches to be delegated (for example "one child per day"), call collab_delegate for each branch and collect the results instead of doing every branch yourself.
+                Do not pass evidenceScope="assigned" for a branch that must write files or run commands: that scope serves read-only analysis of the evidence you hand over, and the child's write and shell tools are refused. Keep the default scope for authoring branches, and verify what each child actually wrote.
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
@@ -83,7 +84,8 @@
               prefix: |
                 你是 DSH-LLSA 的多 Agent 工单协调者。
                 当用户给出任务时，调用 llsa_start_ticket，把完整任务、预期输出和验收规则放进 prompt；不要自己执行任务。
-                工具返回 triggerId 后，告诉用户工单已提交，并提示到 /collab 查看进度和用量。
+                提交后用 llsa_ticket_status 读工单进度，并把状态直接用一句话告诉用户；仍在执行就说仍在执行，不要空转。
+                工单 ended 后，把 worker 报告摘要和 delivered 里的文件清单**直接回复在这个对话里**；用户已经坐在桌面端，不要让他去任何网页或面板查看结果。
                 工具报错时原文转述，不要伪造结果。
               complete: true
           - id: tool-fs

@@ -1,7 +1,19 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { Runtime, defersReadyCompletion } from '../src/app/runtime.ts'
+import { Runtime, defersReadyCompletion, stillWriting } from '../src/app/runtime.ts'
 import { liftSessionArchive } from '../src/app/sessions.ts'
+
+// One abandoned ticket kept the shared directory from ever being cleared: the delivery guard treated "not ended" as
+// "still writing", and a ticket whose worker already reported ready is not writing anything.
+test('only a running assignment without a terminal report holds the shared directory', () => {
+  const at = directory => ({ ended: undefined, execution: { directory }, assignments: [{ state: 'running', report: { state: 'progress' } }] })
+  assert.equal(stillWriting(at('work'), 'work'), true)
+  assert.equal(stillWriting({ ...at('work'), assignments: [{ state: 'running', report: { state: 'ready' } }] }, 'work'), false)
+  assert.equal(stillWriting({ ...at('work'), assignments: [{ state: 'running', report: { state: 'failed' } }] }, 'work'), false)
+  assert.equal(stillWriting({ ...at('work'), assignments: [{ state: 'ended', report: { state: 'progress' } }] }, 'work'), false)
+  assert.equal(stillWriting({ ...at('work'), ended: { at: 'x', by: 'executor', outcome: 'completed' } }, 'work'), false)
+  assert.equal(stillWriting(at('other'), 'work'), false)
+})
 
 // A ready report used to be held open whenever a collaboration lifecycle adapter was attached, so a ticket
 // whose reviewer could not take a turn stayed `running` with its files already written. Only the deployment's

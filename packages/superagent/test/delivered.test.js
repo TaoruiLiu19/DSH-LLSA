@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { archiveWorkspace } from '../src/app/delivered.ts'
+import { archiveWorkspace, deliveredFiles } from '../src/app/delivered.ts'
 
 function fixture(t) {
   const root = mkdtempSync(join(tmpdir(), 'llsa-delivered-'))
@@ -71,4 +71,18 @@ test('an absent or empty workspace archives nothing', t => {
   assert.deepEqual(archiveWorkspace(join(f.root, 'missing'), f.target, 'ticket-1', 'e').files, [])
   assert.deepEqual(archiveWorkspace(f.shared, f.target, 'ticket-1', 'f').files, [])
   assert.equal(existsSync(f.target), false)
+})
+
+// The coordinator reports results in the conversation, so the delivery has to be readable by ticket id alone.
+test('a delivered ticket reports the files the status read lists', t => {
+  const f = fixture(t)
+  assert.equal(deliveredFiles(f.root, 'ticket-1'), undefined)
+  writeFileSync(join(f.shared, 'plan.md'), '# plan\n')
+  archiveWorkspace(f.shared, f.target, 'ticket-1', 'g')
+
+  const delivered = deliveredFiles(f.root, 'ticket-1')
+  assert.equal(delivered.directory, join(f.root, 'delivered', 'ticket-1'))
+  assert.deepEqual(delivered.files.map(file => file.path), ['plan.md'])
+  // A different ticket has its own delivery, not this one's.
+  assert.equal(deliveredFiles(f.root, 'ticket-2'), undefined)
 })

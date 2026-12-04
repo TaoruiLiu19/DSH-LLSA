@@ -43,6 +43,13 @@ function recorded(target: string, ticketId: string): DeliveredFile[] {
   } catch { return [] }
 }
 
+/** The delivery already archived for `ticketId`, or `undefined` while it has none. */
+export function deliveredFiles(stateDir: string, ticketId: string): { directory: string, files: DeliveredFile[] } | undefined {
+  const directory = join(stateDir, 'delivered', ticketId)
+  const files = recorded(directory, ticketId)
+  return files.length ? { directory, files } : undefined
+}
+
 /**
  * Moves every entry of `directory` into `target`, then writes the manifest that lists them.
  *

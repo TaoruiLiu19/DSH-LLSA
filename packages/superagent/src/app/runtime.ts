@@ -28,7 +28,7 @@ import { KV } from '../kv.ts'
 import { Store } from './store.ts'
 import { evalsHealth } from './views/overview.ts'
 import { TextCache } from './cache.ts'
-import { archiveWorkspace } from './delivered.ts'
+import { archiveWorkspace, deliveredFiles } from './delivered.ts'
 import { Effects } from './effects.ts'
 import { Prompts } from './prompts.ts'
 import { registerHttp, type HttpHost } from './http.ts'
@@ -99,6 +99,24 @@ export function localArtifactRequestOptions(host: Pick<Runtime, 'store' | 'maste
  * its files already written, which reads as a silent stop.
  */
 export const defersReadyCompletion = (requireCollaboration: boolean | undefined): boolean => requireCollaboration === true
+
+/** How much of a worker report a status read returns; the ticket keeps the full text. */
+const SUMMARY_CHARS = 4000
+/** Reports a worker has finished with: a ticket carrying one is not writing files any more. */
+const SETTLED = new Set(['ready', 'failed', 'blocked', 'dropped'])
+
+/**
+ * Whether `other` may still write files into `directory`.
+ *
+ * An unfinished ticket holds the directory only while its latest assignment runs without a terminal report. Tickets
+ * that ended, or whose worker already reported ready, failed or blocked, must not block a finished ticket's delivery —
+ * otherwise one abandoned ticket keeps the shared directory from ever being cleared.
+ */
+export const stillWriting = (other: Pick<Ticket, 'ended' | 'execution' | 'assignments'>, directory: string): boolean => {
+  if (other.ended || other.execution?.directory !== directory) return false
+  const latest = other.assignments.at(-1)
+  return latest?.state === 'running' && !SETTLED.has(latest.report?.state ?? '')
+}
 
 /**
  * Composition root of dsh-superagent that connects `Store`, `Setup`, `Engine`, `SourceRegistry`, `Effects`, `Outbox`, `Passes`, `Sessions`, `Settings`, `Prompts`, `DshExecutor`, and `MasterAssessor`.
@@ -304,18 +322,40 @@ export class Runtime extends Service implements SourceHost {
   /**
    * Moves what a finished ticket left in its shared workspace into `delivered/<ticketId>`.
    *
-   * Skipped when the deployment isolates tickets (each has its own directory), and when another ticket still writes the
-   * same directory: those files belong to a work order that is not finished.
+   * Skipped when the deployment isolates tickets (each has its own directory), and when another ticket is still
+   * producing files there: those belong to a work order that is not finished. A ticket that merely has not ended — it
+   * waits for review, or its worker already reported ready, failed or blocked — holds nothing back, which is what kept
+   * an abandoned ticket from ever letting the directory be cleared.
    */
   private deliverWorkspace(ticketId: string): void {
     const ticket = this.store.tickets.get(ticketId)
     const directory = ticket?.execution?.directory
     if (!directory) return
     if (directory !== executionRoot(this.store.settings(), this.machine.stateDir)) return
-    if (this.store.tickets.list().some(other => other.id !== ticketId && !other.ended && other.execution?.directory === directory)) return
+    if (this.store.tickets.list().some(other => stillWriting(other, directory))) return
     const target = join(this.machine.stateDir, 'delivered', ticketId)
     const { files } = archiveWorkspace(directory, target, ticketId, now())
     if (files.length) this.ctx.logger.info('dsh-superagent delivered %d file(s) from %s to %s', files.length, directory, target)
+  }
+  /** What one local work order did: its state, the worker's report, and the files already delivered. */
+  localTicketView(input: { ticketId?: string, triggerId?: string }) {
+    const { ticketId, triggerId } = input
+    const ticket = ticketId ? this.store.tickets.get(ticketId)
+      : triggerId ? this.store.tickets.list().find(item => item.origin.triggerIds.includes(triggerId))
+        : undefined
+    if (!ticket) return undefined
+    const assignment = ticket.assignments.at(-1)
+    const report = assignment?.report
+    return {
+      ticketId: ticket.id,
+      triggerId: ticket.origin.triggerId,
+      state: ticket.ended ? 'ended' : 'running',
+      ended: ticket.ended ?? null,
+      assignment: assignment ? { state: assignment.state, reportState: report?.state ?? null,
+        summary: typeof report?.summary === 'string' ? report.summary.slice(0, SUMMARY_CHARS) : null } : null,
+      workspace: ticket.execution?.directory ?? null,
+      delivered: deliveredFiles(this.machine.stateDir, ticket.id) ?? null,
+    }
   }
   /** Waits for the ticket a just-submitted trigger becomes. Reception stores the trigger; a later pass turns it into a ticket. */
   async ticketForTrigger(triggerId: string): Promise<Ticket | undefined> {

@@ -38,7 +38,7 @@ export async function apply(ctx: Context, config: DeploymentConfig): Promise<voi
     const tools = (ctx as unknown as { tools?: { register?: (definition: unknown) => unknown } }).tools
     tools?.register?.({
       name: 'llsa_start_ticket',
-      description: 'Submit the user task as a local DSH-LLSA Superagent ticket. Use it only when the user wants a multi-agent work order; the ticket runs in /collab. Returns the triggerId and, once the ticket exists, its ticketId.',
+      description: 'Submit the user task as a local DSH-LLSA Superagent ticket. Use it only when the user wants a multi-agent work order; read its progress with llsa_ticket_status. Returns the triggerId and, once the ticket exists, its ticketId.',
       parameters: {
         type: 'object',
         properties: {
@@ -63,6 +63,23 @@ export async function apply(ctx: Context, config: DeploymentConfig): Promise<voi
         const ticket = await runtime.ticketForTrigger(submitted.triggerId)
         return ticket ? { ...submitted, ticketId: ticket.id } : submitted
       },
+    })
+    tools?.register?.({
+      name: 'llsa_ticket_status',
+      description: 'Read one local DSH-LLSA work order by ticketId or triggerId: whether it ended, the worker report summary, and the files already delivered. Use it to report progress and results in the conversation itself.',
+      parameters: {
+        type: 'object',
+        properties: {
+          ticketId: { type: 'string', description: 'Ticket id returned by llsa_start_ticket.' },
+          triggerId: { type: 'string', description: 'Trigger id returned by llsa_start_ticket, when the ticket id is unknown.' },
+        },
+        additionalProperties: false,
+      },
+      output: {
+        schema: { type: 'object', additionalProperties: true },
+        render: (_args: unknown, value: unknown) => [{ type: 'text', text: JSON.stringify(value) }],
+      },
+      execute: async (args: { ticketId?: string; triggerId?: string }) => runtime.localTicketView(args) ?? { found: false },
     })
   }
   ctx.logger.info(runtime.configured() ? 'dsh-superagent ready; the Superagent sidebar entry opens the management panel' : `dsh-superagent is waiting for setup: ${runtime.setupProblem?.detail ?? ''}`)
