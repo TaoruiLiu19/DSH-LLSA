@@ -57,6 +57,8 @@ export const Config = Schema.object({
   explicitEvidenceRefs: Schema.boolean().default(false),
   groupSectionResults: Schema.boolean().default(false),
   allowPaidManagedChildren: Schema.boolean().default(false),
+  /** Let implementer/tester children run together; only safe when each owns different files. */
+  parallelWriters: Schema.boolean().default(false),
   localChildModel: Schema.union([
     Schema.object({
       baseURL: Schema.string().required(),
@@ -136,6 +138,7 @@ export async function apply(ctx, rawConfig = {}) {
     explicitEvidenceRefs: config.explicitEvidenceRefs ?? false,
     groupSectionResults: config.groupSectionResults ?? false,
     allowPaidManagedChildren: config.allowPaidManagedChildren === true,
+    parallelWriters: config.parallelWriters === true,
     moneyPolicy,
     csvExecutor,
     csvDefaultEnabled: config.csvDefaultEnabled,

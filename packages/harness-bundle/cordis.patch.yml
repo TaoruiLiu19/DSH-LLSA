@@ -7,6 +7,10 @@
         explicitEvidenceRefs: true
         groupSectionResults: true
         allowPaidManagedChildren: true
+        # Work orders split by file (one child per day, per section) gain nothing from the one-writer default:
+        # each child owns its own file, so writers run together instead of queueing behind each other.
+        parallelWriters: true
+        maxActiveChildren: 4
         encodingEvidenceFile: ''
         moneyPolicyFile: ''
         maxRunTokens: !!js "Number(process.env.DSH_LLSA_MAX_RUN_TOKENS ?? 20000000)"

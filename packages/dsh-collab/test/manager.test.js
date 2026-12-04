@@ -792,6 +792,20 @@ test('single-writer dispatch serializes implementer/tester while allowing read r
   await backend.complete(writer.childId);assert.equal(backend.started.length,3);
 });
 
+test('implementers run together when the deployment opts into parallel writers',async t=>{
+  // A work order split by file (one child per day) otherwise pays the whole serial tail: seven children, one at a
+  // time, even though each owns a different file.
+  const {manager,root,backend}=fixture(t,{maxActiveChildren:4,parallelWriters:true});
+  const first=await manager.delegate(root,{objective:'写第 1 天',role:'implementer',workItemId:'w1'});
+  const second=await manager.delegate(root,{objective:'写第 2 天',role:'implementer',workItemId:'w2'});
+  assert.equal(first.state,'running');
+  assert.equal(second.state,'running');
+  assert.equal(backend.started.length,2);
+  // Both may write: neither is told to wait for the other.
+  assert.equal(manager.canUseTool(first.childId,'write_file'),undefined);
+  assert.equal(manager.canUseTool(second.childId,'write_file'),undefined);
+});
+
 test('cross-run communication and evidence reads reject before delivery',async t=>{
   const {manager,root,backend,store}=fixture(t);
   manager.bindRoot('other',{runId:'r2',ticketId:'t2',assignmentId:'a2'});

@@ -32,6 +32,7 @@ import { eligibleObservation } from './tool-observation.js';
  * @property {boolean} [explicitEvidenceRefs]
  * @property {boolean} [groupSectionResults]
  * @property {boolean} [allowPaidManagedChildren]
+ * @property {boolean} [parallelWriters]
  * @property {object|null} [moneyPolicy]
  * @property {(job: {input: Buffer, steps: JsonValue[], signal?: AbortSignal}) => Promise<{output: Buffer, receipt: object}>} [csvExecutor]
  * @property {boolean} [csvDefaultEnabled]
@@ -56,13 +57,13 @@ export const NATIVE_WORKER_GUIDANCE = 'This is a native Superagent ticket worker
 /** Host orchestration; backend owns actual DSH handles. No model reasoning is fabricated. */
 export class CollaborationManager {
   /** @param {ManagerOptions} options */
-  constructor({ store, registry = new ProtocolRegistry(), countTokens, counterName = 'heuristic', backend = null, maxActiveChildren = 2, maxRunTokens = 200000, maxOutputTokens = 4096, closeTimeoutMs = 10000, qualityEvidence = [], minEvidenceSamples = MIN_EVIDENCE_SAMPLES, explicitEvidenceRefs = false, groupSectionResults = false, allowPaidManagedChildren = false, moneyPolicy = null, csvExecutor, csvDefaultEnabled = false, webCollaboration = false }) {
+  constructor({ store, registry = new ProtocolRegistry(), countTokens, counterName = 'heuristic', backend = null, maxActiveChildren = 2, maxRunTokens = 200000, maxOutputTokens = 4096, closeTimeoutMs = 10000, qualityEvidence = [], minEvidenceSamples = MIN_EVIDENCE_SAMPLES, explicitEvidenceRefs = false, groupSectionResults = false, allowPaidManagedChildren = false, parallelWriters = false, moneyPolicy = null, csvExecutor, csvDefaultEnabled = false, webCollaboration = false }) {
     if (typeof explicitEvidenceRefs !== 'boolean') fail('INVALID_ARGUMENT','explicitEvidenceRefs must be boolean');
     this.explicitEvidenceRefs = explicitEvidenceRefs;
     this.groupSectionResults = groupSectionResults === true;
     this.allowPaidManagedChildren = allowPaidManagedChildren === true;
     this.store = store; this.registry = registry; this.countTokens = countTokens; this.counterName = counterName;
-    this.backend = backend; this.maxActiveChildren = maxActiveChildren; this.maxRunTokens = maxRunTokens; this.maxOutputTokens = maxOutputTokens;
+    this.backend = backend; this.maxActiveChildren = maxActiveChildren; this.parallelWriters = parallelWriters; this.maxRunTokens = maxRunTokens; this.maxOutputTokens = maxOutputTokens;
     this.csvExecutor = csvExecutor;
     this.csvControllers = new Map();
     this.csvDefaultEnabled = Boolean(csvExecutor && csvDefaultEnabled);
@@ -1123,7 +1124,9 @@ export class CollaborationManager {
         await this.settle(childId, result, { reschedule: false });
         continue;
       }
-      if (WRITERS.has(item.role) && tasks.some(t => ACTIVE.has(t.state) && WRITERS.has(t.role))) continue;
+      // One writer at a time is a safety default for a shared workspace; a deployment whose children own
+      // separate files opts into running them together instead of paying the whole serial tail.
+      if (!this.parallelWriters && WRITERS.has(item.role) && tasks.some(t => ACTIVE.has(t.state) && WRITERS.has(t.role))) continue;
       if (this.store.usageSummary(runId).totalTokens >= (this.runLimits.get(runId)?.maxRunTokens??this.maxRunTokens)) { this.pause(runId, true, 'token_budget'); return; }
       this.pending.delete(pendingId);
       const assigned = item.evidenceScope === 'assigned';
@@ -1336,7 +1339,7 @@ export class CollaborationManager {
     if (!writes) return;
     if (b.parentId && !WRITERS.has(b.role)) return 'This research/review role only reads evidence; delegate execution to an implementer or tester.';
     const writer = this.store.getWorkItems(b.runId).find(t => ACTIVE.has(t.state) && WRITERS.has(t.role));
-    if (writer && writer.childId !== sessionId) return 'A managed writer owns this workspace; wait for it to settle.';
+    if (!this.parallelWriters && writer && writer.childId !== sessionId) return 'A managed writer owns this workspace; wait for it to settle.';
   }
   observeCoordinatorTurn(sessionId, event) {
     if (!['turn/start','turn/end','step/start','step/end'].includes(event.type) || !Number.isSafeInteger(event.data?.turn) || event.data.turn < 0 ||
