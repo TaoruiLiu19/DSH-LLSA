@@ -1,5 +1,10 @@
 # Changelog
 
+## 未发布 — 上限可配置
+
+- 四个输出/预算上限都改为环境变量可覆盖：`DSH_LLSA_MAX_OUTPUT_TOKENS`（子 Agent，8192）、`DSH_LLSA_MAX_RUN_TOKENS`（单工单，300000）、`DSH_LLSA_COORDINATOR_MAX_OUTPUT_TOKENS`（协调者，16384）、`DSH_LLSA_WORKER_MAX_OUTPUT_TOKENS`（工作项，8192）。
+- 默认值保持不变：直接调大会去掉费用护栏，而且超过模型自身输出上限只会报错。
+- 组合插件指南补了一张上限表，并说明多文档任务应让各分支各写文件，而不是让协调者一次写完。
 ## 未发布 — 放宽单轮输出上限
 
 - 委派子 Agent 的输出上限从 1536 提到 8192：`harness-bundle/cordis.patch.yml` 与启动器都改了，启动器可用 `DSH_LLSA_MAX_OUTPUT_TOKENS` 覆盖。

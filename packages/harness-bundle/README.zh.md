@@ -28,6 +28,22 @@ dsh --profile llsa --host "127.0.0.1" --port "3095" --no-open
 
 这个插件支持文字答复和文件交付。在本机任务页选择「文件交付」，可以上传 UTF-8 资料或底稿，再从工单下载验收后的结果。执行额度不足时，工单提供草稿下载入口，也可由用户在原工作区继续执行。Web Collab 和 HUD 各有单独的安装指南。
 
+## 调整上限
+
+四个上限都能用环境变量覆盖，改完重启生效：
+
+| 环境变量 | 默认 | 作用 |
+|---|---:|---|
+| `DSH_LLSA_MAX_OUTPUT_TOKENS` | 8192 | 单个子 Agent 的输出上限，同时是费用估算的预留值 |
+| `DSH_LLSA_MAX_RUN_TOKENS` | 300000 | 单个工单累计 token 上限 |
+| `DSH_LLSA_COORDINATOR_MAX_OUTPUT_TOKENS` | 16384 | 工单协调者的输出上限 |
+| `DSH_LLSA_WORKER_MAX_OUTPUT_TOKENS` | 8192 | 工作项会话的输出上限 |
+
+两个注意点：
+
+- 调到**超过模型自身输出上限**不会让答复变长，只会让请求报错。先小步调，观察一次再继续。
+- 多文档任务不要指望协调者一口气写完：让每个分支各写一份文件，协调者只写总览，单次调用自然就短了。
+
 ## 停止或卸载
 
 按 **Ctrl+C** 停止 Harness。清除 Harness 地址的浏览器站点数据可退出当前浏览器会话。卸载时先停止 Harness，再运行 `dsh plugin --profile llsa remove @dsh-llsa/harness-bundle`。协作记录存放在该配置的 `dsh-llsa` 目录，需要留存时可复制备份。

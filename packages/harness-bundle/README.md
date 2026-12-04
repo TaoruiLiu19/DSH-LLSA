@@ -28,6 +28,22 @@ A fresh profile installs in about **9 seconds and 27 MB (8 packages)**, after wh
 
 The bundle supports text replies and file delivery. Select **File delivery** on the local task page to upload UTF-8 source files or editable drafts, then use the task card to download the reviewed result. If an execution reaches its budget, the same card lets you download saved drafts or start a new assignment in the existing workspace. The Web Collab and HUD packages have separate install guides in the repository.
 
+## Tuning the limits
+
+All four limits can be overridden with environment variables; restart after changing them:
+
+| Variable | Default | Effect |
+|---|---:|---|
+| `DSH_LLSA_MAX_OUTPUT_TOKENS` | 8192 | Output cap per delegated child, and the reservation used for cost estimates |
+| `DSH_LLSA_MAX_RUN_TOKENS` | 300000 | Cumulative token cap for one work order |
+| `DSH_LLSA_COORDINATOR_MAX_OUTPUT_TOKENS` | 16384 | Output cap for the work-order coordinator |
+| `DSH_LLSA_WORKER_MAX_OUTPUT_TOKENS` | 8192 | Output cap for a work-item session |
+
+Two cautions:
+
+- Setting a cap above the model's own output limit does not lengthen an answer; it makes the request fail. Raise in small steps and watch one run.
+- For multi-document work, do not expect the coordinator to write everything in one reply: have each branch write its own file and let the coordinator write only the overview.
+
 ## Stop or remove
 
 Stop Harness with **Ctrl+C**. To end the browser session, clear site data for the Harness address. To remove the bundle, stop Harness and run `dsh plugin --profile llsa remove @dsh-llsa/harness-bundle`. Its local history resides in the `dsh-llsa` directory of the profile. Keep a copy of that directory if you need the records.

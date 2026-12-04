@@ -1,4 +1,5 @@
 /** Main plugin entry: mounts the Runtime and provides its restart callback for deployment account changes. */
+import { randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-settings'
 import { Runtime } from './app/runtime.ts'
@@ -31,6 +32,35 @@ export async function apply(ctx: Context, config: DeploymentConfig): Promise<voi
   const runtime = new Runtime(ctx, machine, restart)
   ctx.effect(() => async () => { await runtime.stop() })
   await runtime.ready
+  if (machine.localOnly) {
+    // A mode preset can start a local ticket without the browser panel or the renderer's auth header.
+    // The tool is host-global; only the LLSA ticket preset's persona asks the model to use it.
+    const tools = (ctx as unknown as { tools?: { register?: (definition: unknown) => unknown } }).tools
+    tools?.register?.({
+      name: 'llsa_start_ticket',
+      description: 'Submit the user task as a local DSH-LLSA Superagent ticket. Use it only when the user wants a multi-agent work order; the tool returns a triggerId and the ticket runs in /collab.',
+      parameters: {
+        type: 'object',
+        properties: {
+          prompt: { type: 'string', description: 'The complete task, expected output and acceptance rules.' },
+          outputFormat: { type: 'string', enum: ['text', 'json'], description: 'Delivery format; defaults to text.' },
+        },
+        required: ['prompt'],
+        additionalProperties: false,
+      },
+      output: {
+        schema: { type: 'object', additionalProperties: true },
+        render: (_args: unknown, value: unknown) => [{ type: 'text', text: JSON.stringify(value) }],
+      },
+      execute: async (args: { prompt: string; outputFormat?: 'text' | 'json' }) =>
+        runtime.submitLocal({
+          requestId: randomUUID(),
+          prompt: args.prompt,
+          outputFormat: args.outputFormat ?? 'text',
+          directRoute: true,
+        }),
+    })
+  }
   ctx.logger.info(runtime.configured() ? 'dsh-superagent ready; the Superagent sidebar entry opens the management panel' : `dsh-superagent is waiting for setup: ${runtime.setupProblem?.detail ?? ''}`)
 }
 export type { Deployment, DeploymentConfig } from './deployment.ts'

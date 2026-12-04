@@ -9,18 +9,39 @@
         allowPaidManagedChildren: false
         encodingEvidenceFile: ''
         moneyPolicyFile: ''
-        maxRunTokens: 300000
-        maxOutputTokens: 8192
+        maxRunTokens: !!js "Number(process.env.DSH_LLSA_MAX_RUN_TOKENS ?? 300000)"
+        maxOutputTokens: !!js "Number(process.env.DSH_LLSA_MAX_OUTPUT_TOKENS ?? 8192)"
     - id: llsa-worker
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: dsh-superagent-worker
+        name: LLSA Worker（内部）
+        description: Superagent 工单执行者的内部预设，不建议手动选择。
         plugins: []
     - id: llsa-router
       name: '@deepseek-ai/dsh-agent-preset'
       config:
         id: dsh-superagent-router
+        name: LLSA Router（内部）
+        description: Superagent 触发路由的内部预设，不建议手动选择。
         plugins: []
+    - id: llsa-multi
+      name: '@deepseek-ai/dsh-agent-preset'
+      config:
+        id: llsa-multi
+        name: 协作模式
+        description: 把任务作为工单交给多 Agent 分派、执行与验收；适合多资料、多 Agent 协作。
+        order: 5
+        plugins:
+          - id: persona
+            name: '@deepseek-ai/dsh-persona'
+            config:
+              prefix: |
+                你是 DSH-LLSA 的多 Agent 工单协调者。
+                当用户给出任务时，调用 llsa_start_ticket，把完整任务、预期输出和验收规则放进 prompt；不要自己执行任务。
+                工具返回 triggerId 后，告诉用户工单已提交，并提示到 /collab 查看进度和用量。
+                工具报错时原文转述，不要伪造结果。
+              complete: true
     - id: llsa-superagent
       name: ./lib/superagent.js
       config:

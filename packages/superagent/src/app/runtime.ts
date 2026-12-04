@@ -57,8 +57,8 @@ import { installLocalSource, localAppendTrigger, localTaskSubmission, LocalTaskC
 // Source plugins interact with dsh-superagent exclusively through the `SourceHost` service interface.
 declare module '@deepseek-ai/cordis' { interface Context { orchestrator: SourceHost } }
 const now = (): string => new Date().toISOString()
-const artifactWorkerMaxOutputTokens = 8192
-const localCoordinatorMaxOutputTokens = 16384
+const artifactWorkerMaxOutputTokens = Number(process.env.DSH_LLSA_WORKER_MAX_OUTPUT_TOKENS ?? 8192)
+const localCoordinatorMaxOutputTokens = Number(process.env.DSH_LLSA_COORDINATOR_MAX_OUTPUT_TOKENS ?? 16384)
 
 function limitOutputTokens(config: LlmCallConfig, ceiling: number): LlmCallConfig {
   const maxTokens = Math.min(config.maxTokens ?? ceiling, ceiling)
