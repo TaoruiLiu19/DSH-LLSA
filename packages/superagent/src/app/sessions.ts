@@ -360,9 +360,23 @@ export class Sessions {
   /** A work-order Session keeps only what writes the ticket; its worker does the rest. */
   private modeOnly(agent: Agent): void {
     const lifts: (() => void)[] = []
+    // restrict() masks global tools only: the preset's own tools are scope-local and unaffected.
+    // It has no listing API, but a rejected name reports the known global set, which is what we need
+    // so this works in any profile instead of denying a hard-coded list of plugins.
+    const keep = new Set(['llsa_start_ticket', 'working_directory', 'load_workspace_dependencies'])
+    let known: string[] = []
     try {
-      lifts.push(agent.ctx.tools.restrict({ allow: MODE_TOOLS }))
-    } catch (error) { this.ctx.logger.warn('dsh-superagent could not restrict the mode tools: %s', String(error)); }
+      // If the service accepts the probe instead of rejecting it, drop it again at once.
+      agent.ctx.tools.restrict({ allow: ['\u0000llsa-probe'] })()
+    } catch (error) {
+      const match = /known global tools:\s*([\s\S]+)$/.exec(String(error))
+      if (match?.[1]) known = match[1].split(',').map(name => name.trim()).filter(Boolean)
+    }
+    const deny = known.filter(name => !keep.has(name))
+    if (deny.length) {
+      try { lifts.push(agent.ctx.tools.restrict({ deny })) }
+      catch (error) { this.ctx.logger.warn('dsh-superagent could not restrict the mode tools: %s', String(error)) }
+    }
     // A scoped registration stays visible under a global-tool mask, so the way out is always reachable.
     agent.ctx.effect(() => agent.ctx.tools.register({
       name: 'llsa_unrestrict',
