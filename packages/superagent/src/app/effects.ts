@@ -21,6 +21,8 @@ export interface EffectPayloads {
   reviewRecovery: { ticketId: string; reportId: string; attempt: number; afterTurn?: number }
   /** Inject a notice into the main Session without waking it; the key names what it reports, such as `prompts`. */
   notice: { value: Record<string, unknown>; summary: string }
+  /** Archive what a finished ticket left in its shared workspace; the key is the Ticket ID. */
+  deliver: { ticketId: string }
   /** Send a message for a Channel through its Source; the key is the message ID, whose receipt the Outbox keeps. */
   reply: Record<string, never>
 }

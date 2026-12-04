@@ -19,7 +19,7 @@ import { allowedSender, settingsPolicy } from '../policy.ts'
 import { SourceRegistry } from '../sources/registry.ts'
 import { Commands } from '../infra/commands.ts'
 import type { Deployment, Machine } from '../deployment.ts'
-import { environmentOf, ticketEnvironment, type Variable } from './execution-environment.ts'
+import { environmentOf, executionRoot, ticketEnvironment, type Variable } from './execution-environment.ts'
 import type { SetupProblem } from '../setup.ts'
 import { DshExecutor, sourceTrigger, ticketOfSession, triggerMessage, workerSessionId } from '../executor/dsh.ts'
 import { ticketCard } from './cards.ts'
@@ -28,6 +28,7 @@ import { KV } from '../kv.ts'
 import { Store } from './store.ts'
 import { evalsHealth } from './views/overview.ts'
 import { TextCache } from './cache.ts'
+import { archiveWorkspace } from './delivered.ts'
 import { Effects } from './effects.ts'
 import { Prompts } from './prompts.ts'
 import { registerHttp, type HttpHost } from './http.ts'
@@ -212,6 +213,9 @@ export class Runtime extends Service implements SourceHost {
           const followed = !this.quiet && (event.type === 'trigger.received' || event.type === 'ticket.resumed' || event.type === 'trigger.followup')
           const followup = followed ? followupNotice(store, sources, event.data.triggerId) : undefined
           if (followup) sessions.relay(followup.id, followup.text)
+          // Archive a finished ticket's shared workspace after this transaction commits: one directory serves every
+          // ticket, so the next work order must not start on top of this one's drafts.
+          if (event.type === 'ticket.ended') this.effects.enqueue('deliver', event.data.ticketId, { ticketId: event.data.ticketId })
           // Notify the ticket's conversations whenever it ends via a pull request.
           const ended = event.type === 'ticket.ended' ? store.tickets.get(event.data.ticketId) : undefined
           if (ended && setup.configured()) {
@@ -297,6 +301,22 @@ export class Runtime extends Service implements SourceHost {
       return result
     })
   }
+  /**
+   * Moves what a finished ticket left in its shared workspace into `delivered/<ticketId>`.
+   *
+   * Skipped when the deployment isolates tickets (each has its own directory), and when another ticket still writes the
+   * same directory: those files belong to a work order that is not finished.
+   */
+  private deliverWorkspace(ticketId: string): void {
+    const ticket = this.store.tickets.get(ticketId)
+    const directory = ticket?.execution?.directory
+    if (!directory) return
+    if (directory !== executionRoot(this.store.settings(), this.machine.stateDir)) return
+    if (this.store.tickets.list().some(other => other.id !== ticketId && !other.ended && other.execution?.directory === directory)) return
+    const target = join(this.machine.stateDir, 'delivered', ticketId)
+    const { files } = archiveWorkspace(directory, target, ticketId, now())
+    if (files.length) this.ctx.logger.info('dsh-superagent delivered %d file(s) from %s to %s', files.length, directory, target)
+  }
   /** Waits for the ticket a just-submitted trigger becomes. Reception stores the trigger; a later pass turns it into a ticket. */
   async ticketForTrigger(triggerId: string): Promise<Ticket | undefined> {
     for (let attempt = 0; ; attempt++) {
@@ -357,6 +377,9 @@ export class Runtime extends Service implements SourceHost {
       masterId: this.masterId, store: this.store, bridge: this.collabBridge, effects: this.effects, sessions: this.sessions,
       closing: () => this.closing(), paused: () => this.paused(),
     }))
+    // One directory serves every ticket unless the deployment isolates them, so a finished ticket's files are moved
+    // into `delivered/<ticketId>`: the next work order starts in an empty shared directory, and nothing is deleted.
+    this.effects.handle('deliver', async ({ ticketId }) => { this.deliverWorkspace(ticketId) }, { ordered: true, quiet: true })
     await this.sessions.ensure(this.masterId, this.machine.stateDir, 'dsh-superagent orchestrator', 'orchestrator')
     for (const id of this.settings.syncable()) await this.settings.sync(id).catch(() => { /* sync() records its failure in health. */ })
     // If stop() was called while awaiting setup, session creation, or policy sync, do not start background loops.
