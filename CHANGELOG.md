@@ -1,5 +1,11 @@
 # Changelog
 
+## 未发布 — 放宽单轮输出上限
+
+- 委派子 Agent 的输出上限从 1536 提到 8192：`harness-bundle/cordis.patch.yml` 与启动器都改了，启动器可用 `DSH_LLSA_MAX_OUTPUT_TOKENS` 覆盖。
+- `/collab` 本机任务的输出上限从 1024 提到 4096，并新增 `localTaskMaxOutputTokens` 配置（上限不超过 `maxOutputTokens`）。
+- 说明：普通 DSH 对话不受这些上限影响；工单协调者仍是 16384、工作项会话 8192，本次未改。
+
 ## 未发布 — 已有 DSH 安装实测与文档修正
 
 - 在一个新建的 DSH 配置上实测插件通道：安装约 27 MB / 8 个包 / 9 秒，启动后 `/orchestrator/local` 与 `/collab` 均返回 200；README 与组合插件指南把这组实测值替换掉原先的估算。

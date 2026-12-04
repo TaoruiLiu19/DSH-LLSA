@@ -32,7 +32,7 @@ const publicError = failure => {
 
 /** Single-user, explicit-action workspace. It never reads or stores API credentials. */
 export class LocalWorkspace {
-  constructor({manager,ctx,now=Date.now,maxRequests=12,maxOutputTokens=1024,taskDeadlineMs=180000,maxInputBytes=49152}={}) {
+  constructor({manager,ctx,now=Date.now,maxRequests=12,maxOutputTokens=4096,taskDeadlineMs=180000,maxInputBytes=49152}={}) {
     this.manager=manager;this.ctx=ctx;this.now=now;this.jobs=new Map();this.byRun=new Map();this.requests=new Map();this.previews=new Map();this.previewCommits=new Map();
     this.limits={maxGenerationRequests:maxRequests,maxOutputTokens,taskDeadlineMs,maxInputBytes,maxConcurrentTasks:1};
     this.closing=false;this.closed=false;

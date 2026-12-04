@@ -10,7 +10,7 @@
         encodingEvidenceFile: ''
         moneyPolicyFile: ''
         maxRunTokens: 300000
-        maxOutputTokens: 1536
+        maxOutputTokens: 8192
     - id: llsa-worker
       name: '@deepseek-ai/dsh-agent-preset'
       config:

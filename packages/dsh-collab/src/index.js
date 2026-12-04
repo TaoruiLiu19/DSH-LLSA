@@ -51,6 +51,7 @@ export const Config = Schema.object({
   maxActiveChildren: Schema.natural().min(1).max(8).default(2),
   maxRunTokens: Schema.natural().min(1000).default(200000),
   maxOutputTokens: Schema.natural().min(128).default(4096),
+  localTaskMaxOutputTokens: Schema.natural().min(128).default(4096),
   childPreset: Schema.string().default("standard"),
   bridgeProjection: Schema.boolean().default(true),
   explicitEvidenceRefs: Schema.boolean().default(false),
@@ -144,7 +145,8 @@ export async function apply(ctx, rawConfig = {}) {
   try { backend = createDshBackend(ctx, manager, config); }
   catch (error) { store.close(); throw error; }
   manager.backend = backend;
-  const localWorkspace = new LocalWorkspace({ manager, ctx });
+  const localWorkspace = new LocalWorkspace({ manager, ctx,
+    maxOutputTokens: Math.min(config.localTaskMaxOutputTokens ?? 4096, config.maxOutputTokens ?? 4096) });
   manager.localWorkspace = localWorkspace;
   new CollabService(ctx, manager);
   const registrations = new Map();
