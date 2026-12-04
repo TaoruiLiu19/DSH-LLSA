@@ -134,7 +134,7 @@
           <a class="btn primary" href="https://www.workbuddy.cn/work/launch/?sharecode=6qfb43aAb1Lm8EHJp3DVyWv83SwTAuIL-JZ1uHNDGGh7p9qmiPwNsnpyUggtnCVT&expertname=LLSA+%E5%8D%8F%E4%BD%9C%E5%9B%A2&buddy_type=workbuddy">添加 LLSA 协作团</a>
           <a class="btn ghost" href="#bench">看数据</a>
         </div>
-        <p style="font-size:13px;color:var(--muted);margin:12px 0 0">加进来后，专家团会先看看 LeanLink 工具在不在；只有信任 MCP 那一步需要你点一下。<br>源码和反馈：<a href="https://github.com/TaoruiLiu19/DSH-LLSA" style="color:var(--accent)">GitHub</a></p>
+        <p style="font-size:13px;color:var(--muted);margin:12px 0 0">加进来后，专家团会先看看 LeanLink 工具在不在；只有信任 MCP 那一步需要你点一下。<br>源码和反馈：<a href="https://github.com/TaoruiLiu19/DSH-LLSA" style="color:var(--accent)">GitHub</a> · MCP 包：<a href="https://www.npmjs.com/package/@dsh-llsa/leanlink-mcp" style="color:var(--accent)">npm</a></p>
       </div>
       <img src="assets/product-poster.png" alt="DSH-LLSA 产品海报">
     </div>
@@ -188,7 +188,7 @@
 
     <section id="multi">
       <h2>一套内核，几端共用</h2>
-      <p class="sub">DSH 端用完整栈；其他端共用一个 LeanLink MCP，各自套一层壳。</p>
+      <p class="sub">DSH 端用完整栈；其他端共用一个 LeanLink MCP，各自套一层壳。这个内核已经发成 npm 包 <code>@dsh-llsa/leanlink-mcp</code>，专家团会优先装它。</p>
       <div class="endpoints">
         <div class="endpoint"><b>DSH 端</b><span>Harness + dsh-collab / SuperAgent。记账、验收面板和 HUD 快照都在这边。</span></div>
         <div class="endpoint"><b>其他端 · WorkBuddy</b><span>安装脚本 + 协作技能 + 「LLSA 协作团」专家。进专家中心就能用。</span></div>
@@ -218,7 +218,7 @@
         </div>
         <div class="step">
           <h3>先把工具装好</h3>
-          <p>第一次发任务时，主理人先看 <code>leanlink</code> 工具在不在。不在就跑包里的配置脚本，把 MCP 和技能写好，再试着跑一遍。不用先克隆仓库。</p>
+          <p>第一次发任务时，主理人先看 <code>leanlink</code> 工具在不在。不在就跑包里的配置脚本，优先安装 <code>@dsh-llsa/leanlink-mcp</code>，装不上再用包内副本。然后写好 MCP 和技能，试跑一遍。不用先克隆仓库。</p>
         </div>
         <div class="step">
           <h3>点一次信任</h3>

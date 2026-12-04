@@ -97,7 +97,7 @@
 | 你的情况 | 下载 | 装什么 | 前提 |
 | --- | ---: | --- | --- |
 | 还没装 DSH，或要固定版本 | 约 250 MB（归档 0.7 MB + 依赖） | 组合包 `dsh-llsa-<版本号>.tgz` | Node.js 24.11+、npm 11+ |
-| 已经有 DSH Web | 约 12 MB（归档 0.4 MB + 依赖） | 插件 `dsh-llsa-harness-bundle-<版本号>.tgz` | DSH 0.2.2 系列；配置里能解析 `@deepseek-ai/*` |
+| 已经有 DSH Web | 约 27 MB（归档 0.4 MB + 依赖） | 插件 `dsh-llsa-harness-bundle-<版本号>.tgz` | DSH 0.2.2 系列；配置里能解析 `@deepseek-ai/*` |
 | 只用 Codex | 73 KB（归档 23 KB，无依赖） | 插件 `dsh-llsa-codex-<版本号>.tgz` | Node.js；不需要 DSH |
 
 三个归档在同一个 [GitHub Releases](https://github.com/TaoruiLiu19/DSH-LLSA/releases) 版本下，旁边有 `SHA256SUMS` 可核对。`<版本号>` 换成 Release 上的数字，当前是 `0.4.2`。
@@ -127,14 +127,21 @@ npm start
 2. 进入同一站点的 `/orchestrator/local`，提交一个可核验的小任务，写清预期输出和验收规则。
 3. 在 `/collab` 查看本次协作，并从任务页下载已验收文件。需要文件交付时，声明工作区内的相对输出路径，将原始资料添加为只读输入。
 
-### B. 已有 DSH：装成插件（约 12 MB）
+### B. 已有 DSH：装成插件（约 27 MB，十秒级）
 
 复用你现有的 Harness，只把协作层装进去。宿主版本不符时，退回上面的组合包。
 
 ```sh
 dsh plugin --profile llsa add "<绝对路径>/dsh-llsa-harness-bundle-0.4.2.tgz"
-dsh --profile llsa --host 127.0.0.1 --port 3095 --no-open
+dsh --profile llsa --host "127.0.0.1" --port "3095" --no-open
 ```
+
+实测：一个新配置装完约 **27 MB / 8 个包 / 9 秒**，启动后 `/orchestrator/local` 和 `/collab` 都能打开。
+
+两点容易误会的地方：
+
+- **PowerShell 里数字参数要加引号。** `--port 3095` 会被 PowerShell 当作整数传给 `dsh.ps1` 的转发逻辑，报 `error: --port must be a number, got "--no-open"`；写成 `--port "3095"` 即可。cmd 里不受影响。
+- **`pnpm peers check` 会列出 6 个 missing peer，这是预期的。** `@deepseek-ai/*` 由 Harness 宿主在运行时提供，不装进配置，红叉不影响加载。
 
 详细步骤见 [组合插件安装](packages/harness-bundle/README.zh.md)。插件声明的是 `>=0.2.2-rc.1 <0.3.0` 的 peer 范围，同一基线内的预发布版本可以加载；跨到别的基线会拒绝启动，避免在未验证的宿主上跑坏状态。
 

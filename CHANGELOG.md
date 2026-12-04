@@ -1,5 +1,11 @@
 # Changelog
 
+## 未发布 — 已有 DSH 安装实测与文档修正
+
+- 在一个新建的 DSH 配置上实测插件通道：安装约 27 MB / 8 个包 / 9 秒，启动后 `/orchestrator/local` 与 `/collab` 均返回 200；README 与组合插件指南把这组实测值替换掉原先的估算。
+- 安装命令里的 `--host` / `--port` 在 PowerShell 下必须加引号：`dsh.ps1` 会把数字参数当整数转发，报 `--port must be a number, got "--no-open"`。
+- 补充说明 `pnpm peers check` 报 6 个 missing peer 属于预期：`@deepseek-ai/*` 由宿主运行时提供，不装进配置。
+
 ## 未发布 — LeanLink MCP npm 包与防漂移
 
 - 新增生成包 `packages/leanlink-mcp/`，发布名 `@dsh-llsa/leanlink-mcp`；版本跟随根 `package.json`。

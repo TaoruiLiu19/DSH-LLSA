@@ -13,8 +13,13 @@ Create the profile once. If `llsa` already exists, pick a new name for all three
 ```sh
 dsh --profile llsa --from-default-profile web --dump-config
 dsh plugin --profile llsa add "<absolute path to dsh-llsa-harness-bundle tarball>"
-dsh --profile llsa --host 127.0.0.1 --port 3095 --no-open
+dsh --profile llsa --host "127.0.0.1" --port "3095" --no-open
 ```
+
+A fresh profile installs in about **9 seconds and 27 MB (8 packages)**, after which both pages respond.
+
+- **Quote numeric arguments in PowerShell**, or the `dsh.ps1` shim forwards them as integers and fails with `--port must be a number`.
+- **`pnpm peers check` listing six missing peers is expected**: `@deepseek-ai/*` comes from the host runtime, not the profile.
 
 1. Open the authentication link from the terminal. Use the same browser and address for the rest of the steps.
 2. Configure the official DeepSeek API in Harness model settings. The fresh profile uses DeepSeek Flash for work orders. Submitting work orders uses your configured model account.

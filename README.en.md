@@ -97,7 +97,7 @@ The three release channels share one version number. Install one of them; WorkBu
 | You have | Download | Install | Requires |
 | --- | ---: | --- | --- |
 | No DSH yet, or you want a pinned version | about 250 MB (0.7 MB archive + dependencies) | Kit `dsh-llsa-<version>.tgz` | Node.js 24.11+, npm 11+ |
-| A working DSH Web install | about 12 MB (0.4 MB archive + dependencies) | Plugin `dsh-llsa-harness-bundle-<version>.tgz` | DSH 0.2.2 line; `@deepseek-ai/*` resolvable in the profile |
+| A working DSH Web install | about 27 MB (0.4 MB archive + dependencies) | Plugin `dsh-llsa-harness-bundle-<version>.tgz` | DSH 0.2.2 line; `@deepseek-ai/*` resolvable in the profile |
 | Codex only | 73 KB (23 KB archive, no dependencies) | Plugin `dsh-llsa-codex-<version>.tgz` | Node.js; no DSH |
 
 All three archives sit under one [GitHub Releases](https://github.com/TaoruiLiu19/DSH-LLSA/releases) version next to `SHA256SUMS`. Replace `<version>` with that version; it is `0.4.2` today.
@@ -127,14 +127,21 @@ npm start
 2. Go to `/orchestrator/local` on the same host and submit a small, verifiable task with clear output and acceptance requirements.
 3. Inspect the run at `/collab` and download accepted files from the task page. For file delivery, specify relative workspace output paths and attach source material as read-only input.
 
-### B. Existing DSH: install as a plugin (about 12 MB)
+### B. Existing DSH: install as a plugin (about 27 MB, seconds)
 
 Reuse the Harness you already run and add only the collaboration layer. If the host version does not match, fall back to the kit above.
 
 ```sh
 dsh plugin --profile llsa add "<absolute path>/dsh-llsa-harness-bundle-0.4.2.tgz"
-dsh --profile llsa --host 127.0.0.1 --port 3095 --no-open
+dsh --profile llsa --host "127.0.0.1" --port "3095" --no-open
 ```
+
+Measured on a fresh profile: **27 MB, 8 packages, about 9 seconds**, after which both `/orchestrator/local` and `/collab` respond.
+
+Two things that look like failures but are not:
+
+- **Quote numeric arguments in PowerShell.** `--port 3095` reaches the `dsh.ps1` shim as an integer and fails with `error: --port must be a number, got "--no-open"`. Write `--port "3095"`; cmd is unaffected.
+- **`pnpm peers check` lists six missing peers.** `@deepseek-ai/*` is supplied by the Harness host at runtime rather than installed into the profile, so the crosses do not block loading.
 
 See the [bundle installation guide](packages/harness-bundle/README.md). The plugin declares the peer range `>=0.2.2-rc.1 <0.3.0`: prereleases of that base load, a different base refuses to start rather than run against an unverified host.
 

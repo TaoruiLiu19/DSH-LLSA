@@ -13,8 +13,13 @@
 ```sh
 dsh --profile llsa --from-default-profile web --dump-config
 dsh plugin --profile llsa add "<dsh-llsa-harness-bundle 归档的绝对路径>"
-dsh --profile llsa --host 127.0.0.1 --port 3095 --no-open
+dsh --profile llsa --host "127.0.0.1" --port "3095" --no-open
 ```
+
+实测一个新配置：安装约 **27 MB / 8 个包 / 9 秒**，启动后两个页面都能打开。
+
+- **PowerShell 下数字参数加引号**，否则 `dsh.ps1` 会把它当整数转发并报 `--port must be a number`。
+- **`pnpm peers check` 报 6 个 missing peer 是预期的**：`@deepseek-ai/*` 由宿主运行时提供，不装进配置。
 
 1. 打开终端打印的 Harness 认证链接，后续使用同一浏览器和地址。
 2. 在 Harness 模型设置中配置 DeepSeek 官方 API。新配置中的工单默认使用 DeepSeek Flash，提交工单会调用你配置的模型账号。
