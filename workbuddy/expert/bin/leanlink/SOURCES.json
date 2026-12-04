@@ -1,0 +1,36 @@
+{
+  "generatedBy": "workbuddy/sync-expert.mjs",
+  "core": "packages/codex/leanlink",
+  "version": "0.4.2",
+  "npmPackage": "@dsh-llsa/leanlink-mcp",
+  "files": [
+    {
+      "name": "server.mjs",
+      "sourceSha256": "75b66ddaf445475033f775382bbf9eece8c0bb9059899d1741c0d0630b420940",
+      "expertSha256": "80c589b333f83c9d021b5cd936aab91b0fce2eb89a65fda747cd30921c8b2178",
+      "npmSha256": "f01c16b58969ac7081552893d961b90d9afac2fd2c0bf960482b6a32131309f4"
+    },
+    {
+      "name": "tools.mjs",
+      "sourceSha256": "18b1505d775325edf50a9eecc083b42cb2070ccb015a3a985901bf3733331dc4",
+      "expertSha256": "a0e60f6dd4377fbc10074ca54ea63d3b93405208586a14464bc56b3a3273361a",
+      "npmSha256": "a0e60f6dd4377fbc10074ca54ea63d3b93405208586a14464bc56b3a3273361a"
+    },
+    {
+      "name": "store.mjs",
+      "sourceSha256": "f3ef896d629cb4016489547429bee931a8cf508068cafc6c766ed3873de405ea",
+      "expertSha256": "5afdb44d24743e0e35a15228bbcbc309f7510d57436c65c0b4f4d1302c339637",
+      "npmSha256": "5afdb44d24743e0e35a15228bbcbc309f7510d57436c65c0b4f4d1302c339637"
+    }
+  ],
+  "skillFiles": [
+    {
+      "name": "SKILL.md",
+      "sourceSha256": "38b7c3b30a572785187acf3e5187ae8437189f9711a5259dd0381c05d7f8ce54"
+    },
+    {
+      "name": "references/tool-contract.md",
+      "sourceSha256": "d862f66131ca215348fef6343fe5d289b9582517363e9fd82e98b8a1fc548e60"
+    }
+  ]
+}

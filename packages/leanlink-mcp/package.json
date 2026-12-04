@@ -1,0 +1,23 @@
+{
+  "name": "@dsh-llsa/leanlink-mcp",
+  "version": "0.4.2",
+  "description": "LeanLink MCP server for LLSA multi-agent collaboration",
+  "type": "module",
+  "bin": {
+    "leanlink-mcp": "./bin/server.mjs"
+  },
+  "files": [
+    "bin"
+  ],
+  "engines": {
+    "node": ">=24.11.0"
+  },
+  "license": "MIT",
+  "author": "Taorui Liu",
+  "homepage": "https://github.com/TaoruiLiu19/DSH-LLSA",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/TaoruiLiu19/DSH-LLSA.git",
+    "directory": "packages/leanlink-mcp"
+  }
+}

@@ -1,0 +1,84 @@
+{
+  "name": "llsa-collab-team",
+  "version": "1.0.0",
+  "description": "Multi-agent collaboration team with evidence-backed handoffs, acceptance records and exact source retrieval.",
+  "author": {
+    "name": "Taorui Liu"
+  },
+  "homepage": "https://github.com/TaoruiLiu19/DSH-LLSA",
+  "agents": [
+    "./agents/llsa-collab-team-team-lead.md",
+    "./agents/llsa-branch-researcher.md",
+    "./agents/llsa-evidence-reviewer.md"
+  ],
+  "skills": ["./skills/leanlink-collab"],
+
+  "expertType": "team",
+  "agentName": "llsa-collab-team-team-lead",
+  "teamInfo": {
+    "leadAgent": "llsa-collab-team-team-lead",
+    "memberAgents": ["llsa-branch-researcher", "llsa-evidence-reviewer"]
+  },
+
+  "displayName": {
+    "en": "LLSA Collab Team",
+    "zh": "LLSA 协作团"
+  },
+  "profession": {
+    "en": "LLSA Collab Team",
+    "zh": "LLSA 协作团"
+  },
+  "displayDescription": {
+    "en": "Turns multi-agent division, short-reference handoffs, evidence review and acceptance into a reusable workflow so every collaboration stays traceable and resumable.",
+    "zh": "把多 Agent 分工、短引用交接、证据回查和验收固化成可复用流程，让协作有据可查、可追溯、可续接。"
+  },
+  "avatar": "avatars/team.jpg",
+  "categoryId": "04-DataAI",
+  "defaultInitPrompt": {
+    "zh": "用 LeanLink 让两个子 Agent 分别核对这两份资料，只回传引用和结论，最后按证据验收",
+    "en": "Use LeanLink to let two sub-agents check these two documents separately, return only references and conclusions, then review by evidence"
+  },
+  "plugin": "llsa-collab-team",
+  "tags": [
+    { "en": "Multi-Agent Collaboration", "zh": "多智能体协作" },
+    { "en": "Evidence Traceback", "zh": "证据回查" },
+    { "en": "Reviewed Handoff", "zh": "验收交接" }
+  ],
+  "quickPrompts": [
+    {
+      "en": "Use LeanLink to let two sub-agents check these two documents separately, return only references and conclusions, then review by evidence",
+      "zh": "用 LeanLink 让两个子 Agent 分别核对这两份资料，只回传引用和结论，最后按证据验收"
+    },
+    {
+      "en": "Find the rejected branch result from the last run, retrieve the original text and explain the reason",
+      "zh": "把上一轮被拒绝的分支结果找出来，回查原文并说明原因"
+    },
+    {
+      "en": "Continue the previous collaboration run with only the new changes, without resending the full input",
+      "zh": "继续上次那个协作工单，只提交新增改动，不要重发全文"
+    }
+  ],
+  "members": [
+    {
+      "id": "llsa-collab-team-team-lead",
+      "displayName": { "en": "Gu", "zh": "顾交齐" },
+      "profession": { "en": "Collaboration Orchestrator", "zh": "协作编排师" },
+      "avatar": "avatars/llsa-collab-team-team-lead.jpg",
+      "role": "lead"
+    },
+    {
+      "id": "llsa-branch-researcher",
+      "displayName": { "en": "Zha", "zh": "查有据" },
+      "profession": { "en": "Branch Researcher", "zh": "分支研究员" },
+      "avatar": "avatars/llsa-branch-researcher.jpg",
+      "role": "member"
+    },
+    {
+      "id": "llsa-evidence-reviewer",
+      "displayName": { "en": "Yan", "zh": "验必核" },
+      "profession": { "en": "Evidence Reviewer", "zh": "证据验收员" },
+      "avatar": "avatars/llsa-evidence-reviewer.jpg",
+      "role": "member"
+    }
+  ]
+}

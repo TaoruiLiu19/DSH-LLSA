@@ -1,5 +1,12 @@
 # Changelog
 
+## 未发布 — LeanLink MCP npm 包与防漂移
+
+- 新增生成包 `packages/leanlink-mcp/`，发布名 `@dsh-llsa/leanlink-mcp`；版本跟随根 `package.json`。
+- 新增 `workbuddy/sync-expert.mjs`：从 `packages/codex/leanlink/` 生成 npm 包与专家包离线副本，并写 `SOURCES.json` 哈希清单。`--check` 检测任一副本漂移；`--install` 同步到本机专家目录。
+- 专家团 `bin/setup.mjs` 优先安装并指向 npm 包，失败时回退到包内生成副本。
+- `package.json` 增加 `sync:workbuddy` / `verify:workbuddy`，CI 在 `check` 后执行 `verify:workbuddy`。
+
 ## 未发布 — 专家团自助配置与一键入口
 
 - `llsa-collab-team` 专家包内置精简版 LeanLink MCP 服务与 `bin/setup.mjs`：首次使用时自检工具、合并 `mcp.json`、安装技能并跑隔离冒烟；用户只需在连接器页点一次 Trust，不再依赖预先克隆仓库。
