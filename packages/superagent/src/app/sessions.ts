@@ -70,7 +70,7 @@ const LLSA_MODE_PRESET = 'llsa-multi'
  * request of a chat that never calls them.
  */
 const MODE_TOOLS = ['llsa_start_ticket', 'read', 'write', 'edit', 'read_image', 'glob', 'grep', 'web_search', 'web_fetch', 'todo_write']
-const WORK_TOOLS = ['read', 'write', 'edit', 'read_image', 'glob', 'grep', 'bash', 'pwsh', 'job_output', 'job_list', 'job_kill', 'web_search',
+const WORK_TOOLS = ['read', 'write', 'edit', 'read_image', 'glob', 'grep', 'pwsh', 'job_output', 'job_list', 'job_kill', 'web_search',
   'web_fetch', 'skill', 'todo_write', 'subagent', 'list_subagent_models', 'send_message', 'list_agents', 'interrupt_agent']
 /** What the main Session is told when it would wait: what it waits for comes to it, and a waiting step holds back the next. */
 const NO_WAIT = 'Reports, follow_up notices, new candidates and a background job\'s end with its output arrive by themselves as messages; '
@@ -361,7 +361,7 @@ export class Sessions {
   private modeOnly(agent: Agent): void {
     const parent = scopeParentOf(agent)
     // The host registers llsa_start_ticket globally, so it is kept even when the agent scope cannot see it.
-    try { agent.ctx.effect(() => agent.ctx.tools.restrict({ allow: MODE_TOOLS })) } catch { /* keep the profile set */ }
+    try { agent.ctx.effect(() => agent.ctx.tools.restrict({ allow: MODE_TOOLS })) } catch (error) { this.ctx.logger.warn('dsh-superagent could not restrict the mode tools: %s', String(error)); }
   }
   /**
    * Whether a Session runs the router preset: as DSH's preset registry last selected it, read through the session projection
@@ -391,7 +391,7 @@ export class Sessions {
     // Ask for the work set directly: restricting by a scope lookup emptied the list in a preset realm,
     // and an empty list is worse than a large one. If the service refuses these names, keep what it has.
     const restriction = [];
-    try { restriction.push(agent.ctx.tools.restrict({ allow: WORK_TOOLS })); } catch { /* keep the profile set */ }
+    try { restriction.push(agent.ctx.tools.restrict({ allow: WORK_TOOLS })); } catch (error) { this.ctx.logger.warn('dsh-superagent could not restrict the worker tools: %s', String(error)); }
     return [...restriction, agent.ctx.tools.guard(() => {
       const current = store.tickets.get(ticketId)
       return !current || !liveTicket(current) ? 'Ticket ended; new work needs a new authorized ticket' : undefined

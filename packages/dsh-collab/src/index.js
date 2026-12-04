@@ -202,7 +202,7 @@ export async function apply(ctx, rawConfig = {}) {
   };
   const runCsvWorkflow = csvExecutor && createCsvWorkflowHandler({ manager, csvWorkspace });
   /** Tools a delegated child keeps when its evidence scope is assigned rather than the whole run. */
-const CHILD_TOOLS = ['read', 'write', 'edit', 'read_image', 'glob', 'grep', 'pwsh', 'bash', 'web_search', 'web_fetch', 'todo_write'];
+const CHILD_TOOLS = ['read', 'write', 'edit', 'read_image', 'glob', 'grep', 'pwsh', 'web_search', 'web_fetch', 'todo_write'];
 const install = (agent) => {
     if (registrations.has(agent) || closed) return;
     const disposers = [];
@@ -210,7 +210,7 @@ const install = (agent) => {
     // an empty allow-list left it with the collaboration tools only, unable to read or write anything.
     if (manager.hasAssignedEvidence(agent.id)) {
       // Ask for the work set directly; an empty intersection would leave the child with no hands at all.
-      try { agent.ctx.tools.restrict({ allow: CHILD_TOOLS }); } catch { /* keep the profile set */ }
+      try { agent.ctx.tools.restrict({ allow: CHILD_TOOLS }); } catch (error) { ctx.logger.warn('dsh-collab could not restrict the child tools: %s', String(error)); }
     }
     const register = (toolName, description, schema, execute) =>
       disposers.push(
