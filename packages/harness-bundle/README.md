@@ -46,6 +46,10 @@ Two cautions:
 - Delegated children bill the model account you configured, bounded by DSH_LLSA_MAX_RUN_TOKENS. Set llowPaidManagedChildren back to alse to turn delegation off.
 - **Do not override a single key in the profile**: an `- id: llsa` entry under `~/.dsh/profiles/<name>/cordis.patch.yml` replaces the whole config instead of merging, so one key silently resets the others, including the delegation opt-in. Use the environment variables above.
 
+## Known limitation: the work-order conversation inherits the profile's tools
+
+The collaboration mode is an ordinary session with a preset, so the tools it sees are whatever the whole profile registers. When that profile mounts a large MCP server (a few hundred analysis tools, for example), every request of that conversation carries their definitions. 	ools.restrict() only masks global tools and needs each name explicitly, which is unreliable inside a preset scope, so the plugin no longer trims this list. The direct mitigation is to mount fewer plugins in that profile, or to use a lean profile for work orders.
+
 ## Stop or remove
 
 Stop Harness with **Ctrl+C**. To end the browser session, clear site data for the Harness address. To remove the bundle, stop Harness and run `dsh plugin --profile llsa remove @dsh-llsa/harness-bundle`. Its local history resides in the `dsh-llsa` directory of the profile. Keep a copy of that directory if you need the records.

@@ -62,14 +62,6 @@ declare module '@deepseek-ai/cordis' {
  * changes the profile, schedules work or starts goals outside the worker slots, the pause and a person's hold, starts or
  * messages other Sessions, or edits documents.
  */
-/** The preset that submits a work order from an ordinary conversation. */
-const LLSA_MODE_PRESET = 'llsa-multi'
-/**
- * A mode Session only writes the ticket: everything the order needs happens in its worker, which has its own
- * tool set. Handing the conversation the profile's whole inventory put every tool definition into every
- * request of a chat that never calls them.
- */
-const MODE_TOOLS = ['llsa_start_ticket', 'read', 'write', 'edit', 'read_image', 'glob', 'grep', 'web_search', 'web_fetch', 'todo_write']
 const WORK_TOOLS = ['read', 'write', 'edit', 'read_image', 'glob', 'grep', 'pwsh', 'job_output', 'job_list', 'job_kill', 'web_search',
   'web_fetch', 'skill', 'todo_write', 'subagent', 'list_subagent_models', 'send_message', 'list_agents', 'interrupt_agent']
 /** What the main Session is told when it would wait: what it waits for comes to it, and a waiting step holds back the next. */
@@ -128,8 +120,6 @@ export class Sessions {
   /** Decorated agents mapped to their registered disposers and skill scope until the agent is disposed or `Sessions.dispose()` runs. */
   private readonly bindings = new Map<Agent, SessionBinding>()
   private readonly retryHealth = new RetryHealth()
-  /** Sessions whose work-order mask is already applied; the preset may be selected after creation. */
-  private readonly modeMasked = new WeakSet<Agent>()
   private readonly coordinatorClaims = new WeakMap<Agent, { turn: number; messages: UserMessage[] }>()
   private readonly ctx: Context
   /** Registers ordered `relay` and `notice` effect handlers that deliver to the main Session. */
@@ -304,11 +294,7 @@ export class Sessions {
     const host = this.host
     const master = agent.id === host.masterId
     const ticket = master ? undefined : this.ticketOf(agent)
-    if (!master && !ticket) {
-      if (this.selectedPreset(agent) === LLSA_MODE_PRESET) this.modeOnly(agent)
-      else this.limitSubagent(agent)
-      return
-    }
+    if (!master && !ticket) { this.limitSubagent(agent); return }
     const binding: SessionBinding = { disposers: [] }
     this.bindings.set(agent, binding)
     this.retryHealth.restore(agent.id, agent.session.snapshotEvents())
@@ -358,48 +344,6 @@ export class Sessions {
       const value = selected ?? agent.session.header.agentPreset
       return typeof value === 'string' && value ? value : undefined
     } catch { return undefined }
-  }
-  /** Apply the work-order mask before the first model call; new sessions choose their preset after creation. */
-  ensureModeMask(agent: Agent): void {
-    if (this.modeMasked.has(agent)) return
-    if (this.selectedPreset(agent) !== LLSA_MODE_PRESET) return
-    this.modeMasked.add(agent)
-    this.modeOnly(agent)
-  }
-  /** A work-order Session keeps only what writes the ticket; its worker does the rest. */
-  private modeOnly(agent: Agent): void {
-    const lifts: (() => void)[] = []
-    // restrict() masks global tools only: the preset's own tools are scope-local and unaffected.
-    // It has no listing API, but a rejected name reports the known global set, which is what we need
-    // so this works in any profile instead of denying a hard-coded list of plugins.
-    const keep = new Set(['llsa_start_ticket', 'working_directory', 'load_workspace_dependencies'])
-    let known: string[] = []
-    try {
-      // If the service accepts the probe instead of rejecting it, drop it again at once.
-      const probe = agent.ctx.tools.restrict({ allow: ['\u0000llsa-probe'] })
-      if (typeof probe === 'function') probe()
-    } catch (error) {
-      const match = /known global tools:\s*([\s\S]+)$/.exec(String(error))
-      if (match?.[1]) known = match[1].split(',').map(name => name.trim()).filter(Boolean)
-    }
-    const deny = known.filter(name => !keep.has(name))
-    this.ctx.logger.warn('dsh-superagent mode mask: %d global tools known, %d denied', known.length, deny.length)
-    if (deny.length) {
-      try { lifts.push(agent.ctx.tools.restrict({ deny })) }
-      catch (error) { this.ctx.logger.warn('dsh-superagent could not restrict the mode tools: %s', String(error)) }
-    }
-    // A scoped registration stays visible under a global-tool mask, so the way out is always reachable.
-    agent.ctx.effect(() => agent.ctx.tools.register({
-      name: 'llsa_unrestrict',
-      description: 'Lift this work-order conversation\'s tool restriction and expose the profile\'s full tool set. Call it only when the user explicitly asks for a tool this session does not have.',
-      parameters: { type: 'object', properties: {}, required: [], additionalProperties: false },
-      output: { schema: { type: 'object', additionalProperties: true },
-        render: (_args: unknown, value: unknown) => [{ type: 'text', text: JSON.stringify(value) }] },
-      execute: async () => {
-        for (const lift of lifts.splice(0)) { try { lift() } catch { /* already lifted */ } }
-        return { lifted: true }
-      },
-    }))
   }
   /**
    * Whether a Session runs the router preset: as DSH's preset registry last selected it, read through the session projection

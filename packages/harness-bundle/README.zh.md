@@ -46,6 +46,10 @@ dsh --profile llsa --host "127.0.0.1" --port "3095" --no-open
 - 子 Agent 走你配置的模型账号计费，受 DSH_LLSA_MAX_RUN_TOKENS 约束。不想让插件分派时，把 llowPaidManagedChildren 改回 alse。
 - **不要用 profile 覆盖单键**：在 ~/.dsh/profiles/<名字>/cordis.patch.yml 里写 `- id: llsa` + config 是整体替换而不是合并，只写一个键会把其余键（包括允许分派）一起冲掉，退回默认值。改上限请用上面的环境变量。
 
+## 已知限制：协作模式会话继承 profile 的工具目录
+
+协作模式是普通会话加了一份预设，它看得见的工具就是整个 profile 注册的工具。如果 profile 里挂了体积大的 MCP 服务（例如数百个逆向分析工具），这个会话每次请求都会携带它们的定义。DSH 的 	ools.restrict() 只作用于全局工具、且要靠工具名逐一点名，在预设作用域下不稳定，因此插件没有再去裁剪这份清单。要减轻影响，最直接的办法是减少该 profile 挂载的插件，或为工单单独使用一个精简 profile。
+
 ## 停止或卸载
 
 按 **Ctrl+C** 停止 Harness。清除 Harness 地址的浏览器站点数据可退出当前浏览器会话。卸载时先停止 Harness，再运行 `dsh plugin --profile llsa remove @dsh-llsa/harness-bundle`。协作记录存放在该配置的 `dsh-llsa` 目录，需要留存时可复制备份。

@@ -1,5 +1,10 @@
 # Changelog
 
+## 未发布 — 撤掉协作模式的工具遮罩，记录为已知限制
+
+- 移除 `modeOnly` / `ensureModeMask` 与 `llsa_unrestrict`：`tools.restrict()` 只作用于全局工具、且逐名点名，在预设作用域下不稳定——日志显示 337 个全局工具已 deny，该会话的请求仍带 288 个工具定义。继续维护一段不生效的复杂逻辑不如明确写清。
+- 协作模式预设仍然挂载 fs / fs-search / pwsh / todo / web，因此它自己的读写、命令、联网能力不受影响。
+- 组合插件指南新增「已知限制：协作模式会话继承 profile 的工具目录」，并给出缓解办法（减少该 profile 挂载的插件，或用精简 profile 跑工单）。
 ## 未发布 — 运行预算默认值与配置覆盖陷阱
 
 - `maxRunTokens` 默认从 300000 提到 2000000：在这个 profile 里工具定义有 300 多个，单个请求的估算就可能顶满 300000，工单会直接报 `Run token admission budget exceeded`。
