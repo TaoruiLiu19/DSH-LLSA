@@ -201,10 +201,17 @@ export async function apply(ctx, rawConfig = {}) {
     return manager.bindRoot(agent.id,{threadTitle});
   };
   const runCsvWorkflow = csvExecutor && createCsvWorkflowHandler({ manager, csvWorkspace });
-  const install = (agent) => {
+  /** Tools a delegated child keeps when its evidence scope is assigned rather than the whole run. */
+const CHILD_TOOLS = ['read', 'write', 'edit', 'read_image', 'glob', 'grep', 'pwsh', 'bash', 'web_search', 'web_fetch', 'todo_write'];
+const install = (agent) => {
     if (registrations.has(agent) || closed) return;
     const disposers = [];
-    if (manager.hasAssignedEvidence(agent.id)) agent.ctx.tools.restrict({ allow: [] });
+    // An assigned-evidence child must read only the refs it was given, but it still needs hands:
+    // an empty allow-list left it with the collaboration tools only, unable to read or write anything.
+    if (manager.hasAssignedEvidence(agent.id)) {
+      const allow = CHILD_TOOLS.filter(name => agent.ctx.tools.get(name));
+      agent.ctx.tools.restrict({ allow });
+    }
     const register = (toolName, description, schema, execute) =>
       disposers.push(
         agent.ctx.tools.register(
