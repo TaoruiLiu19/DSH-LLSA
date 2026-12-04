@@ -1,5 +1,12 @@
 # Changelog
 
+## 未发布 — 归档会话与被延迟的 ready 不再卡死工单
+
+- 工单 `d5c66339` 的实测：worker 在 15:20:10 报 ready、八个文件全部写出，工单到 15:40 仍是 `running`。两个独立原因：
+  - `deferReadyCompletion` 在协作桥挂上生命周期适配器时也会延迟，而这里一直挂着，所以把 `requireCollaboration` 改成 `false` 实际没起作用——每份 ready 都在等一个不会到来的验收。现在只有部署自己的 `requireCollaboration` 才会延迟。
+  - 主会话被归档了。Harness 对归档会话的 `agent/pre-step` 直接拒绝：每份报告送达都变成 `turn/end blocked`，一个模型请求都没发出，所以没有工单被验收。这一点在会话日志（15:01 的 turn 11、15:20 的 turn 12 都是 blocked）和 profile 的 `archivedSessionIds` 里都能查到，而工单状态上看不出来。插件现在会在解析自己名下的会话时解除归档。
+- `llsa_start_ticket` 增加返回 `ticketId`（等一小会儿让创建工单的 pass 跑完），因为接收只存 trigger。协调者此前拿不到自己工单的任何句柄：`collab_status` 返回的是调用者自己的 run，不是工单。
+- 验证：typecheck 通过，包内测试 157 项中 156 项通过；剩下那条 `local-artifacts` 的 junction 断言在沙箱里失败，与本次改动无关（本机 `mklink /J` 产生的目录 Node 报成普通目录）。
 ## 未发布 — 运行预算提到 2000 万，纠正「工具目录」限制的判断
 
 - `maxRunTokens` 默认从 2000000 提到 20000000（`DSH_LLSA_MAX_RUN_TOKENS` 可覆盖）。按 300 多个工具、单请求约 12 万 token 估算，16 步就顶满 200 万；实测 8 个文件已写完，第 16 步仍报 `Run token admission budget exceeded`。
