@@ -209,9 +209,8 @@ const install = (agent) => {
     // An assigned-evidence child must read only the refs it was given, but it still needs hands:
     // an empty allow-list left it with the collaboration tools only, unable to read or write anything.
     if (manager.hasAssignedEvidence(agent.id)) {
-      const allow = CHILD_TOOLS.filter(name => agent.ctx.tools.get(name));
-      // Fail open: a scope that cannot name the work tools keeps the profile's set rather than none at all.
-      if (allow.length) agent.ctx.tools.restrict({ allow });
+      // Ask for the work set directly; an empty intersection would leave the child with no hands at all.
+      try { agent.ctx.tools.restrict({ allow: CHILD_TOOLS }); } catch { /* keep the profile set */ }
     }
     const register = (toolName, description, schema, execute) =>
       disposers.push(
