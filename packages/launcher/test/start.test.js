@@ -10,7 +10,7 @@ test('patch is local-only, requires managed lifecycle and carries no credential'
   assert.equal(patch[0].insert.at(-1).config.localOnly,true);
   assert.equal(patch[0].insert.at(-1).config.requireCollaboration,true);
   assert.equal(patch[0].insert.at(-1).config.inlineLocalWorkerNotices,true);
-  assert.equal(patch[0].insert[0].config.maxRunTokens,2000000);
+  assert.equal(patch[0].insert[0].config.maxRunTokens,20000000);
   assert.equal(patch[0].insert[0].config.allowPaidManagedChildren,true);
   assert.doesNotMatch(JSON.stringify(patch),/apiKey|password|Bearer/);
   assert.equal(patch[0].insert[0].config.moneyPolicyFile,'');
