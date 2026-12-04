@@ -18,7 +18,7 @@ export function makePatch(state: string, collab: string, superagent: string, mon
   const modulePath = (file: string) => file.replaceAll('\\', '/');
   return [{ insert: [
     { id: 'llsa', name: modulePath(collab), config: { stateDir: join(state, 'collab'), bridgeProjection: true,
-      allowPaidManagedChildren: true, explicitEvidenceRefs: true, groupSectionResults: true, encodingEvidenceFile: '', moneyPolicyFile, maxRunTokens: Number(process.env.DSH_LLSA_MAX_RUN_TOKENS ?? 2000000), maxOutputTokens: Number(process.env.DSH_LLSA_MAX_OUTPUT_TOKENS ?? 8192), ...csv,
+      allowPaidManagedChildren: true, explicitEvidenceRefs: true, groupSectionResults: true, encodingEvidenceFile: '', moneyPolicyFile, maxRunTokens: Number(process.env.DSH_LLSA_MAX_RUN_TOKENS ?? 20000000), maxOutputTokens: Number(process.env.DSH_LLSA_MAX_OUTPUT_TOKENS ?? 8192), ...csv,
       ...(webCollab ? { webCollaboration: true } : {}) } },
     { id: 'llsa-worker', name: '@deepseek-ai/dsh-agent-preset', config: { id: 'dsh-superagent-worker', plugins: [] } },
     { id: 'llsa-router', name: '@deepseek-ai/dsh-agent-preset', config: { id: 'dsh-superagent-router', plugins: [] } },

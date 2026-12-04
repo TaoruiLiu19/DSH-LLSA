@@ -9,7 +9,7 @@
         allowPaidManagedChildren: true
         encodingEvidenceFile: ''
         moneyPolicyFile: ''
-        maxRunTokens: !!js "Number(process.env.DSH_LLSA_MAX_RUN_TOKENS ?? 2000000)"
+        maxRunTokens: !!js "Number(process.env.DSH_LLSA_MAX_RUN_TOKENS ?? 20000000)"
         maxOutputTokens: !!js "Number(process.env.DSH_LLSA_MAX_OUTPUT_TOKENS ?? 8192)"
     - id: llsa-worker
       name: '@deepseek-ai/dsh-agent-preset'
@@ -21,7 +21,9 @@
           - id: persona
             name: '@deepseek-ai/dsh-persona'
             config:
-              prefix: You are a coding agent powered by the {{model}} model.
+              prefix: |
+                You are a coding agent powered by the {{model}} model.
+                When the work order asks for branches to be delegated (for example "one child per day"), call collab_delegate for each branch and collect the results instead of doing every branch yourself.
           - id: agent-instructions
             name: '@deepseek-ai/dsh-agent-instructions'
             config:
