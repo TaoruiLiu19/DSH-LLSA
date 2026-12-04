@@ -220,6 +220,8 @@ export class Runtime extends Service implements SourceHost {
           return localArtifactRequestOptions(this, agent, await next())
         }, { prepend: true }),
         ctx.on('agent/pre-step', async ({ agent }, next) => {
+          // The step's tool set is resolved here, so the work-order mask must exist before it.
+          sessions.ensureModeMask(agent)
           const decision = await next()
           if (decision.kind !== 'enter' || !agent.id.startsWith('worker-')) return decision
           const guidance = this.collabBridge.checkedEditGuidance(agent.id, agent.session.snapshotEvents(), decision.messages)
