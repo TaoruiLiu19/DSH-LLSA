@@ -376,12 +376,14 @@ export class Sessions {
     let known: string[] = []
     try {
       // If the service accepts the probe instead of rejecting it, drop it again at once.
-      agent.ctx.tools.restrict({ allow: ['\u0000llsa-probe'] })()
+      const probe = agent.ctx.tools.restrict({ allow: ['\u0000llsa-probe'] })
+      if (typeof probe === 'function') probe()
     } catch (error) {
       const match = /known global tools:\s*([\s\S]+)$/.exec(String(error))
       if (match?.[1]) known = match[1].split(',').map(name => name.trim()).filter(Boolean)
     }
     const deny = known.filter(name => !keep.has(name))
+    this.ctx.logger.warn('dsh-superagent mode mask: %d global tools known, %d denied', known.length, deny.length)
     if (deny.length) {
       try { lifts.push(agent.ctx.tools.restrict({ deny })) }
       catch (error) { this.ctx.logger.warn('dsh-superagent could not restrict the mode tools: %s', String(error)) }
