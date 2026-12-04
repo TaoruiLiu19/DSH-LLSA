@@ -73,7 +73,7 @@
         id: llsa-multi
         name: 协作模式
         description: 把任务作为工单交给多 Agent 分派、执行与验收；适合多资料、多 Agent 协作。
-        order: 5
+        order: 1
         plugins:
           - id: persona
             name: '@deepseek-ai/dsh-persona'
