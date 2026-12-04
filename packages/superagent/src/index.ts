@@ -38,7 +38,7 @@ export async function apply(ctx: Context, config: DeploymentConfig): Promise<voi
     const tools = (ctx as unknown as { tools?: { register?: (definition: unknown) => unknown } }).tools
     tools?.register?.({
       name: 'llsa_start_ticket',
-      description: 'Submit the user task as a local DSH-LLSA Superagent ticket. Use it only when the user wants a multi-agent work order; the tool returns a triggerId and the ticket runs in /collab.',
+      description: 'Submit the user task as a local DSH-LLSA Superagent ticket. Use it only when the user wants a multi-agent work order; the ticket runs in /collab. Returns the triggerId and, once the ticket exists, its ticketId.',
       parameters: {
         type: 'object',
         properties: {
@@ -52,13 +52,17 @@ export async function apply(ctx: Context, config: DeploymentConfig): Promise<voi
         schema: { type: 'object', additionalProperties: true },
         render: (_args: unknown, value: unknown) => [{ type: 'text', text: JSON.stringify(value) }],
       },
-      execute: async (args: { prompt: string; outputFormat?: 'text' | 'json' }) =>
-        runtime.submitLocal({
+      execute: async (args: { prompt: string; outputFormat?: 'text' | 'json' }) => {
+        const submitted = runtime.submitLocal({
           requestId: randomUUID(),
           prompt: args.prompt,
           outputFormat: args.outputFormat ?? 'text',
           directRoute: true,
-        }),
+        })
+        // The coordinator has no other way to name this ticket: collab_status reports its own session's run.
+        const ticket = await runtime.ticketForTrigger(submitted.triggerId)
+        return ticket ? { ...submitted, ticketId: ticket.id } : submitted
+      },
     })
   }
   ctx.logger.info(runtime.configured() ? 'dsh-superagent ready; the Superagent sidebar entry opens the management panel' : `dsh-superagent is waiting for setup: ${runtime.setupProblem?.detail ?? ''}`)

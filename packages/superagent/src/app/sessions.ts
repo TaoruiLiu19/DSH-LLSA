@@ -187,6 +187,10 @@ export class Sessions {
       result = await ctx.sessionController.resolveAgent(id as SessionId)
     }
     if ('error' in result) throw result.error
+    // An archived Session is refused by the Harness before any request: every turn ends `blocked`. The plugin's own
+    // Sessions are named `orchestrator-*`/`worker-*` and are easy to sweep up in a sidebar cleanup, and an archived
+    // main Session never reads a ready report, so tickets would wait for a review that can never arrive.
+    await liftSessionArchive(ctx, id)
     const settings = this.host.store.settings()
     await initializeRoleModel(ctx, result.agent, role === 'orchestrator' ? settings.eval.model : settings.executor.model)
     await this.decorate(result.agent)
@@ -430,4 +434,20 @@ export class Sessions {
   }
   /** Releases prompt sections, skills, and tools registered by `Sessions` across all decorated agents. */
   dispose(): void { for (const agent of [...this.bindings.keys()]) this.release(agent) }
+}
+
+/**
+ * Lifts the archive on a Session this plugin owns and reports whether it did.
+ *
+ * The Harness gates `agent/pre-step` on archived Sessions: the step is rejected, the turn ends `blocked` without any
+ * model request, and the same happens to every later message. Nothing in the ticket state shows this, so a ticket
+ * looks healthy while its reviewer is permanently unreachable.
+ */
+export async function liftSessionArchive(
+  ctx: Pick<Context, 'workspaceRegistry' | 'logger'>, id: string): Promise<boolean> {
+  const archived = ctx.workspaceRegistry.archivedSessionIds
+  if (!archived.includes(id as SessionId)) return false
+  await ctx.workspaceRegistry.unarchiveSession(id as SessionId)
+  ctx.logger.warn('dsh-superagent lifted the archive on its own Session %s: an archived Session rejects every step', id)
+  return true
 }

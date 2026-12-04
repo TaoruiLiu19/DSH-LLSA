@@ -90,6 +90,16 @@ export function localArtifactRequestOptions(host: Pick<Runtime, 'store' | 'maste
 }
 
 /**
+ * Whether a ready report must wait for a coordinator review instead of finishing its ticket.
+ *
+ * Only the deployment's explicit `requireCollaboration` gate defers. Asking the collaboration bridge as well holds
+ * every ready report open whenever a lifecycle adapter is attached: the ticket then waits for an acceptance the main
+ * Session may never deliver — an archived or otherwise wedged Session cannot take a turn — and stays `running` with
+ * its files already written, which reads as a silent stop.
+ */
+export const defersReadyCompletion = (requireCollaboration: boolean | undefined): boolean => requireCollaboration === true
+
+/**
  * Composition root of dsh-superagent that connects `Store`, `Setup`, `Engine`, `SourceRegistry`, `Effects`, `Outbox`, `Passes`, `Sessions`, `Settings`, `Prompts`, `DshExecutor`, and `MasterAssessor`.
  * Exposes the `SourceHost` service on the Cordis context for source plugins and coordinates startup, setup checks, HTTP route registration, and graceful shutdown.
  * Locks the state directory before opening SQLite so concurrent processes cannot corrupt or double-migrate state.
@@ -191,7 +201,7 @@ export class Runtime extends Service implements SourceHost {
       const { assessor, executor } = this
       const policy = () => settingsPolicy(store.settings(), sources)
       const engine = this.engine = new Engine({ repo: store, scope: sources, policy, assessor, executor,
-        deferReadyCompletion: () => !!machine.requireCollaboration || !!this.collabBridge?.compatibility().capabilities.managedStartupBarrier,
+        deferReadyCompletion: () => defersReadyCompletion(machine.requireCollaboration),
         outbox, prepareTicket: (ticket, outcome) => executor.prepare(ticket, outcome), emit: event => {
           this.collabBridge?.recordDomain(event)
           // Notify the main Session only about domain events it did not initiate itself.
@@ -286,6 +296,16 @@ export class Runtime extends Service implements SourceHost {
       this.store.afterCommit(() => this.passes.request())
       return result
     })
+  }
+  /** Waits for the ticket a just-submitted trigger becomes. Reception stores the trigger; a later pass turns it into a ticket. */
+  async ticketForTrigger(triggerId: string): Promise<Ticket | undefined> {
+    for (let attempt = 0; ; attempt++) {
+      const found = this.store.tickets.list().find(ticket => ticket.origin.triggerIds.includes(triggerId))
+      if (found) return found
+      if (this.closing() || attempt >= 20) return undefined
+      await this.pump()
+      await new Promise(resolve => setTimeout(resolve, 50))
+    }
   }
   appendLocal(ticketId: string, input: unknown) {
     if (!this.machine.localOnly || !this.configured() || this.closing()) throw new Error('Local task mode unavailable')
