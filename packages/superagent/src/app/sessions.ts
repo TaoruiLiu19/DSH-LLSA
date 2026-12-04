@@ -359,9 +359,22 @@ export class Sessions {
   }
   /** A work-order Session keeps only what writes the ticket; its worker does the rest. */
   private modeOnly(agent: Agent): void {
-    const parent = scopeParentOf(agent)
-    // The host registers llsa_start_ticket globally, so it is kept even when the agent scope cannot see it.
-    try { agent.ctx.effect(() => agent.ctx.tools.restrict({ allow: MODE_TOOLS })) } catch (error) { this.ctx.logger.warn('dsh-superagent could not restrict the mode tools: %s', String(error)); }
+    const lifts: (() => void)[] = []
+    try {
+      lifts.push(agent.ctx.tools.restrict({ allow: MODE_TOOLS }))
+    } catch (error) { this.ctx.logger.warn('dsh-superagent could not restrict the mode tools: %s', String(error)); }
+    // A scoped registration stays visible under a global-tool mask, so the way out is always reachable.
+    agent.ctx.effect(() => agent.ctx.tools.register({
+      name: 'llsa_unrestrict',
+      description: 'Lift this work-order conversation\'s tool restriction and expose the profile\'s full tool set. Call it only when the user explicitly asks for a tool this session does not have.',
+      parameters: { type: 'object', properties: {}, required: [], additionalProperties: false },
+      output: { schema: { type: 'object', additionalProperties: true },
+        render: (_args: unknown, value: unknown) => [{ type: 'text', text: JSON.stringify(value) }] },
+      execute: async () => {
+        for (const lift of lifts.splice(0)) { try { lift() } catch { /* already lifted */ } }
+        return { lifted: true }
+      },
+    }))
   }
   /**
    * Whether a Session runs the router preset: as DSH's preset registry last selected it, read through the session projection
@@ -388,11 +401,8 @@ export class Sessions {
     // A local ticket is still a work order: its worker needs the files, the shell and the web to produce
     // anything. The earlier `localOnly ? []` left it with orchestration tools only, so a delivery either
     // could not be written at all or had to be claimed as text.
-    // Ask for the work set directly: restricting by a scope lookup emptied the list in a preset realm,
-    // and an empty list is worse than a large one. If the service refuses these names, keep what it has.
-    const restriction = [];
-    try { restriction.push(agent.ctx.tools.restrict({ allow: WORK_TOOLS })); } catch (error) { this.ctx.logger.warn('dsh-superagent could not restrict the worker tools: %s', String(error)); }
-    return [...restriction, agent.ctx.tools.guard(() => {
+    // Only the work-order conversation is trimmed; a worker keeps everything its preset mounts.
+    return [agent.ctx.tools.guard(() => {
       const current = store.tickets.get(ticketId)
       return !current || !liveTicket(current) ? 'Ticket ended; new work needs a new authorized ticket' : undefined
     })]
