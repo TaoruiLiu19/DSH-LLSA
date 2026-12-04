@@ -43,6 +43,7 @@ dsh --profile llsa --host "127.0.0.1" --port "3095" --no-open
 
 - 调到**超过模型自身输出上限**不会让答复变长，只会让请求报错。先小步调，观察一次再继续。
 - 多文档任务不要指望协调者一口气写完：让每个分支各写一份文件，协调者只写总览，单次调用自然就短了。
+- 子 Agent 走你配置的模型账号计费，受 DSH_LLSA_MAX_RUN_TOKENS 约束。不想让插件分派时，把 llowPaidManagedChildren 改回 alse。
 
 ## 停止或卸载
 

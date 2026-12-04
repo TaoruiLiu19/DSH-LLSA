@@ -1,5 +1,10 @@
 # Changelog
 
+## 未发布 — 允许派发到付费子 Agent
+
+- `allowPaidManagedChildren` 在组合包和启动器里都改为 `true`。此前它是 `false`，而没有本地子模型路由时 `collab_delegate` 会直接报 `FREE_CHILD_UNAVAILABLE`——等于在普通机器上永远无法分派，多 Agent 这个核心能力是死的。
+- 子 Agent 走用户配置的模型账号计费，仍受 `maxRunTokens` 与金额策略约束；想完全关闭分派时把它改回 `false`。
+- 组合插件指南补了一条相应说明。
 ## 未发布 — 上限可配置
 
 - 四个输出/预算上限都改为环境变量可覆盖：`DSH_LLSA_MAX_OUTPUT_TOKENS`（子 Agent，8192）、`DSH_LLSA_MAX_RUN_TOKENS`（单工单，300000）、`DSH_LLSA_COORDINATOR_MAX_OUTPUT_TOKENS`（协调者，16384）、`DSH_LLSA_WORKER_MAX_OUTPUT_TOKENS`（工作项，8192）。

@@ -6,7 +6,7 @@
         bridgeProjection: true
         explicitEvidenceRefs: true
         groupSectionResults: true
-        allowPaidManagedChildren: false
+        allowPaidManagedChildren: true
         encodingEvidenceFile: ''
         moneyPolicyFile: ''
         maxRunTokens: !!js "Number(process.env.DSH_LLSA_MAX_RUN_TOKENS ?? 300000)"
