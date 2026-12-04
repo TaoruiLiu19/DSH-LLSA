@@ -1,5 +1,10 @@
 # Changelog
 
+## 未发布 — 工单可以指定输出目录
+
+- 工单一直在执行器的共享目录里跑，所以从 `experiments\实验三` 这样的对话里提交任务，那个文件夹始终是空的，产物要去 `delivered\<ticketId>\` 里翻。`llsa_start_ticket` 现在接受绝对路径 `directory`，本地提交把它记在 trigger 上，`ticketExecution` 优先用它；协作模式的 persona 会把当前工作目录传进去。
+- 同一处一并处理的两个后果：相对路径直接拒绝（不拿宿主进程的 cwd 去猜）；开工前的残留清理只在共享根目录执行，否则会把用户自己文件夹里的文件搬走；指定了目录的工单收尾时也不再归档，因为文件已经在它该在的地方。
+- 验证：typecheck 通过，包内测试 171/171（新增 4 条），已重新构建、打包、安装。工单 `7ff46efe` 的 8 个交付物已手工复制到 `experiments\实验三`。
 ## 未发布 — 记录表的 agent 数与 token 从状态工具直接读
 
 - 记录表要的「子 Agent 数」和 token 总数不在工单库里，在旁边的协作库 `dsh-llsa\collab\collaboration.sqlite`。`llsa_ticket_status` 现在只读打开它，把该工单 run 里的 agent 数、work item 数、调用次数和 token 汇总一起返回，不用再去 `/collab`（那里的 `usage.json` 还回 401）。
