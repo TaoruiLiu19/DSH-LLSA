@@ -19,7 +19,7 @@ import { WorkspaceVerification, type WorkspaceCheck, type WorkspaceVerifier } fr
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { applyWorkerReport } from './notices.ts'
 import { localArtifactContract } from './local-tasks.ts'
-import { inspectLocalArtifacts, localArtifactReceipts, readLocalArtifact, replaceDelegatedArtifact, type LocalArtifactReceipt } from './local-artifacts.ts'
+import { inspectLocalArtifacts, localArtifactReceipts, readLocalArtifact, readLocalArtifactText, replaceDelegatedArtifact, type LocalArtifactReceipt } from './local-artifacts.ts'
 import { checkArtifactStructure } from './artifact-rules.ts'
 import { includeObservedReviewInputs } from './artifact-review-input.ts'
 
@@ -229,7 +229,7 @@ export class CollabBridge extends Service {
       ...(scope.checks ? { structuralChecks: { passed: issues.length === 0, issues } } : {}) }
   }
 
-  private delegatedArtifactScope(input: DelegatedArtifact) {
+  private delegatedArtifactScope(input: Omit<DelegatedArtifact, 'content'>) {
     this.active()
     const { ticketId, assignmentId, workerSessionId: sessionId, inputVersion, path } = input
     const ticket = this.host.store.tickets.get(ticketId)
@@ -258,6 +258,23 @@ export class CollabBridge extends Service {
       if (issues.length) throw new Error('Delegated artifact failed structural checks: ' + JSON.stringify(issues))
     }
     return replaceDelegatedArtifact(scope.directory, path, content, priorSha256, expectedSha256)
+  }
+
+  /** Check the exact saved revision the delegating worker chose, without writing to the workspace. */
+  readDelegatedArtifactRevision(input: Omit<DelegatedArtifact, 'content'> & { expectedSha256: string }) {
+    const scope = this.delegatedArtifactScope(input)
+    const { path, expectedSha256 } = input
+    const file = readLocalArtifactText(scope.directory, path)
+    if (!file?.bytes || file.sha256 !== expectedSha256)
+      throw Object.assign(new Error('Workspace revision is missing, empty or changed. Read the file again before approving its current SHA-256.'),
+        { code: 'ARTIFACT_REVISION_CHANGED' })
+    const rule = scope.checks?.find(rule => rule.path === path)
+    if (rule) {
+      const issues = checkArtifactStructure(file.content, rule)
+      if (issues.length) throw Object.assign(new Error('Workspace revision failed structural checks: ' + JSON.stringify(issues)),
+        { code: 'ARTIFACT_REVISION_CHECK_FAILED' })
+    }
+    return file
   }
 
   readLocalReviewArtifact(ticketId: string, reportId: string, path: string, offset: number, limit: number) {

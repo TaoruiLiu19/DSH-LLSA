@@ -129,16 +129,21 @@ export function readLocalArtifactBytes(directory: string, path: string) {
   return { ...receipt(path, content), content }
 }
 
+export function readLocalArtifactText(directory: string, path: string) {
+  const file = readLocalArtifactBytes(directory, path)
+  return file && { ...file, content: decodeText(file.content) }
+}
+
 export function readLocalArtifact(directory: string, path: string, offset = 0, limit = pageCharacters) {
   if (!Number.isSafeInteger(offset) || offset < 0) throw new Error('Expected a nonnegative artifact read offset')
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > pageCharacters) throw new Error('Expected a bounded artifact read size')
-  const bytes = load(workspaceRoot(directory), path)
-  if (!bytes) return { path, exists: false as const }
-  const text = decodeText(bytes)
+  const file = readLocalArtifactText(directory, path)
+  if (!file) return { path, exists: false as const }
+  const { content: text, ...metadata } = file
   if (offset > 0 && offset < text.length && /[\uDC00-\uDFFF]/u.test(text[offset]!)) throw new Error('Offset splits an artifact character')
   let end = Math.min(offset + limit, text.length)
   if (end < text.length && /[\uDC00-\uDFFF]/u.test(text[end]!)) end += end - offset === 1 ? 1 : -1
-  return { ...receipt(path, bytes), exists: true as const, content: text.slice(offset, end), next_offset: end < text.length ? end : null }
+  return { ...metadata, exists: true as const, content: text.slice(offset, end), next_offset: end < text.length ? end : null }
 }
 
 function textBytes(content: unknown): number {
@@ -206,7 +211,8 @@ export function replaceDelegatedArtifact(directory: string, path: string, text: 
   const currentSha256 = previous ? receipt(path, previous).sha256 : null
   // A retry may see the exact file written before its acceptance record committed.
   if (currentSha256 === desired.sha256) return desired
-  if (currentSha256 !== priorSha256) throw new Error('Delegated artifact changed since dispatch')
+  if (currentSha256 !== priorSha256)
+    throw Object.assign(new Error('Delegated artifact changed since dispatch'), { code: 'ARTIFACT_CONFLICT' })
   return saveArtifact(root, path, before, text)
 }
 

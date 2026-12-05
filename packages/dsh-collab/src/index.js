@@ -476,7 +476,7 @@ export async function apply(ctx, rawConfig = {}) {
     );
     register(
       "collab_accept_sections",
-      "Review submitted results from a delivered batch. Use its batchId and short selectors (s1, s2) or each result's workItemId and eventId. Give each decision a reason. For a declared artifact batch, approving a result applies those exact staged bytes to its output path. Retry failed members separately.",
+      "Review submitted results from a delivered batch using its batchId and short selectors (s1, s2) or workItemId and eventId. Give each decision a reason. Artifact approval applies the exact staged bytes. To keep a revised output already saved in the workspace, read it first and include its workspaceSha256 with accepted=true and the reason for keeping that revision. Reject an unusable result before retrying its path.",
       z.object({
         batchId: z.string().min(1).max(100),
         reviews: z.array(z.object({
@@ -485,6 +485,7 @@ export async function apply(ctx, rawConfig = {}) {
           eventId: z.string().min(1).max(100).optional(),
           accepted: z.boolean(),
           reason: z.string().trim().min(1).max(400),
+          workspaceSha256: z.string().length(64).regex(/^[a-f0-9]{64}$/u).optional(),
         }).strict()).min(1).max(SECTION_DELEGATION_LIMITS.sections),
       }).strict(),
       (args) => manager.acceptSections(agent.id, args),

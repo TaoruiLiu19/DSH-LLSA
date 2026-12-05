@@ -30,7 +30,11 @@ The bundle supports text replies and file delivery. Select **File delivery** on 
 
 In desktop collaboration mode, reopen the conversation where you submitted a work order and ask to see its work orders. The coordinator lists orders submitted from that conversation after this feature was enabled and can read the reviewed receipt for the selected order. You can still look up an older order by ID. For independent text files, specify their names and structural requirements, such as section headings and length limits. A child can use the check feedback to correct its draft once before the batch reaches the coordinator.
 
-For an active multi-file order, choose **Append requirements** on the local task page and select only the files to revise. The host can carry forward previously approved independent drafts whose recorded bytes still match, with a receipt linked to the new input version. Leaving the file list unchecked applies the follow-up to the whole order. File drafts with exclusive declared output paths run in parallel, while general workspace writers run one at a time.
+For independent files, declare the output paths on the work order and use `collab_delegate_sections` with `outputs`, assigning one distinct path per child. The children draft in parallel up to the configured limit. The host writes the approved drafts when the batch is accepted. General workspace writers assigned through `collab_delegate` run one at a time by default.
+
+Approve the staged batch with `collab_accept_sections` before editing the saved files. If you have already revised a file, read it with `artifact_read` and use `collab_accept_sections` with `accepted: true`, the current file hash as `workspaceSha256`, and a reason for keeping the revision.
+
+For an active multi-file order, choose **Append requirements** on the local task page and select only the files to revise. The host can carry forward previously approved independent drafts whose recorded bytes still match, with a receipt linked to the new input version. Leaving the file list unchecked applies the follow-up to the whole order.
 
 ## Tuning the limits
 

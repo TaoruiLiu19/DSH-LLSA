@@ -71,6 +71,15 @@ function artifactFixture(t, validate = () => [], workspaceInputs = ['notes.md'])
       written.set(request.path, request.content);
       return receipt(request.path, request.content);
     },
+    readDelegatedArtifactRevision(request) {
+      assert.deepEqual([request.ticketId, request.assignmentId, request.workerSessionId], ['t1', 'a1', 'root']);
+      assert.equal(request.inputVersion, manager.nativeInputs.current('r1').version);
+      const content = written.get(request.path);
+      if (!content || hash(content) !== request.expectedSha256) {
+        throw Object.assign(new Error('Workspace revision changed'), { code: 'ARTIFACT_REVISION_CHANGED' });
+      }
+      return { ...receipt(request.path, content), content };
+    },
   });
   const setInput = text => manager.syncNativeInput('r1', { text, version: hash(text) });
   const input = setInput('A task with two declared outputs').handle;
@@ -195,6 +204,47 @@ test('artifact checks allow one in-place correction and send only the surviving 
   assert.ok(!JSON.stringify(rows).includes('Draft without the heading'));
   assert.equal(written.size, 0);
   assert.equal(store.eventsByKind('r1', 'validation_failed').length, 3);
+});
+
+test('a saved workspace revision can be accepted without replacing it or misattributing it to the child', async t => {
+  const { manager, root, backend, store, input, outputs, written, commits } = artifactFixture(t);
+  const batch = await manager.delegateArtifacts(root, { input, outputs });
+  for (const [index, child] of backend.started.entries()) {
+    manager.publish(child.childId, { final: true, result: { content: `Child draft ${index + 1}` } });
+    await backend.complete(child.childId);
+  }
+  const approve = (section, workspaceSha256) => ({ section, accepted: true, reason: 'Checked the final file', workspaceSha256 });
+  const assess = (...reviews) => manager.acceptSections(root.id, { batchId: batch.batchId, reviews }).assessments;
+  const revised = '\ufeff## Result\r\nReviewed by the parent.\r\n';
+  const digest = createHash('sha256').update(revised).digest('hex');
+  written.set('day1.md', revised);
+
+  const [blocked, second] = assess(approve('s1'), approve('s2'));
+  assert.equal(blocked.error.code, 'ARTIFACT_CONFLICT');
+  assert.match(blocked.error.message, /workspaceSha256.*retryOf/);
+  assert.equal(blocked.state, 'submitted');
+  assert.equal(second.state, 'succeeded');
+  assert.equal(written.get('day1.md'), revised);
+  assert.equal(assess(approve('s1', '0'.repeat(64)))[0].error.code, 'ARTIFACT_REVISION_CHANGED');
+  assert.match(manager.workStatus(store.getWorkItems('r1')[0]).nextAction, /collab_accept_sections/);
+  assert.throws(() => assess({ ...approve('s1', digest), accepted: false }), { code: 'INVALID_ARGUMENT' });
+
+  const [approved] = assess(approve('s1', digest));
+  assert.equal(approved.state, 'succeeded');
+  assert.equal(approved.workspaceArtifact.sha256, digest);
+  assert.equal(written.get('day1.md'), revised);
+  assert.deepEqual(commits.map(commit => commit.path), ['day2.md']);
+  const [item] = store.getWorkItems('r1');
+  const event = store.getEvent(item.verificationEventId);
+  const child = store.getEvent(item.resultEventId);
+  assert.equal(event.payload.stagedArtifactRef, child.payload.artifactRef);
+  assert.equal(event.payload.artifactRef, `sha256:${digest}`);
+  assert.equal(event.payload.actorId, root.id);
+  assert.equal(manager.readArtifact('r1', event.payload.artifactRef).data.toString(), revised);
+  assert.equal(manager.readArtifact('r1', event.payload.stagedArtifactRef).data.toString(), 'Child draft 1');
+  assert.deepEqual(assess(approve('s1', digest))[0].workspaceArtifact, approved.workspaceArtifact);
+  assert.equal(assess(approve('s1', '0'.repeat(64)))[0].error.code, 'IMMUTABLE_ASSESSMENT');
+  assert.equal(store.eventsByKind('r1', 'result_assessment').length, 2);
 });
 
 test('an interrupt prevents a managed child from staging its artifact afterward', async t => {

@@ -331,6 +331,28 @@ test('delegated output commits are assignment-bound and preserve a concurrent ed
   assert.throws(() => commit(), /stale/)
 })
 
+test('saved revision review verifies the expected bytes and structure under the current assignment', t => {
+  const f = workspace(t)
+  const path = 'day.md'
+  const directory = f.enableArtifacts({ artifactFiles: [path], artifactChecks: [{ path, requiredHeadings: ['Result'] }] })
+  const location = join(directory, path)
+  const hash = content => createHash('sha256').update(content).digest('hex')
+  const read = (expectedSha256, changes = {}) => f.bridge.readDelegatedArtifactRevision({
+    ticketId, workerSessionId: sessionId, ...f.currentScope(), path, expectedSha256, ...changes,
+  })
+  const invalid = 'Missing required heading'
+  writeFileSync(location, invalid)
+  assert.throws(() => read(hash(invalid)), { code: 'ARTIFACT_REVISION_CHECK_FAILED' })
+
+  const content = '\ufeff## Result\r\n' + '文'.repeat(9000) + '\r\n'
+  writeFileSync(location, content)
+  assert.throws(() => read(hash(invalid)), { code: 'ARTIFACT_REVISION_CHANGED' })
+  assert.throws(() => read(hash(content), { inputVersion: 'stale' }), /stale or unauthorized/)
+  assert.throws(() => read(hash(content), { workerSessionId: 'other-worker' }), /stale or unauthorized/)
+  assert.deepEqual(read(hash(content)), { path, bytes: Buffer.byteLength(content), sha256: hash(content), content })
+  assert.equal(readFileSync(location, 'utf8'), content)
+})
+
 test('owner downloads distinguish current sent files from saved drafts and pin the exact bytes', async t => {
   const f = workspace(t)
   const path = '交付.html'
