@@ -14,6 +14,39 @@ export const ArtifactChecks = z.array(ArtifactRule).min(1).max(12).refine(files 
   new Set(files.map(file => file.path)).size === files.length, 'Use one check configuration per output')
 export type ArtifactCheckRule = z.infer<typeof ArtifactRule>
 
+// The Harness tool catalog requires lossless JSON, including own properties that JSON.stringify would skip.
+// Keep Zod's converter metadata out of the tool schema. ArtifactChecks still validates submitted input.
+export const ArtifactChecksToolSchema = {
+  type: 'array',
+  minItems: 1,
+  maxItems: 12,
+  items: {
+    type: 'object',
+    properties: {
+      path: { type: 'string' },
+      requiredHeadings: {
+        type: 'array', minItems: 1, maxItems: maxRulesPerFile,
+        items: { type: 'string', minLength: 1, maxLength: 100, pattern: '^[^\\p{Cc}]+$' },
+      },
+      sectionLimits: {
+        type: 'array', minItems: 1, maxItems: maxRulesPerFile,
+        items: {
+          type: 'object',
+          properties: {
+            heading: { type: 'string', minLength: 1, maxLength: 100, pattern: '^[^\\p{Cc}]+$' },
+            maxChars: { type: 'integer', minimum: 1, maximum: 20000 },
+          },
+          required: ['heading', 'maxChars'],
+          additionalProperties: false,
+        },
+      },
+      minHttpLinks: { type: 'integer', minimum: 1, maximum: 32 },
+    },
+    required: ['path'],
+    additionalProperties: false,
+  },
+}
+
 export interface ArtifactCheckIssue {
   path: string
   code: 'missing_file' | 'invalid_text' | 'missing_heading' | 'duplicate_heading' | 'section_too_long' | 'too_few_links'

@@ -2,9 +2,9 @@
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-settings'
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
-import { z } from 'zod'
+import type { z } from 'zod'
 import { Runtime } from './app/runtime.ts'
-import { ArtifactChecks } from './app/artifact-rules.ts'
+import { ArtifactChecksToolSchema, type ArtifactChecks } from './app/artifact-rules.ts'
 import { Config, machineOf, type DeploymentConfig } from './deployment.ts'
 import { assertHarnessCompatibility } from './runtime-compatibility.ts'
 
@@ -49,7 +49,7 @@ export async function apply(ctx: Context, config: DeploymentConfig): Promise<voi
           directory: { type: 'string', description: 'Absolute directory the worker should write its files into, normally the current working directory of this conversation. Omit to use the executor workspace.' },
           artifactFiles: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 12, description: 'Exact relative output paths for a file task with text delivery.' },
           artifactInputs: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 12, description: 'Optional read-only input paths, relative to the same workspace.' },
-          artifactChecks: z.toJSONSchema(ArtifactChecks),
+          artifactChecks: ArtifactChecksToolSchema,
         },
         required: ['prompt'],
         additionalProperties: false,

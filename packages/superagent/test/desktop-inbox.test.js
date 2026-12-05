@@ -6,6 +6,8 @@ import { test } from 'node:test'
 import { Context } from '@deepseek-ai/cordis'
 import { ToolsService } from '@deepseek-ai/dsh-tools'
 import { executeToolBatch, ToolExecutionPipeline } from '@deepseek-ai/dsh-tools/pipeline'
+import { z } from 'zod'
+import { ArtifactChecks, ArtifactChecksToolSchema } from '../src/app/artifact-rules.ts'
 import { DesktopInbox } from '../src/app/desktop-inbox.ts'
 import { Runtime } from '../src/app/runtime.ts'
 import { Store } from '../src/app/store.ts'
@@ -14,6 +16,13 @@ const agent = id => ({ id, session: { id } })
 const call = (agent, callId, rootCallId = callId) => ({
   agent, callId, rootCallId, signal: new AbortController().signal,
   ...(callId !== rootCallId ? { parent: Symbol('test-parent') } : {}),
+})
+
+test('the desktop artifact-check schema preserves visible Zod constraints without converter metadata', () => {
+  const expected = JSON.parse(JSON.stringify(z.toJSONSchema(ArtifactChecks)))
+  delete expected.$schema
+  assert.deepEqual(ArtifactChecksToolSchema, expected)
+  assert.deepEqual(new Set(Reflect.ownKeys(ArtifactChecksToolSchema)), new Set(Object.keys(expected)))
 })
 
 function host(path, ...agents) {
