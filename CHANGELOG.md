@@ -1,3 +1,8 @@
+## 未发布 — 普通会话保留原生 subagent 工具
+
+- 实验二在本 profile 里跑不成原生臂：普通会话被绑定到 `run-<sessionId>`，`canUseTool` 对每一次 `subagent` / `send_message` 都回 `Use collab_delegate/collab_send so results are recorded and compacted.`。工单 `faa8a4da` 里 7 次原生 `subagent` 全部这样失败，于是那一臂悄悄退化成第二次协作跑（`collab_delegate` ×8、`collab_accept` ×7），4 分 23 秒这个数不可比。
+- 这条记录规则现在只作用于插件**调度**的 run：托管子 Agent、`super-` run、Superagent 工单。普通会话保留 Harness 自己的 `subagent` / `send_message`。
+- 验证：协作包测试 215/215（新增一条同时断言两侧的用例），已重新构建、打包、安装。
 # Changelog
 
 ## 未发布 — 按文件拆分的工单可以并行写
@@ -179,3 +184,4 @@
 
 - 提供本机任务提交、状态查看与结果查询。
 - 发布物与源码安装流程尚未统一。升级到 0.4.1 时请使用对应版本的完整源码或构建包，避免混用旧依赖与旧启动脚本。
+
