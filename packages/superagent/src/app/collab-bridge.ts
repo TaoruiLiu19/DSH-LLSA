@@ -314,7 +314,8 @@ export class CollabBridge extends Service {
       this.beforeReadyReport(ticket)
       const evidence = project({ ticketId, assignmentId, sessionId, inputVersion, summary })
       if (!evidence || execution.signal.aborted) throw new Error('Verified artifact has no current, matching host evidence')
-      const { ticket: updated, relay } = applyWorkerReport(this.host.engine, ticket.id, report)
+      // Verified submissions need a live assignment until the coordinator reviews the archived file evidence.
+      const { ticket: updated, relay } = applyWorkerReport(this.host.engine, ticket.id, report, { deferReadyCompletion: true })
       if (!liveTicket(updated) || !relay) throw new Error('Verified artifact requires independent coordinator review')
       return this.archiveReport(updated, report, relay, evidence).id
     })

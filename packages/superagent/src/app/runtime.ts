@@ -96,12 +96,7 @@ export function localArtifactRequestOptions(host: Pick<Runtime, 'store' | 'maste
 }
 
 /**
- * Whether a ready report must wait for a coordinator review instead of finishing its ticket.
- *
- * Only the deployment's explicit `requireCollaboration` gate defers. Asking the collaboration bridge as well holds
- * every ready report open whenever a lifecycle adapter is attached: the ticket then waits for an acceptance the main
- * Session may never deliver — an archived or otherwise wedged Session cannot take a turn — and stays `running` with
- * its files already written, which reads as a silent stop.
+ * Deployment-wide ready deferral is opt-in. Verified artifact submissions request review on their own report.
  */
 export const defersReadyCompletion = (requireCollaboration: boolean | undefined): boolean => requireCollaboration === true
 

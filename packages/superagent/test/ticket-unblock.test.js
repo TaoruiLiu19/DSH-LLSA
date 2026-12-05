@@ -22,9 +22,8 @@ test('only a running assignment without a terminal report holds the shared direc
 })
 
 // A ready report used to be held open whenever a collaboration lifecycle adapter was attached, so a ticket
-// whose reviewer could not take a turn stayed `running` with its files already written. Only the deployment's
-// own `requireCollaboration` gate may defer completion now.
-test('only an explicit requireCollaboration gate defers a ready report', () => {
+// Attaching the lifecycle adapter does not turn review into a deployment-wide requirement.
+test('deployment-wide ready deferral is explicitly opt-in', () => {
   assert.equal(defersReadyCompletion(undefined), false)
   assert.equal(defersReadyCompletion(false), false)
   assert.equal(defersReadyCompletion(true), true)
