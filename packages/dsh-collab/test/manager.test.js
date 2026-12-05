@@ -806,6 +806,21 @@ test('implementers run together when the deployment opts into parallel writers',
   assert.equal(manager.canUseTool(second.childId,'write_file'),undefined);
 });
 
+test('an ordinary conversation keeps the native subagent tools',async t=>{
+  // A profile that mounts this plugin used to answer every native subagent call with "use collab_delegate",
+  // even in a plain conversation, so a native multi-agent run could not be measured there at all.
+  const {manager,root,backend}=fixture(t,{maxActiveChildren:3});
+  const writer=await manager.delegate(root,{objective:'实现',role:'implementer',workItemId:'write'});
+  // A managed run keeps the recording rule: its ticket coordinator and its children.
+  assert.match(manager.canUseTool(root.id,'subagent'),/collab_delegate/);
+  assert.match(manager.canUseTool(writer.childId,'subagent'),/collab_delegate/);
+  // A plain Session is only observed, so it orchestrates with the Harness's own tools.
+  manager.bindRoot('plain-session');
+  assert.equal(manager.canUseTool('plain-session','subagent'),undefined);
+  assert.equal(manager.canUseTool('plain-session','send_message'),undefined);
+  await backend.complete(writer.childId);
+});
+
 test('cross-run communication and evidence reads reject before delivery',async t=>{
   const {manager,root,backend,store}=fixture(t);
   manager.bindRoot('other',{runId:'r2',ticketId:'t2',assignmentId:'a2'});

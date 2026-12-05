@@ -1317,6 +1317,17 @@ export class CollaborationManager {
     await this.settlements.get(item.attemptId);
     return { interrupted: true, workItemId };
   }
+  /**
+   * Whether this binding belongs to a run the plugin schedules.
+   *
+   * True for a managed child, an `super-` run (LLSA worker or the shared coordinator), and a Superagent ticket.
+   * A plain conversation is bound to `run-<sessionId>` with neither, and keeps its ordinary Harness tools.
+   * @param {{runId: string, parentId?: string|null}} binding
+   */
+  isManagedRun(binding) {
+    if (binding.parentId || binding.runId.startsWith('super-')) return true;
+    return this.store.getRun(binding.runId)?.source === 'superagent';
+  }
   canUseTool(sessionId, toolName) {
     const b = this.bindings.get(sessionId); if (!b) return;
     if (b.parentId) {
@@ -1334,7 +1345,10 @@ export class CollaborationManager {
     if (!nativeReport && !this.isNativeTicketRoot(sessionId) && final?.runId === b.runId && final.attemptId === (b.attemptId ?? 'root') && !toolName.startsWith('collab_')) {
       return 'Final result already submitted; finish the turn.';
     }
-    if (['subagent', 'send_message'].includes(toolName)) return 'Use collab_delegate/collab_send so results are recorded and compacted.';
+    // The recording rule belongs to the runs this plugin manages. An ordinary conversation it only observes keeps
+    // the Harness's own subagent tools, otherwise native orchestration cannot run at all in a profile that mounts
+    // this plugin — a plain session had every subagent call answered with "use collab_delegate".
+    if (['subagent', 'send_message'].includes(toolName) && this.isManagedRun(b)) return 'Use collab_delegate/collab_send so results are recorded and compacted.';
     const writes = /^(bash|pwsh|write|edit|apply_patch|str_replace|shell|exec)/.test(toolName);
     if (!writes) return;
     if (b.parentId && !WRITERS.has(b.role)) return 'This research/review role only reads evidence; delegate execution to an implementer or tester.';
