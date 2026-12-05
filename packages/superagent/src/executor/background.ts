@@ -13,12 +13,19 @@ interface Jobs {
   kill(id: string, caller: string, reason?: string): unknown
   readonly events: { subscribe(filter: { owner: string }, listener: (event: { type: string }) => void): () => void }
 }
-/** What the Executor uses of DSH's subagents: joining a worker's subagents that work, its subagents, and releasing them. */
-interface Subagents {
+/** Child-scoped operations provided by earlier DSH releases. */
+interface ChildSubagents {
   waitForChildren(parent: Agent): Promise<boolean>
-  listChildren(parentSessionId: string): Promise<readonly { id: string }[]>
-  drainChildren(parent: Agent, childIds: readonly string[]): Promise<void>
+  listChildren(parentSessionId: SessionId, signal?: AbortSignal): Promise<readonly { id: SessionId }[]>
+  drainChildren(parent: Agent, childIds: readonly SessionId[]): Promise<void>
 }
+/** Tree-scoped operations used by newer DSH releases. */
+interface TreeSubagents {
+  waitForTreeWork(root: Agent): Promise<boolean>
+  listDescendants(rootSessionId: SessionId, signal?: AbortSignal): Promise<readonly { id: SessionId }[]>
+  interrupt(childId: SessionId, authority: { kind: 'ancestor', agent: Agent }): void
+}
+type Subagents = ChildSubagents | TreeSubagents
 /** How long a stop waits for a killed job to end, collecting its end so the worker is not woken to hear of it. */
 const KILL_WAIT_MS = 10_000
 /** How long a release of subagents may take; it can hold up a shutdown, so DSH's own callers bound it too. */
@@ -49,7 +56,8 @@ const joins = new WeakMap<Agent, Promise<boolean>>()
 function childrenEnd(subagents: Subagents, agent: Agent): Promise<boolean> {
   let join = joins.get(agent)
   if (!join) {
-    join = subagents.waitForChildren(agent).finally(() => { joins.delete(agent) })
+    const pending = 'waitForTreeWork' in subagents ? subagents.waitForTreeWork(agent) : subagents.waitForChildren(agent)
+    join = pending.finally(() => { joins.delete(agent) })
     joins.set(agent, join)
   }
   return join
@@ -134,17 +142,26 @@ export async function collectJob(ctx: Context, sessionId: string, job: { id: str
 }
 
 /**
- * Release the worker's live subagents, for a bounded time. DSH delivers each one's end to the worker before the release
- * returns, which wakes it, so the worker's turn is cancelled after, keeping its inbox when `keepInbox`, and the stop ends
- * with that turn. Its Session still admits subagents.
+ * Stop the worker's live subagents, for a bounded time. End notifications may wake the worker, so its turn is cancelled
+ * after, keeping its inbox when `keepInbox`, and the stop ends with that turn. Its Session still admits subagents.
  */
 export async function stopSubagents(ctx: Context, agent: Agent, keepInbox = false): Promise<void> {
   const subagents = subagentsOf(ctx)
   if (!subagents) return
-  // The catalog lists every subagent the Session had; one that ended has no agent.
-  const live = (await subagents.listChildren(agent.id)).map(child => child.id).filter(id => ctx.agents.get(id as SessionId))
+  const signal = AbortSignal.timeout(DRAIN_LIMIT_MS)
+  const children = 'waitForTreeWork' in subagents
+    ? await subagents.listDescendants(agent.id, signal) : await subagents.listChildren(agent.id, signal)
+  const live = children.map(child => child.id).filter(id => ctx.agents.get(id))
   if (!live.length) return
-  try { await until(subagents.drainChildren(agent, live), undefined, DRAIN_LIMIT_MS) }
+  try {
+    if ('waitForTreeWork' in subagents) {
+      // Tree teardown closes admission for the lifetime of the root. Interrupt its live descendants so this worker can resume.
+      const interrupts = await Promise.allSettled(live.reverse().map(async id => subagents.interrupt(id, { kind: 'ancestor', agent })))
+      await until(childrenEnd(subagents, agent), signal)
+      const failures = interrupts.flatMap(result => result.status === 'rejected' ? [result.reason] : [])
+      if (failures.length) throw new AggregateError(failures, 'Interrupting the worker subagents failed')
+    } else await until(subagents.drainChildren(agent, live), signal)
+  }
   finally {
     if (agent.status !== 'idle') cancelled.add(agent)
     agent.cancel({ kind: 'user' }, { keepInbox })

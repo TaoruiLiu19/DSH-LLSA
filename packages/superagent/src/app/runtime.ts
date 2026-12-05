@@ -9,10 +9,13 @@ import type {} from '@deepseek-ai/dsh-workspace'
 import type {} from '@deepseek-ai/dsh-permission-presets'
 import type {} from '@deepseek-ai/dsh-system-prompt'
 import type {} from '@deepseek-ai/dsh-tools'
+import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import type {} from '@deepseek-ai/dsh-skill'
 import type {} from '@deepseek-ai/dsh-subprocess'
 import { mkdirSync, realpathSync } from 'node:fs'
 import { join, relative } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import { isDeepStrictEqual } from 'node:util'
 import { lockSync } from 'proper-lockfile'
 import { Engine, key, reasonText, type EngineForSettings, type ReceiveResult, type Ticket, type Trigger } from '../core/index.ts'
 import { allowedSender, settingsPolicy } from '../policy.ts'
@@ -53,8 +56,9 @@ import { executorTools, type ExecutorToolsHost } from './tools/executor.ts'
 import { CollabBridge } from './collab-bridge.ts'
 import { artifactRecovery } from './artifact-recovery.ts'
 import { downloadLocalArtifact, localArtifactDownloadView } from './local-artifact-download.ts'
-import { installLocalSource, localAppendTrigger, localTaskSubmission, LocalTaskConflict, queueLocalWorkspaceFiles,
-  stageLocalWorkspaceFiles, WEB_CONSULTATION_PROTOCOL } from './local-tasks.ts'
+import { DesktopInbox, type DesktopInboxPage } from './desktop-inbox.ts'
+import { installLocalSource, localAppendTrigger, localArtifactContract, localTaskSubmission, LocalTaskConflict, queueLocalWorkspaceFiles,
+  stageLocalWorkspaceFiles, WEB_CONSULTATION_PROTOCOL, type LocalTaskInput } from './local-tasks.ts'
 
 // Source plugins interact with dsh-superagent exclusively through the `SourceHost` service interface.
 declare module '@deepseek-ai/cordis' { interface Context { orchestrator: SourceHost } }
@@ -106,6 +110,7 @@ const SUMMARY_CHARS = 4000
 /** Longest a status read waits for the ticket to end, and how often it looks. */
 export const MAX_STATUS_WAIT_MS = 120_000
 const STATUS_POLL_MS = 500
+interface LocalDeliveryState { pending: boolean, dropped?: boolean }
 
 /**
  * Composition root of dsh-superagent that connects `Store`, `Setup`, `Engine`, `SourceRegistry`, `Effects`, `Outbox`, `Passes`, `Sessions`, `Settings`, `Prompts`, `DshExecutor`, and `MasterAssessor`.
@@ -139,6 +144,7 @@ export class Runtime extends Service implements SourceHost {
   private stopping?: Promise<void>
   private readonly sourceDeps: SourceContextDeps
   private readonly toolHost: MainToolsHost & ExecutorToolsHost
+  private readonly desktopInbox?: DesktopInbox
   /** Non-zero while a main-Session tool is executing an Engine command, suppressing self-triggered domain event notices. */
   private quiet = 0
   constructor(ctx: Context, readonly machine: Machine, restart: () => void) {
@@ -153,6 +159,7 @@ export class Runtime extends Service implements SourceHost {
     try {
       const report = (error: unknown) => { ctx.logger.warn('dsh-superagent: %s', String(error)) }
       const store = opened = this.store = new Store(join(machine.stateDir, 'orchestrator.sqlite'), report)
+      if (machine.localOnly) this.desktopInbox = new DesktopInbox(store.db)
       const setup = this.setup = new Setup({ context: ctx, machine, lifetime: this.lifetime, restart })
       const deployed = () => setup.configured()
         ? environmentOf({ deployment: setup.deployment, sources: this.sources, settings: store.settings() }) : undefined
@@ -292,19 +299,38 @@ export class Runtime extends Service implements SourceHost {
     if(this.machine.localOnly&&trigger.source!=='local')throw new Error('Local content mode refuses external sources')
     return this.passes.receive(trigger)
   }
-  submitLocal(input: unknown) {
+  submitLocal(input: unknown) { return this.submitLocalTask(input) }
+  submitDesktopLocal(input: Omit<LocalTaskInput, 'requestId'>, execution?: ToolRunContext) {
+    const sessionId = this.desktopSession(execution)
+    if (!sessionId || !execution) throw new Error('Submitting a desktop work order requires a current Harness session')
+    const requestId = `desktop-${key(JSON.stringify([sessionId, execution.rootCallId, execution.callId]))}`
+    return this.submitLocalTask({ ...input, requestId }, sessionId)
+  }
+  private desktopSession(execution?: ToolRunContext): string | undefined {
+    const agent = execution?.agent
+    if (!execution?.signal.aborted && agent && agent.id === agent.session.id && this.ctx.agents.get(agent.id) === agent) return agent.id
+  }
+  private submitLocalTask(input: unknown, desktopSessionId?: string) {
     if (!this.machine.localOnly || !this.configured() || this.closing()) throw new Error('Local task mode unavailable')
     const { trigger, reused, workspaceFiles } = localTaskSubmission(input, this.store, this.machine.webCollaboration === true)
     const result = { triggerId: trigger.id, reused }
-    if (reused) return result
-    if (!workspaceFiles) {
+    if (reused) {
+      if (desktopSessionId && this.desktopInbox?.owner(trigger.id) !== desktopSessionId)
+        throw new LocalTaskConflict('Local requestId belongs to a different submission')
+      return result
+    }
+    if (!workspaceFiles && !desktopSessionId) {
       this.receive(trigger)
       return result
     }
     return this.store.atomic(() => {
-      if (this.engine.receive(trigger) !== 'stored') throw new LocalTaskConflict('The file task was refused by source policy')
-      queueLocalWorkspaceFiles(this.store, trigger.id, workspaceFiles)
-      this.store.afterCommit(() => this.passes.request())
+      const admitted = this.engine.receive(trigger) === 'stored'
+      if (desktopSessionId) this.desktopInbox!.bind(trigger.id, desktopSessionId)
+      if (workspaceFiles) {
+        if (!admitted) throw new LocalTaskConflict('The file task was refused by source policy')
+        queueLocalWorkspaceFiles(this.store, trigger.id, workspaceFiles)
+      }
+      if (admitted) this.store.afterCommit(() => this.passes.request())
       return result
     })
   }
@@ -320,36 +346,106 @@ export class Runtime extends Service implements SourceHost {
     const ticket = this.store.tickets.get(ticketId)
     const directory = ticket?.execution?.directory
     if (!directory) return
+    // Declared artifacts must remain in their authorized workspace for current-revision verification.
+    if (localArtifactContract(this.store.triggers.get(ticket.origin.triggerId))) return
     if (directory !== executionRoot(this.store.settings(), this.machine.stateDir)) return
     if (this.store.tickets.list().some(other => stillWriting(other, directory))) return
     const target = join(this.machine.stateDir, 'delivered', ticketId)
     const { files } = archiveWorkspace(directory, target, ticketId, now())
     if (files.length) this.ctx.logger.info('dsh-superagent delivered %d file(s) from %s to %s', files.length, directory, target)
   }
-  /**
-   * What one local work order did: its state, the worker's report, and the files already delivered.
-   *
-   * `waitMs` holds the call open until the ticket ends or the deadline passes. A work order takes minutes, and a
-   * conversation that only looks once reports "still running" and then ends its turn long before the result exists —
-   * which reads to the user as the work order never coming back.
-   */
-  async localTicketView(input: { ticketId?: string, triggerId?: string, waitMs?: number }) {
-    const deadline = Date.now() + Math.max(0, Math.min(input.waitMs ?? 0, MAX_STATUS_WAIT_MS))
+  localDesktopInbox(input: DesktopInboxPage, execution?: ToolRunContext) {
+    const sessionId = this.desktopSession(execution)
+    if (!sessionId || !this.desktopInbox || this.closing()) throw new Error('Reading a desktop inbox requires its current Harness session')
+    const page = this.desktopInbox.page(sessionId, input)
+    return { nextBeforeSeq: page.nextBeforeSeq, items: page.items.map(({ seq, triggerId }) => {
+      const ticket = this.ticketByTrigger(triggerId)
+      const title = this.store.triggers.get(triggerId)?.text.slice(0, 120) ?? null
+      if (ticket && !this.desktopMayRead(ticket, sessionId))
+        return { seq, triggerId, ticketId: null, title, state: 'unavailable', outcome: null }
+      return { seq, triggerId, ticketId: ticket?.id ?? null, title: ticket?.title ?? title,
+        state: ticket ? (ticket.ended ? 'ended' : 'running') : this.localIntakeState(triggerId), outcome: ticket?.ended?.outcome ?? null }
+    }) }
+  }
+  private desktopMayRead(ticket: Ticket, sessionId?: string): boolean {
+    const inbox = this.desktopInbox
+    if (!inbox) return true
+    if (!ticket.origin) return false
+    const origins = new Set([ticket.origin.triggerId, ...ticket.origin.triggerIds])
+    const owners = new Set(Array.from(origins, triggerId => inbox.owner(triggerId)))
+    // A grouped ticket can expose every origin. A mix of owned and unbound origins has no common authorization.
+    return owners.size === 1 && (owners.has(sessionId) || owners.has(undefined))
+  }
+  /** Status and verified delivery for one local work order, with an optional bounded wait. */
+  async localTicketView(input: { ticketId?: string, triggerId?: string, waitMs?: number }, execution?: ToolRunContext) {
+    const waitMs = Number.isFinite(input.waitMs) ? Math.max(0, Math.min(input.waitMs!, MAX_STATUS_WAIT_MS)) : 0
+    const deadline = Date.now() + waitMs
+    const signal = execution ? AbortSignal.any([this.lifetime, execution.signal]) : this.lifetime
+    const sessionId = this.desktopInbox && this.desktopSession(execution)
+    const owner = input.triggerId ? this.desktopInbox?.owner(input.triggerId) : undefined
+    if (owner !== undefined && owner !== sessionId) return { found: false, state: 'not_found' as const }
+    let ticketId = input.ticketId
     for (;;) {
-      const view = this.ticketView(input)
-      if (!view || view.state === 'ended' || Date.now() >= deadline) return view
-      await new Promise(resolve => setTimeout(resolve, STATUS_POLL_MS))
+      if (this.closing() || signal.aborted) return { found: false, state: 'unavailable' as const }
+      const ticket = (ticketId ? this.store.tickets.get(ticketId) : undefined)
+        ?? (input.triggerId ? this.ticketByTrigger(input.triggerId) : undefined)
+      const remainingMs = deadline - Date.now()
+      if (ticket) {
+        if (!this.desktopMayRead(ticket, sessionId)) return { found: false, state: 'not_found' as const }
+        ticketId = ticket.id
+        const delivery = ticket.ended?.outcome === 'completed' ? this.localDeliveryState(ticket.id) : { pending: false }
+        if ((ticket.ended && !delivery.pending) || remainingMs <= 0) return this.ticketView(ticket, delivery)
+      } else {
+        const triggerId = input.triggerId
+        if (!triggerId || this.store.triggers.get(triggerId)?.source !== 'local') return { found: false, state: 'not_found' as const }
+        const state = this.localIntakeState(triggerId)
+        if (state !== 'queued' || remainingMs <= 0) return { found: false, state, triggerId }
+      }
+      try { await delay(Math.min(STATUS_POLL_MS, remainingMs), undefined, { signal }) }
+      catch (error) {
+        if (signal.aborted) return { found: false, state: 'unavailable' as const }
+        throw error
+      }
     }
   }
-  private ticketView(input: { ticketId?: string, triggerId?: string }) {
-    const { ticketId, triggerId } = input
-    const ticket = ticketId ? this.store.tickets.get(ticketId)
-      : triggerId ? this.store.tickets.list().find(item => item.origin.triggerIds.includes(triggerId))
-        : undefined
-    if (!ticket) return undefined
+  private localIntakeState(triggerId: string): 'queued' | 'filtered' | 'ignored' {
+    const disposition = this.store.triggers.disposition(triggerId)
+    if (disposition?.filtered) return 'filtered'
+    if (disposition?.decisionId && this.store.decisions.get(disposition.decisionId)?.kind === 'ignore') return 'ignored'
+    return 'queued'
+  }
+  private ticketByTrigger(triggerId: string): Ticket | undefined {
+    const row = this.store.db.prepare(`SELECT id FROM ticket WHERE EXISTS (
+      SELECT 1 FROM json_each(ticket.value, '$.origin.triggerIds') WHERE value = ?
+    ) ORDER BY rowid DESC LIMIT 1`).get(triggerId)
+    return typeof row?.id === 'string' ? this.store.tickets.get(row.id) : undefined
+  }
+  private localDeliveryState(ticketId: string): LocalDeliveryState {
+    // Do not open the collaboration database or touch artifact bytes while waiting for the host outbox.
+    const row = this.store.db.prepare(`SELECT
+      EXISTS(SELECT 1 FROM effect WHERE kind='deliver' AND key=?) AS archiving,
+      (SELECT receipt.value ->> '$.status' FROM collab_bridge_events event
+         JOIN collab_bridge_local_replies link ON link.report_id=event.id
+         JOIN outbox receipt ON receipt.id=link.reply_id
+         WHERE event.ticket_id=? AND receipt.value ->> '$.ticketId'=event.ticket_id
+           AND receipt.value ->> '$.kind'='reply' AND receipt.value ->> '$.channel.source'='local'
+           AND event.seq=(SELECT MAX(seq) FROM collab_bridge_events WHERE ticket_id=event.ticket_id)
+         LIMIT 1) AS replyStatus`).get(ticketId, ticketId)
+    return { pending: row?.archiving === 1 || row?.replyStatus === 'pending', dropped: row?.replyStatus === 'dropped' }
+  }
+  private ticketView(ticket: Ticket, delivery: LocalDeliveryState) {
     const assignment = ticket.assignments.at(-1)
     const report = assignment?.report
+    const origin = this.store.triggers.get(ticket.origin.triggerId)
+    const contract = localArtifactContract(origin)
+    const artifact = contract ? localArtifactDownloadView(this.collabBridge, ticket.id) : undefined
+    const replyId = ticket.ended ? (contract ? artifact?.issuedReplyId : this.collabBridge.currentIssuedLocalReplyId(ticket)) : undefined
+    const receipt = replyId ? this.store.receipts.get(replyId) : undefined
+    const deliveryReceipt = receipt?.status === 'sent' && receipt.kind === 'reply' && receipt.ticketId === ticket.id &&
+      origin?.channel && isDeepStrictEqual(receipt.channel, origin.channel)
+      ? { replyId: receipt.id, status: receipt.status, text: receipt.text } : null
     return {
+      found: true,
       ticketId: ticket.id,
       triggerId: ticket.origin.triggerId,
       state: ticket.ended ? 'ended' : 'running',
@@ -357,16 +453,26 @@ export class Runtime extends Service implements SourceHost {
       assignment: assignment ? { state: assignment.state, reportState: report?.state ?? null,
         summary: typeof report?.summary === 'string' ? report.summary.slice(0, SUMMARY_CHARS) : null } : null,
       workspace: ticket.execution?.directory ?? null,
-      delivered: deliveredFiles(this.machine.stateDir, ticket.id) ?? null,
+      artifactWorkspace: artifact?.artifactWorkspace ?? null,
+      deliveryPending: delivery.pending,
+      deliveryStatus: deliveryReceipt ? 'sent' : delivery.pending ? 'pending' : delivery.dropped ? 'dropped' : 'unverified',
+      deliveryReceipt,
+      delivered: contract ? (deliveryReceipt && artifact ? { directory: artifact.artifactWorkspace.directory,
+        files: artifact.artifactWorkspace.outputs.flatMap(file => file.status === 'delivered' ? [{ path: file.path, bytes: file.bytes, sha256: file.sha256 }] : []) } : null)
+        : ticket.ended ? deliveredFiles(this.machine.stateDir, ticket.id) ?? null : null,
       usage: ticketUsage(this.machine.stateDir, ticket.id) ?? null,
     }
   }
   /** Waits for the ticket a just-submitted trigger becomes. Reception stores the trigger; a later pass turns it into a ticket. */
-  async ticketForTrigger(triggerId: string): Promise<Ticket | undefined> {
+  async ticketForTrigger(triggerId: string, execution?: ToolRunContext): Promise<Ticket | undefined> {
+    const sessionId = this.desktopInbox && this.desktopSession(execution)
+    const owner = this.desktopInbox?.owner(triggerId)
+    if (owner !== undefined && owner !== sessionId) return undefined
     for (let attempt = 0; ; attempt++) {
-      const found = this.store.tickets.list().find(ticket => ticket.origin.triggerIds.includes(triggerId))
-      if (found) return found
-      if (this.closing() || attempt >= 20) return undefined
+      if (this.closing() || execution?.signal.aborted) return undefined
+      const found = this.ticketByTrigger(triggerId)
+      if (found) return this.desktopMayRead(found, sessionId) ? found : undefined
+      if (attempt >= 20) return undefined
       await this.pump()
       await new Promise(resolve => setTimeout(resolve, 50))
     }

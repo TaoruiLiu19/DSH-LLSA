@@ -19,7 +19,8 @@ import { WorkspaceVerification, type WorkspaceCheck, type WorkspaceVerifier } fr
 import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
 import { applyWorkerReport } from './notices.ts'
 import { localArtifactContract } from './local-tasks.ts'
-import { localArtifactReceipts, readLocalArtifact } from './local-artifacts.ts'
+import { inspectLocalArtifacts, localArtifactReceipts, readLocalArtifact, replaceDelegatedArtifact, type LocalArtifactReceipt } from './local-artifacts.ts'
+import { checkArtifactStructure } from './artifact-rules.ts'
 import { includeObservedReviewInputs } from './artifact-review-input.ts'
 
 export interface CollabRelay { id: string; text: string }
@@ -33,6 +34,9 @@ export interface ReadyReviewEvidenceScope {
 export type ReadyReviewEvidenceProjector = (scope: Readonly<ReadyReviewEvidenceScope>) => Record<string, unknown> | undefined;
 export type VerifiedReadyArtifact = Omit<ReadyReviewEvidenceScope, 'sessionId'>;
 type ReadyReviewEvidence = { inputVersion: string; assignmentId: string; data: Record<string, unknown> };
+type DelegatedArtifact = {
+  ticketId: string; assignmentId: string; workerSessionId: string; inputVersion: string; path: string; content: string;
+};
 type WorkerEvidence = NonNullable<ReturnType<typeof workerEvidence>>;
 export interface HistoricalObservation {
   ref: string; ticketId: string; assignmentId: string; inputVersion: string; tool: string;
@@ -212,16 +216,48 @@ export class CollabBridge extends Service {
     if (!contract || !ticket.execution?.directory) return undefined
     if (execution && (execution.agent?.id !== workerSessionId(ticketId) || execution.signal.aborted || execution.parent ||
       execution.callId !== execution.rootCallId || !liveTicket(ticket) || ticket.assignments.at(-1)?.state !== 'running')) return undefined
-    return { directory: ticket.execution.directory, files: contract.files, inputs: contract.inputs ?? [] }
+    return { directory: ticket.execution.directory, files: contract.files, inputs: contract.inputs ?? [], checks: contract.checks }
   }
 
   localArtifactEvidence(ticketId: string, execution?: ToolRunContext) {
     const scope = this.localArtifactWorkspace(ticketId, execution)
     if (!scope) throw new Error('No authorized workspace artifact contract for this assignment')
-    const files = localArtifactReceipts(scope.directory, scope.files)
+    const { files, issues } = inspectLocalArtifacts(scope.directory, scope.files, scope.checks)
     const inputs = localArtifactReceipts(scope.directory, scope.inputs)
     const complete = files.length === scope.files.length && files.every(file => file.bytes > 0) && inputs.length === scope.inputs.length
-    return { passed: complete, verificationScope: 'local_workspace_integrity', artifactSha256: digest(files), files, inputs }
+    return { passed: complete && issues.length === 0, verificationScope: 'local_workspace_integrity', artifactSha256: digest(files), files, inputs,
+      ...(scope.checks ? { structuralChecks: { passed: issues.length === 0, issues } } : {}) }
+  }
+
+  private delegatedArtifactScope(input: DelegatedArtifact) {
+    this.active()
+    const { ticketId, assignmentId, workerSessionId: sessionId, inputVersion, path } = input
+    const ticket = this.host.store.tickets.get(ticketId)
+    const scope = this.localArtifactWorkspace(ticketId)
+    const assignment = ticket?.assignments.at(-1)
+    if (!ticket || !scope?.files.includes(path) || !liveTicket(ticket) || sessionId !== workerSessionId(ticketId) ||
+      assignment?.id !== assignmentId || assignment.state !== 'running' || ticket.attention || ticket.undelivered.length ||
+      this.pendingLocalReview(ticketId) || this.inputSnapshot(ticketId, assignmentId).version !== inputVersion ||
+      !this.workspaceInputDelivered(ticket, sessionId, assignmentId, inputVersion))
+      throw new Error('Delegated artifact belongs to a stale or unauthorized workspace assignment')
+    return scope
+  }
+
+  validateDelegatedArtifact(input: DelegatedArtifact) {
+    const scope = this.delegatedArtifactScope(input)
+    const rule = scope.checks?.find(rule => rule.path === input.path)
+    return rule ? checkArtifactStructure(input.content, rule) : []
+  }
+
+  writeDelegatedArtifact(input: DelegatedArtifact & { expectedSha256: string; priorSha256: string | null }): LocalArtifactReceipt {
+    const scope = this.delegatedArtifactScope(input)
+    const { path, content, expectedSha256, priorSha256 } = input
+    const rule = scope.checks?.find(rule => rule.path === path)
+    if (rule) {
+      const issues = checkArtifactStructure(content, rule)
+      if (issues.length) throw new Error('Delegated artifact failed structural checks: ' + JSON.stringify(issues))
+    }
+    return replaceDelegatedArtifact(scope.directory, path, content, priorSha256, expectedSha256)
   }
 
   readLocalReviewArtifact(ticketId: string, reportId: string, path: string, offset: number, limit: number) {
@@ -239,14 +275,17 @@ export class CollabBridge extends Service {
     return page
   }
 
-  submitLocalArtifact(execution: ToolRunContext, ticketId: string, summary: string): { reportId: string } {
+  submitLocalArtifact(execution: ToolRunContext, ticketId: string, summary: string, saved?: LocalArtifactReceipt): { reportId: string } {
     const ticket = this.host.store.tickets.get(ticketId)
     const assignment = ticket?.assignments.at(-1)
     if (!assignment || !this.localArtifactWorkspace(ticketId, execution)) throw new Error('No current workspace assignment')
     const inputVersion = this.inputSnapshot(ticketId, assignment.id).version
-    return this.submitArtifact(execution, { ticketId, assignmentId: assignment.id, inputVersion, summary }, 'artifact_check', scope => {
+    const tool = saved ? 'artifact_write' : 'artifact_check'
+    return this.submitArtifact(execution, { ticketId, assignmentId: assignment.id, inputVersion, summary }, tool, scope => {
       const data = this.localArtifactEvidence(ticketId, execution)
-      if (!data.passed) throw new Error('Every declared output must exist and be nonempty, and every declared input must exist')
+      if (!data.passed) throw new Error('The declared workspace files do not pass their checks')
+      if (saved && !isDeepStrictEqual(data.files.find(file => file.path === saved.path), saved))
+        throw new Error('The saved artifact changed before submission')
       return { inputVersion: scope.inputVersion, assignmentId: scope.assignmentId, data }
     })
   }
@@ -426,7 +465,8 @@ export class CollabBridge extends Service {
     this.beforeReadyReport(ticket)
   }
   readySubmissionHint(ticketId: string): string | undefined {
-    if (this.localArtifactWorkspace(ticketId)) return 'Use artifact_check with submit_for_review=true to deliver the declared files.'
+    if (this.localArtifactWorkspace(ticketId))
+      return 'Set submit_for_review=true on the final artifact_write. If the files are already saved, call artifact_check with submit_for_review=true.'
     const policy = this.readyReviewEvidence
     if (policy?.requiresSubmission?.(ticketId))
       return policy.submissionHint ?? `Call ${policy.submitTool} with its submission option and wait for the host receipt.`

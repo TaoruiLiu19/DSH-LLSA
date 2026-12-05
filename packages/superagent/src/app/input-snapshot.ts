@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { Ticket, Trigger } from '../core/index.ts'
-import { browserAdviceOf } from './local-tasks.ts'
+import { browserAdviceOf, localOutputRevision } from './local-tasks.ts'
 
 /** Only task semantics participate in the version; delivery cursors are transport state. */
 export function captureTaskInput(ticket: Ticket, readTrigger: (id: string) => Trigger | undefined) {
@@ -15,9 +15,12 @@ export function captureTaskInput(ticket: Ticket, readTrigger: (id: string) => Tr
     ...inputs.flatMap(input => 'triggerId' in input ? [input.triggerId] : [])])]
   const ownedSources = new Set([ticket.origin.triggerId, ...ticket.origin.triggerIds,
     ...inputs.flatMap(input => input.kind === 'trigger' && !input.context ? [input.triggerId] : [])])
+  const scopedOutputRevisions: { triggerId: string; outputPaths: string[] }[] = []
   const sources = ids.map(id => {
     const source = readTrigger(id)
     if (!source) throw new Error(`Cannot snapshot missing task source: trigger/${id}`)
+    const outputPaths = ownedSources.has(id) ? localOutputRevision(source, ticket.id) : undefined
+    if (outputPaths) scopedOutputRevisions.push({ triggerId: id, outputPaths })
     if (source.source !== 'local' || (!Object.hasOwn(source.meta, 'browserAdvice') &&
         !Object.hasOwn(source.meta, 'webConsultationEnabled'))) return source
     // Advice is read through its scoped resource. Preserve its version without carrying its text as a task source.
@@ -30,7 +33,8 @@ export function captureTaskInput(ticket: Ticket, readTrigger: (id: string) => Tr
   })
   const content = JSON.parse(JSON.stringify({ schema: 1, ticketId: ticket.id,
     assignmentId: ticket.assignments.at(-1)?.id ?? null, origin: ticket.origin,
-    mandate: ticket.mandate ?? null, execution: ticket.execution ?? null, inputs, sources }))
+    mandate: ticket.mandate ?? null, execution: ticket.execution ?? null, inputs, sources,
+    ...(scopedOutputRevisions.length ? { scopedOutputRevisions } : {}) }))
   // Canonical keys prevent object insertion order from creating a new semantic version.
   const canonical = (value: unknown): unknown => Array.isArray(value) ? value.map(canonical)
     : value && typeof value === 'object'

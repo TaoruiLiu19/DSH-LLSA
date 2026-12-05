@@ -24,15 +24,15 @@ function fixture(t, accepted = true) {
   installLocalSource(store)
   const row = id => store.db.prepare('SELECT content, ticket_id FROM local_workspace_staging WHERE trigger_id = ?').get(id)
   const launches = []
-  const host = {
+  const host = Object.setPrototypeOf({
     get store() { return store },
     machine: { localOnly: true }, configured: () => true, closing: () => false,
     engine: { receive(trigger) { store.triggers.save(trigger); return accepted ? 'stored' : 'filtered' } },
     passes: { request() { launches.push(store.db.prepare('SELECT count(content) AS pending FROM local_workspace_staging').get().pending) } },
-  }
+  }, Runtime.prototype)
   t.after(() => { store.close(); rmSync(root, { recursive: true, force: true }) })
   return { directory, root, launches, row, get store() { return store },
-    submit: input => Runtime.prototype.submitLocal.call(host, input),
+    submit: input => host.submitLocal(input),
     restart() { store.close(); store = new Store(file); installLocalSource(store) },
   }
 }

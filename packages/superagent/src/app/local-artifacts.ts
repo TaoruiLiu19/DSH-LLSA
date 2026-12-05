@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { closeSync, constants, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import type { Stats } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
+import { checkArtifactStructure, type ArtifactCheckIssue, type ArtifactCheckRule } from './artifact-rules.ts'
 
 const maxPaths = 12
 export const MAX_LOCAL_WORKSPACE_FILE_BYTES = 180 * 1024
@@ -193,6 +194,22 @@ export function writeLocalArtifact(directory: string, path: string, mutation: Lo
   return saveArtifact(root, path, before, text)
 }
 
+/** Commit a verified child result without overwriting an intervening edit. */
+export function replaceDelegatedArtifact(directory: string, path: string, text: string,
+  priorSha256: string | null, expectedSha256: string): LocalArtifactReceipt {
+  if (textBytes(text) > maxEditBytes) throw new Error('Delegated artifact exceeds the 20 KiB edit limit')
+  const desired = receipt(path, Buffer.from(text))
+  if (!desired.bytes || desired.sha256 !== expectedSha256) throw new Error('Delegated artifact does not match its validated content')
+  const root = workspaceRoot(directory)
+  const before = locate(root, path)
+  const previous = load(root, path)
+  const currentSha256 = previous ? receipt(path, previous).sha256 : null
+  // A retry may see the exact file written before its acceptance record committed.
+  if (currentSha256 === desired.sha256) return desired
+  if (currentSha256 !== priorSha256) throw new Error('Delegated artifact changed since dispatch')
+  return saveArtifact(root, path, before, text)
+}
+
 /** Staging after a partial restart may reuse identical files and cannot overwrite any existing bytes. */
 export function stageLocalArtifact(directory: string, path: string, text: string): void {
   if (textBytes(text) > MAX_LOCAL_WORKSPACE_FILE_BYTES) throw new Error('Artifact exceeds the 180 KiB file limit')
@@ -238,11 +255,32 @@ function saveArtifact(root: string, path: string, before: ReturnType<typeof loca
 }
 
 export function localArtifactReceipts(directory: string, paths: readonly string[]): LocalArtifactReceipt[] {
-  if (Array.isArray(paths) && !paths.length) return []
+  return inspectLocalArtifacts(directory, paths).files
+}
+
+export function inspectLocalArtifacts(directory: string, paths: readonly string[], rules: readonly ArtifactCheckRule[] = []) {
+  const files: LocalArtifactReceipt[] = []
+  const issues: ArtifactCheckIssue[] = []
+  if (Array.isArray(paths) && !paths.length) return { files, issues }
   if (!validateArtifactPaths(paths)) throw new Error('Expected one to twelve unique relative artifact paths')
   const root = workspaceRoot(directory)
-  return paths.flatMap(path => {
+  const byPath = new Map(rules.map(rule => [rule.path, rule]))
+  for (const path of paths) {
     const bytes = load(root, path)
-    return bytes ? [receipt(path, bytes)] : []
-  })
+    const rule = byPath.get(path)
+    if (!bytes) {
+      if (rule) issues.push({ path, code: 'missing_file' })
+      continue
+    }
+    files.push(receipt(path, bytes))
+    if (rule) {
+      let text: string
+      try { text = decodeText(bytes) } catch {
+        issues.push({ path, code: 'invalid_text' })
+        continue
+      }
+      issues.push(...checkArtifactStructure(text, rule))
+    }
+  }
+  return { files, issues }
 }

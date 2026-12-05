@@ -7,9 +7,9 @@
         explicitEvidenceRefs: true
         groupSectionResults: true
         allowPaidManagedChildren: true
-        # Work orders split by file (one child per day, per section) gain nothing from the one-writer default:
-        # each child owns its own file, so writers run together instead of queueing behind each other.
-        parallelWriters: true
+        # Declared outputs still draft in parallel through their exclusive paths.
+        # General workspace writers serialize because their write sets are unknown.
+        parallelWriters: false
         maxActiveChildren: 4
         encodingEvidenceFile: ''
         moneyPolicyFile: ''
@@ -87,9 +87,11 @@
             config:
               prefix: |
                 你是 DSH-LLSA 的多 Agent 工单协调者。
+                用户要查看进度、取回上次结果或查找已有工单时，调用 llsa_ticket_status。没有工单 ID 时先用 mode=inbox 查本对话的工单，再用对应 ID 核对正式回执。
                 当用户给出任务时，调用 llsa_start_ticket，把完整任务、预期输出和验收规则放进 prompt；不要自己执行任务。
                 同时把**你当前的工作目录**（system-reminder 里的 current working directory）作为 directory 传进去，用户的交付物才会落在他自己那个文件夹里，而不是执行器的共享目录。
-                提交后用 llsa_ticket_status 读工单进度，并把 waitMs 设为 120000 **原地等待**；返回仍是 running 就再调一次，直到 ended。工单一般要几分钟，不要在提交后只回一句"已提交"就结束回合——那样用户永远等不到结果。
+                交付物是路径明确的文本文件时，在 artifactFiles 中声明准确的相对路径。用户已明确给出标题、节内字数或链接数量时，可以通过 artifactChecks 将这些规则绑定到相应文件。
+                提交后用 llsa_ticket_status 原地等待，把 waitMs 设为 120000。返回 queued 或 running 时继续等待。结束后根据正式回执和核验文件清单汇报结果。
                 工单 ended 后，把 worker 报告摘要、文件清单和它实际写入的目录**直接回复在这个对话里**；用户已经坐在桌面端，不要让他去任何网页或面板查看结果。
                 工具报错时原文转述，不要伪造结果。
               complete: true

@@ -9,6 +9,8 @@ import { DshExecutor, transient } from '../src/executor/dsh.ts'
 import { CollabBridge } from '../src/app/collab-bridge.ts'
 import { Store } from '../src/app/store.ts'
 import { Effects } from '../src/app/effects.ts'
+import { Outbox } from '../src/app/outbox.ts'
+import { localCoordinatorPhase } from '../src/app/sessions.ts'
 import { installReviewRecovery } from '../src/app/review-recovery.ts'
 import { artifactRecovery } from '../src/app/artifact-recovery.ts'
 import { localTrigger } from '../src/app/local-tasks.ts'
@@ -140,17 +142,20 @@ function fixture(t) {
   install()
   store.triggers.save(source); store.tickets.save(ticket)
   const report = bridge.recordReport(ticket, { state: 'ready', summary: '{}' }, { id: 'relay', text: '{}' })
-  const failTurn = (turn, ids, reason = { kind: 'error', error: outage().failure }, kind = 'dsh-superagent', extra = []) => {
+  const relay = (id, kind = 'dsh-superagent', text) => ({ type: 'user/message', data: { id: promptedId(id),
+    source: { kind, form: 'relay' }, content: [{ type: 'text', text: text ?? sent.find(message => message.id === id)?.text
+      ?? bridge.readEvents().events.find(event => event.deliveredRelay?.id === id)?.deliveredRelay.text ?? 'Original relay' }] } })
+  const endTurn = (turn, history, reason = { kind: 'completed' }) => {
     const data = { turn, reason }
-    const events = [{ type: 'turn/start', data: { turn } }, ...ids.map(id => ({
-      type: 'user/message', data: { id: promptedId(id), source: { kind }, content: [{
-        type: 'text', text: sent.find(message => message.id === id)?.text ?? 'Original relay',
-      }] } })), ...extra, { type: 'turn/end', data }]
+    const events = [{ type: 'turn/start', data: { turn } }, ...history, { type: 'turn/end', data }]
     listener({ id: 'master', snapshotEvents: () => events }, { type: 'turn/end', data })
   }
+  const failTurn = (turn, ids, reason = { kind: 'error', error: outage().failure }, kind = 'dsh-superagent', extra = []) =>
+    endTurn(turn, [...ids.map(id => relay(id, kind)), ...extra], reason)
   const close = async () => { await effects.drain(); bridge.close(); store.close() }
   t.after(async () => { await close(); rmSync(dir, { force: true, recursive: true }) })
-  return { report, ticket, source, sent, failTurn, get store() { return store }, get bridge() { return bridge },
+  return { report, ticket, source, sent, failTurn, endTurn, relay,
+    get store() { return store }, get bridge() { return bridge }, get effects() { return effects },
     advance: async ms => { clock += ms; await effects.idle() },
     pause: value => { paused = value },
     restart: async () => { await close(); install() },
@@ -194,8 +199,83 @@ test('one master consuming four reports can finish one per turn and carry the re
 
 test('an ordinary master turn ending without any successful delivery cannot create a polling loop', async t => {
   const f = fixture(t)
-  f.failTurn(1, ['relay', 'other'], { kind: 'completed' })
+  f.endTurn(1, [f.relay('relay'), f.relay('other'), answered(1)])
   await f.advance(5000)
+  assert.deepEqual(f.sent, [])
+})
+
+const answered = turn => ({ type: 'assistant/message', data: { turn, step: 0, message: { content: [{ type: 'text', text: 'I checked the report.' }] } } })
+
+test('one completed review with a consumed sole ready relay can wake once across restart', async t => {
+  const f = fixture(t)
+  f.pause(true)
+  const runtimeSnapshot = { type: 'user/message', data: { source: { kind: 'runtime-context', form: 'snapshot' } } }
+  f.endTurn(1, [runtimeSnapshot, f.relay('relay'), answered(1)])
+  f.endTurn(1, [runtimeSnapshot, f.relay('relay'), answered(1)])
+  assert.equal(f.store.db.prepare("SELECT COUNT(*) AS n FROM effect WHERE kind='reviewRecovery'").get().n, 1)
+  await f.restart()
+  f.pause(false)
+  await f.advance(1)
+  assert.equal(f.sent.length, 1)
+  const first = f.sent[0]
+  const wake = JSON.parse(first.text)
+  assert.equal(wake.state, 'ready')
+  assert.equal(wake.report_id, f.report.id)
+  assert.match(wake.instruction, /already in the session/)
+  assert.equal(first.mode, 'queue')
+  assert.equal(localCoordinatorPhase([f.relay(first.id).data]), 'review')
+  f.endTurn(2, [f.relay(first.id), answered(2)])
+  f.endTurn(1, [f.relay('relay'), answered(1)])
+  await f.advance(1)
+  assert.deepEqual(f.sent, [first])
+  assert.equal(f.bridge.pendingLocalReview(f.ticket.id)?.id, f.report.id)
+})
+
+test('normal recovery requires the exact host relay before a completed assistant response and no review attempt', async t => {
+  const f = fixture(t)
+  const pending = f.relay('relay')
+  const interrupted = answered(5)
+  interrupted.data.interrupted = true
+  for (const [turn, events] of [
+    [1, [pending]],
+    [2, [answered(2), pending]],
+    [3, [f.relay('relay', 'user'), answered(3)]],
+    [4, [f.relay('relay', 'dsh-superagent', 'another payload with the same receipt'), answered(4)]],
+    [5, [pending, interrupted]],
+    [6, [pending, f.relay('manual', 'user'), answered(6)]],
+    [7, [pending, answered(7), { type: 'tool/call', data: { callId: 'finish', name: 'orchestrator_collab_finish' } }]],
+  ]) f.endTurn(turn, events)
+  await f.advance(1)
+  assert.deepEqual(f.sent, [])
+})
+
+test('a committed review waits on its existing durable outbox without another model wake', async t => {
+  const f = fixture(t)
+  const replies = []
+  const outbox = new Outbox({ store: f.store, effects: f.effects, paused: () => false, sources: {
+    instance: () => ({ enabled: true }), channelAllowed: () => true,
+    async send(receipt) {
+      replies.push(receipt.id)
+      if (replies.length === 1) throw new Error('Source temporarily unavailable')
+      return 'sent'
+    },
+  } })
+  f.pause(true)
+  f.endTurn(1, [f.relay('relay'), answered(1)])
+  f.bridge.reviewReport(f.report.id, true, 'checked')
+  const { id } = f.bridge.queueResult(f.ticket.id, () => {
+    const id = 'outbox-reply'
+    outbox.send({ id, channel: { source: 'local', id: 'owner' }, text: '{}', kind: 'reply', ticketId: f.ticket.id })
+    return id
+  })
+  f.pause(false)
+  await f.advance(1)
+  assert.deepEqual(replies, [id])
+  assert.equal(outbox.status(id), 'pending')
+  f.endTurn(2, [f.relay('relay'), answered(2)])
+  await f.advance(5000)
+  assert.deepEqual(replies, [id, id])
+  assert.equal(outbox.status(id), 'sent')
   assert.deepEqual(f.sent, [])
 })
 
@@ -236,5 +316,17 @@ for (const [name, change] of Object.entries({
 })) test(`queued master recovery observes ${name} before delivery`, async t => {
   const f = fixture(t)
   f.failTurn(1, ['relay']); change(f); await f.advance(2500)
+  assert.deepEqual(f.sent, [])
+})
+
+for (const [name, change] of Object.entries({
+  correction: f => f.store.triggers.save({ ...f.source, text: 'Corrected input generation' }),
+  replacement: f => f.bridge.recordReport(f.ticket, { state: 'ready', summary: '{"updated":true}' }, { id: 'new-relay', text: '{}' }),
+  settled: f => f.store.tickets.save({ ...f.ticket, ended: { by: 'operator' } }),
+})) test(`quiet recovery also observes ${name} before spending a model turn`, async t => {
+  const f = fixture(t)
+  f.endTurn(1, [f.relay('relay'), answered(1)])
+  change(f)
+  await f.advance(1)
   assert.deepEqual(f.sent, [])
 })

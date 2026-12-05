@@ -55,16 +55,20 @@ export function createDshBackend(ctx, manager, { childPreset = 'standard', local
         throw Object.assign(new Error('No loopback model is configured for free child execution.'), { code: 'FREE_CHILD_MODEL_REQUIRED' });
       }
       const subagents = parent.ctx.get('subagents') ?? ctx.subagents;
-      // startActivation takes these flat; a nested `request` made the service read parent.id off undefined.
       const cwd = parent.session?.header?.cwd;
-      return subagents.startActivation({
-        provider: 'spawn', label, delivery: 'caller',
-        signal: new AbortController().signal,
-        childId, parent, agentPreset: childPreset,
+      const limit = Number.isSafeInteger(maxOutputTokens) && maxOutputTokens > 0 ? { maxTokens: maxOutputTokens } : undefined;
+      // A paid child inherits the live model route, but always receives the host's output cap.
+      const agentOptions = paid === true ? limit : { ...localRoute, ...limit, reasoningEffort: 'off', temperature: 0 };
+      const activation = { provider: 'spawn', label, delivery: 'caller', signal: new AbortController().signal, childId };
+      const request = {
+        parent, agentPreset: childPreset,
         ...(typeof cwd === 'string' && cwd ? { cwd } : {}),
         prompt: [{ type: 'text', text: prompt }],
-        ...(paid === true ? {} : { agentOptions: { ...localRoute, reasoningEffort: 'off', temperature: 0 } }),
-      });
+        ...(agentOptions ? { agentOptions } : {}),
+      };
+      // The child-scoped service wraps request fields. The tree-scoped service takes them flat.
+      const legacy = typeof subagents.waitForChildren === 'function' && typeof subagents.waitForTreeWork !== 'function';
+      return subagents.startActivation(legacy ? { ...activation, request } : { ...activation, ...request });
     },
     async deliver({ recipientId, senderId, runId, messageId, text }) {
       manager.authorize(recipientId, runId);

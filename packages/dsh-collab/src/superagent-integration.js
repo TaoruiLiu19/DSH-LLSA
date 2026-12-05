@@ -84,11 +84,21 @@ export function connectSuperagent(manager, bridge) {
     const binding=bindWorker(ticket,row.workerSessionId),items=store.getWorkItems(binding.runId);
     const unresolved=items.filter(item=>item.state!=='succeeded'&&!item.discarded);
     const stale = unresolved.filter(item => !manager.isCurrentInput(item));
-    if (stale.length) throw new Error(`Inputs changed. Do not accept obsolete results or create unrelated replacements. Retry each listed work item with collab_delegate using retryOf and a current objective, then accept the new result: ${JSON.stringify(stale.map(item => ({ retryOf: item.id })))}`);
+    if (stale.length) {
+      const input = manager.nativeInputs.current(binding.runId)?.handle;
+      const retries = stale.map(item => {
+        if (item.artifactDispatch) return { tool: 'collab_delegate_sections', input,
+          outputs: [{ path: item.artifactDispatch.path, retryOf: item.id }] };
+        if (item.sectionDispatch) return { tool: 'collab_delegate_sections', input,
+          originalTitle: item.sectionDispatch.title, workItemId: item.id };
+        return { tool: 'collab_delegate', retryOf: item.id };
+      });
+      throw new Error(`Inputs changed. Retry each listed work item with the indicated tool, recorded retryOf or workItemId, and current objectives and evidence. For a section retry choose its current section and bind the recorded workItemId. Review the new results before reporting ready. ${JSON.stringify(retries)}`);
+    }
     if (unresolved.length) {
       const pending = unresolved.map(item => {
-        const { workItemId, state, eventId, nextAction } = manager.workStatus(item);
-        return { workItemId, state, eventId, nextAction };
+        const { workItemId, state, eventId, blockedBy, nextAction } = manager.workStatus(item, items);
+        return { workItemId, state, eventId, blockedBy, nextAction };
       });
       throw new Error('Resolve the listed child work before reporting ready: ' + JSON.stringify(pending));
     }
@@ -131,6 +141,7 @@ export function connectSuperagent(manager, bridge) {
   async function beforeRequest(sessionId,signal){
     assertSession(sessionId);const b=manager.binding(sessionId),run=b&&store.getRun(b.runId);
     if(!b||b.parentId||run?.source!=='superagent'||run.id.startsWith('super-master-'))return;
+    await manager.resumeQueuedWork(sessionId);
     // Dispatch already ended the worker turn for an independent section batch.
     // A new request while it runs may carry a user correction or an attention reply.
     if (await manager.resumeSectionResults(sessionId)) return;

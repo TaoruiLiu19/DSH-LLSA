@@ -25,8 +25,21 @@ function object(text: string): ReviewMessage | undefined {
   catch { return undefined }
 }
 
-/** Redeliver only a compact wake-up after a transient failure in a turn which consumed that review.
- * Each retry message has a stable receipt and can schedule at most its successor. The effect survives restart. */
+/** Prove that a completed turn answered the sole ready relay, not merely that it was queued or written to history. */
+function quietReviewRelay(events: ReturnType<Session['snapshotEvents']>, turn: number) {
+  const requests = events.filter(item => {
+    if (item.type !== 'user/message') return false
+    const source: { kind: string; form?: string } = item.data.source
+    return source.kind !== 'runtime-context' || source.form !== 'snapshot'
+  })
+  const relay = requests[0]
+  if (requests.length !== 1 || relay?.type !== 'user/message' || relay.data.source.kind !== 'dsh-superagent' ||
+    relay.data.source.form !== 'relay' || relay.data.content.length !== 1 || relay.data.content[0]?.type !== 'text') return
+  const answered = events.findLastIndex(item => item.type === 'assistant/message' && item.data.turn === turn && !item.data.interrupted)
+  if (answered > events.indexOf(relay)) return { id: relay.data.id, text: relay.data.content[0].text }
+}
+
+/** Continue current local reviews using compact, immutable messages with stable delivery receipts. */
 export function installReviewRecovery(ctx: Context, host: Host): () => void {
   const { bridge, sessions } = host
   host.effects.handle('reviewRecovery', async ({ ticketId, reportId, attempt, afterTurn }) => {
@@ -34,10 +47,16 @@ export function installReviewRecovery(ctx: Context, host: Host): () => void {
     if (!current()) return
     const stale = new Error('Review superseded')
     try {
-      const text = afterTurn === undefined
-        ? `The model connection interrupted your review of ${reportId}. Resume from the ready report already in this session. Check it against the task and finish the review.`
-        : JSON.stringify({ kind: 'pending_local_review', reportId, attempt, afterTurn,
-            instruction: 'Another ticket was delivered. Review this pending ready report already in the session.' })
+      let text: string
+      if (afterTurn !== undefined) {
+        text = JSON.stringify({ kind: 'pending_local_review', reportId, attempt, afterTurn,
+          instruction: 'Another ticket was delivered. Review this pending ready report already in the session.' })
+      } else if (attempt === 0) {
+        text = JSON.stringify({ kind: 'pending_local_review', state: 'ready', report_id: reportId,
+          instruction: 'Review this pending ready report already in the session. Finish the review after checking the task.' })
+      } else {
+        text = `The model connection interrupted your review of ${reportId}. Resume from the ready report already in this session. Check it against the task and finish the review.`
+      }
       await sessions.prompt(host.masterId, recoveryId(reportId, attempt, afterTurn), text, 'queue',
         () => { if (!current()) throw stale })
     } catch (error) { if (error !== stale) throw error }
@@ -80,18 +99,31 @@ export function installReviewRecovery(ctx: Context, host: Host): () => void {
           && typeof result.review.reportId === 'string') sent.add(result.review.reportId)
       }
     }
-    // A sibling review needs two independently delivered messages in the same turn.
-    if (!inputIds.size || (!interrupted && inputIds.size < 2)) return
+    if (!inputIds.size) return
     function consumed(reportId: string, relayId: string): number {
       const ids = [relayId, recoveryId(reportId, 1), recoveryId(reportId, 2)]
       return Math.max(carried.get(reportId) ?? -1, ids.findLastIndex(id => inputIds.has(sessions.promptedId(id))))
     }
-    // A normal turn may consume several ready reports and finish only one. Continue its siblings
-    // only upon actual delivery of a consumed report. A turn with no progress cannot requeue itself.
-    if (!interrupted && ![...sent].some(reportId => {
+    // Continue siblings only when an ordinary turn delivered one of the reports it consumed.
+    const hasDeliveredSibling = !interrupted && inputIds.size >= 2 && [...sent].some(reportId => {
       const report = bridge.readReport(reportId)
       return report?.deliveredRelay && consumed(reportId, report.deliveredRelay.id) >= 0
-    })) return
+    })
+    if (!interrupted && !hasDeliveredSibling) {
+      if (inputIds.size !== 1 || finishCalls.size) return
+      const relay = quietReviewRelay(history.slice(start + 1), event.data.turn)
+      if (!relay) return
+      const matches = host.store.tickets.open().flatMap(ticket => {
+        const report = bridge.pendingLocalReview(ticket.id)
+        return report?.deliveredRelay?.text === relay.text && sessions.promptedId(report.deliveredRelay.id) === relay.id
+          ? [report] : []
+      })
+      if (matches.length !== 1) return
+      const report = matches[0]!
+      // This id is reserved for a quiet original review. A recovery relay is never the exact original relay.
+      host.effects.enqueue('reviewRecovery', recoveryId(report.id, 0), { ticketId: report.ticketId, reportId: report.id, attempt: 0 })
+      return
+    }
     for (const ticket of host.store.tickets.open()) {
       const report = bridge.pendingLocalReview(ticket.id)
       if (!report?.deliveredRelay) continue

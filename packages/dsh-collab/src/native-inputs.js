@@ -1,10 +1,37 @@
 // Native resource paths (trigger/..., ticket/...) are not artifact references.
 // Handles are scoped to one run and pinned forever to one full content hash.
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import { extractTables } from './input-tables.js';
 import { extractSectionPreamble, extractSections } from './input-sections.js';
 
 const fail = message => { throw Object.assign(new Error(message), { code: 'INVALID_INPUT_REF' }); };
+
+/** The host explicitly scoped every added input. Any other semantic change invalidates the whole assignment. */
+export function scopedOutputChanges(previous, current) {
+  if (previous?.schema !== 1 || current?.schema !== 1 || !Array.isArray(current.scopedOutputRevisions) ||
+      !Array.isArray(previous.inputs) || !Array.isArray(previous.sources) ||
+      !Array.isArray(current.inputs) || !Array.isArray(current.sources)) return null;
+  const { inputs, sources, scopedOutputRevisions, ...unchanged } = current;
+  const { inputs: oldInputs, sources: oldSources, scopedOutputRevisions: oldRevisions = [], ...baseline } = previous;
+  const additionalInputs = inputs.slice(oldInputs.length);
+  const additionalSources = sources.slice(oldSources.length);
+  const revisions = scopedOutputRevisions.slice(oldRevisions.length);
+  if (!additionalInputs.length || additionalInputs.length !== additionalSources.length ||
+      additionalInputs.length !== revisions.length || !isDeepStrictEqual(unchanged, baseline) ||
+      !isDeepStrictEqual(oldInputs, inputs.slice(0, oldInputs.length)) ||
+      !isDeepStrictEqual(oldSources, sources.slice(0, oldSources.length)) ||
+      !isDeepStrictEqual(oldRevisions, scopedOutputRevisions.slice(0, oldRevisions.length))) return null;
+  const paths = new Set();
+  for (const [index, input] of additionalInputs.entries()) {
+    const { triggerId, outputPaths } = revisions[index];
+    const source = additionalSources[index];
+    if (input.kind !== 'trigger' || !input.human || input.context || input.note || input.triggerId !== triggerId ||
+        source.id !== triggerId || source.source !== 'local' || !Array.isArray(outputPaths) || !outputPaths.length) return null;
+    for (const path of outputPaths) paths.add(path);
+  }
+  return paths;
+}
 export class NativeInputs {
   constructor(store) { this.store = store; }
   history(runId) { return this.store.eventsByKind(runId, 'input_snapshot'); }
@@ -112,10 +139,16 @@ export class NativeInputs {
         'Record a requested checkpoint with checkpointStepId in collab_complete_computation. If asked to verify history, read its saved result using collab_history by stepId or eventId before accepting.',
       );
     }
-    const stale = this.store.getWorkItems(runId).filter(item => item.staleInput && !item.discarded)
-      .map(item => ({ retryOf: item.id }));
+    const work = this.store.getWorkItems(runId);
+    const stale = work.filter(item => item.staleInput && !item.discarded)
+      .map(item => ({ retryOf: item.id, ...(item.artifactDispatch ? { path: item.artifactDispatch.path } : {}) }));
+    const revalidated = work.filter(item => item.inputVersion === current.version &&
+      item.state === 'succeeded' && item.revalidatedFrom).map(item => item.artifactDispatch.path);
+    if (revalidated.length) {
+      instructions.push('Previously accepted outputs verified unchanged for this revision: ' + JSON.stringify(revalidated) + '. Keep these outputs and revise only the affected work.');
+    }
     if (stale.length) {
-      instructions.push('Invalidated work: ' + JSON.stringify(stale) + '. Retry the listed work on the current version with retryOf and assess the new result. Keep the old result as history.');
+      instructions.push('Invalidated work: ' + JSON.stringify(stale) + '. Retry on the current version using retryOf. For a listed path, use collab_delegate_sections with outputs. Assess the new result. Keep the old result as history.');
     }
     return instructions.join(' ');
   }

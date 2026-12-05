@@ -150,6 +150,15 @@ test('the panel treats changed output bytes as draft and appends only to the ver
   element('prompt').value = '改标题'
   await element('submit').onclick()
   assert.deepEqual(followed, { requestId: 'followup-fixture-1', prompt: '改标题', afterReplyId: 'actual-issued' })
+
+  delete row.ticket.ended
+  await element('refresh').onclick()
+  labels().find(node => node.textContent === '追加要求').onclick()
+  element('prompt').value = '只改网页标题'
+  const [scope] = nodes(element('revision-options')).filter(node => node.tag === 'input')
+  scope.checked = true
+  await element('submit').onclick()
+  assert.deepEqual(followed, { requestId: 'followup-fixture-1', prompt: '只改网页标题', outputPaths: ['index.html'] })
 })
 
 test('returns 403 for external origins, mismatched hosts and missing management headers', async () => {

@@ -31,3 +31,39 @@ export function summarizeCosts(calls, price) {
   return { priceId: price.id, currency: price.currency, amount: unknownCalls ? null : knownAmount,
     knownAmount, unknownCalls, reportedByCurrency, estimates, measurement: 'usage_based_estimate_not_bill' };
 }
+
+const priceKey = (provider, model) => JSON.stringify([provider, model]);
+
+/** Accept the rates alone or the rates section of the existing budget file. */
+export function usagePriceCatalog(input) {
+  const prices = Array.isArray(input) ? input : input?.prices;
+  if (!Array.isArray(prices)) throw new Error('Usage prices must be an array or an object with a prices array');
+  const catalog = new Map();
+  for (const entry of prices) {
+    const { id, currency, provider, model, source, perMillion } = entry ?? {};
+    if (![id, provider, model, source].every(value => typeof value === 'string' && value.trim()) ||
+        typeof currency !== 'string' || !/^[A-Z]{3}$/u.test(currency)) {
+      throw new Error('Usage prices require an ID, currency, provider, model and source');
+    }
+    const price = { id, currency, provider, model, source, perMillion: {
+      cacheHit: perMillion?.cacheHit, cacheMiss: perMillion?.cacheMiss,
+      cacheWrite: perMillion?.cacheWrite, output: perMillion?.output,
+    } };
+    estimateCallCost({ provider, model }, price);
+    const key = priceKey(provider, model);
+    if (catalog.has(key)) throw new Error('Duplicate usage prices for the same provider and model');
+    catalog.set(key, Object.freeze({ ...price, perMillion: Object.freeze(price.perMillion) }));
+  }
+  return catalog;
+}
+
+/** Record pricing offered by the host. Only the registered loopback route can supply a default zero rate. */
+export function captureUsagePricing(catalog, provider, model, registeredLoopback) {
+  const price = catalog.get(priceKey(provider, model));
+  if (price) return { basis: 'configured_usage_rates', price };
+  if (registeredLoopback !== true) return null;
+  return { basis: 'registered_loopback_route', price: {
+    id: 'llsa-loopback-metered-api-v1', currency: 'USD', provider, model, source: 'registered_llsa_loopback_adapter',
+    perMillion: { cacheHit: 0, cacheMiss: 0, cacheWrite: 0, output: 0 },
+  } };
+}
