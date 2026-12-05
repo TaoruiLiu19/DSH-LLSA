@@ -103,6 +103,9 @@ export const defersReadyCompletion = (requireCollaboration: boolean | undefined)
 
 /** How much of a worker report a status read returns; the ticket keeps the full text. */
 const SUMMARY_CHARS = 4000
+/** Longest a status read waits for the ticket to end, and how often it looks. */
+export const MAX_STATUS_WAIT_MS = 120_000
+const STATUS_POLL_MS = 500
 
 /**
  * Composition root of dsh-superagent that connects `Store`, `Setup`, `Engine`, `SourceRegistry`, `Effects`, `Outbox`, `Passes`, `Sessions`, `Settings`, `Prompts`, `DshExecutor`, and `MasterAssessor`.
@@ -323,8 +326,22 @@ export class Runtime extends Service implements SourceHost {
     const { files } = archiveWorkspace(directory, target, ticketId, now())
     if (files.length) this.ctx.logger.info('dsh-superagent delivered %d file(s) from %s to %s', files.length, directory, target)
   }
-  /** What one local work order did: its state, the worker's report, and the files already delivered. */
-  localTicketView(input: { ticketId?: string, triggerId?: string }) {
+  /**
+   * What one local work order did: its state, the worker's report, and the files already delivered.
+   *
+   * `waitMs` holds the call open until the ticket ends or the deadline passes. A work order takes minutes, and a
+   * conversation that only looks once reports "still running" and then ends its turn long before the result exists —
+   * which reads to the user as the work order never coming back.
+   */
+  async localTicketView(input: { ticketId?: string, triggerId?: string, waitMs?: number }) {
+    const deadline = Date.now() + Math.max(0, Math.min(input.waitMs ?? 0, MAX_STATUS_WAIT_MS))
+    for (;;) {
+      const view = this.ticketView(input)
+      if (!view || view.state === 'ended' || Date.now() >= deadline) return view
+      await new Promise(resolve => setTimeout(resolve, STATUS_POLL_MS))
+    }
+  }
+  private ticketView(input: { ticketId?: string, triggerId?: string }) {
     const { ticketId, triggerId } = input
     const ticket = ticketId ? this.store.tickets.get(ticketId)
       : triggerId ? this.store.tickets.list().find(item => item.origin.triggerIds.includes(triggerId))

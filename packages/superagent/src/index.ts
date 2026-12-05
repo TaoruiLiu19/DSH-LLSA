@@ -68,12 +68,13 @@ export async function apply(ctx: Context, config: DeploymentConfig): Promise<voi
     })
     tools?.register?.({
       name: 'llsa_ticket_status',
-      description: 'Read one local DSH-LLSA work order by ticketId or triggerId: whether it ended, the worker report summary, and the files already delivered. Use it to report progress and results in the conversation itself.',
+      description: 'Read one local DSH-LLSA work order by ticketId or triggerId: whether it ended, the worker report summary, the delivered files and what it consumed. Pass waitMs to hold the read until the ticket ends, so the result is reported in this turn instead of "submitted, still running".',
       parameters: {
         type: 'object',
         properties: {
           ticketId: { type: 'string', description: 'Ticket id returned by llsa_start_ticket.' },
           triggerId: { type: 'string', description: 'Trigger id returned by llsa_start_ticket, when the ticket id is unknown.' },
+          waitMs: { type: 'integer', minimum: 0, maximum: 120000, description: 'Wait up to this long for the ticket to end before answering; at most 120000. Repeat the call while it is still running.' },
         },
         additionalProperties: false,
       },
@@ -81,7 +82,7 @@ export async function apply(ctx: Context, config: DeploymentConfig): Promise<voi
         schema: { type: 'object', additionalProperties: true },
         render: (_args: unknown, value: unknown) => [{ type: 'text', text: JSON.stringify(value) }],
       },
-      execute: async (args: { ticketId?: string; triggerId?: string }) => runtime.localTicketView(args) ?? { found: false },
+      execute: async (args: { ticketId?: string; triggerId?: string; waitMs?: number }) => runtime.localTicketView(args) ?? { found: false },
     })
   }
   ctx.logger.info(runtime.configured() ? 'dsh-superagent ready; the Superagent sidebar entry opens the management panel' : `dsh-superagent is waiting for setup: ${runtime.setupProblem?.detail ?? ''}`)

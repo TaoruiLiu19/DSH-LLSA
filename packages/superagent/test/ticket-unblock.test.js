@@ -71,3 +71,24 @@ test('a submitted trigger resolves to the ticket a later pass creates', async ()
   pumps = 0
   assert.equal(await Runtime.prototype.ticketForTrigger.call(host(() => []), 'local-missing'), undefined)
 })
+
+// A work order takes minutes; a conversation that looks once reports "still running" and ends its turn before the
+// result exists, which reads as the work order never coming back. The read can hold until the ticket ends.
+test('a status read can wait for the ticket to end', async () => {
+  let calls = 0
+  const host = { ticketView: () => ({ state: ++calls >= 2 ? 'ended' : 'running' }) }
+  const waited = await Runtime.prototype.localTicketView.call(host, { ticketId: 't', waitMs: 5000 })
+  assert.equal(waited.state, 'ended')
+  assert.equal(calls, 2)
+
+  // Without waitMs it answers at once, so a plain progress read never blocks.
+  calls = 0
+  const immediate = await Runtime.prototype.localTicketView.call(host, { ticketId: 't' })
+  assert.equal(immediate.state, 'running')
+  assert.equal(calls, 1)
+
+  // A ticket that never ends releases the caller at the deadline instead of hanging.
+  const stuck = { ticketView: () => ({ state: 'running' }) }
+  assert.equal((await Runtime.prototype.localTicketView.call(stuck, { ticketId: 't', waitMs: 50 })).state, 'running')
+})
+
