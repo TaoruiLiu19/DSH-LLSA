@@ -171,7 +171,9 @@ DSH 和 Codex 都按 LeanLink 协议保存版本化工单、简短结果和原�
 npm run estimate -- "对照两份记录，按条给出差异与出处" --output-per-call 600
 ```
 
-**跑之后查回执。** 在已完成本机认证的 Harness 浏览器中，访问同一站点的 `/collab/api/runs/<runId>/usage.json`。可从 `/collab/api/runs` 找到工单的运行 ID。文件逐次列出已记录用量、价格快照及缓存读入、未命中读入、缓存写入和输出的估算分项。`estimated` 表示估算所需数据齐全，`partial` 表示部分用量缺失，`unpriced` 表示缺少可用的价格快照。该文件仅覆盖所选 run，单独记录的共享协调调用需另外归属。要让新调用留有价格快照，使用 [费率配置样例](examples/money-policy.example.json) 并通过 `DSH_LLSA_MONEY_POLICY` 指向本机配置，重启后开始新的试验。
+**跑之后查回执。** 在已完成本机认证的 Harness 浏览器中，访问同一站点的 `/collab/api/runs/<runId>/usage.json`。可从 `/collab/api/runs` 找到工单的运行 ID。文件逐次列出已记录用量、价格快照及缓存读入、未命中读入、缓存写入和输出的估算分项。`estimated` 表示估算所需数据齐全，`partial` 表示部分用量缺失，`unpriced` 表示缺少可用的价格快照。该文件仅覆盖所选 run，单独记录的共享协调调用需另外归属。
+
+用实际费率填写 [费率配置样例](examples/money-policy.example.json) 中的 `prices`，设置 `DSH_LLSA_USAGE_PRICES` 指向该文件后重启。插件在每次新请求发出前保存费率，估费模式无需开启预算限额。`DSH_LLSA_MONEY_POLICY` 可单独设置预算。已注册的本地回环模型默认按零远程 API 单价估算，本机算力和代理上游的费用由使用方另外核算。缺少用量的本地请求仍标记为 `partial`。
 
 **对比你自己的任务。** 使用 [自定义基准模板](bench/custom/README.md)，对匹配的成品按同一规则打分，并生成费用、协作税和完成度表。
 

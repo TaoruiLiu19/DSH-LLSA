@@ -7,6 +7,7 @@ import { key, liveTicket, threadKey, type AssessmentOutcome, type Candidate, typ
 import type { Store } from './store.ts'
 import type { SourceKind } from '../sources/kind.ts'
 import { MAX_LOCAL_WORKSPACE_FILE_BYTES, stageLocalArtifact, validateArtifactPaths, type LocalArtifactReceipt } from './local-artifacts.ts'
+import { ArtifactChecks } from './artifact-rules.ts'
 
 export const WEB_CONSULTATION_PROTOCOL = 1
 export const MAX_LOCAL_WORKSPACE_BYTES = 512 * 1024
@@ -24,11 +25,14 @@ const WorkspaceFiles = z.array(z.object({
     MAX_LOCAL_WORKSPACE_BYTES, 'Use up to 512 KiB of workspace files in total')
 type WorkspaceFiles = z.infer<typeof WorkspaceFiles>
 
-const ArtifactContract = z.object({ files: ArtifactPaths, inputs: ArtifactPaths.optional() }).strict().refine(({ files, inputs }) => {
+const ArtifactContract = z.object({ files: ArtifactPaths, inputs: ArtifactPaths.optional(), checks: ArtifactChecks.optional() })
+  .strict().refine(({ files, inputs }) => {
   const paths = [...files, ...(inputs ?? [])].map(path => path.toLowerCase()).sort()
   return paths.every((path, index) => index === 0 || (path !== paths[index - 1] &&
     !paths.slice(0, index).some(parent => path.startsWith(parent + '/'))))
 }, 'Workspace input and output paths must be separate')
+  .refine(({ files, checks }) => !checks || checks.every(rule => files.includes(rule.path)),
+    'Structural checks must target declared output files')
 
 export function localArtifactContract(trigger: Trigger | undefined) {
   if (!trigger || trigger.source !== 'local' || trigger.actor.source !== 'local' || trigger.actor.id !== 'owner' ||
@@ -43,6 +47,7 @@ export const LocalTaskSchema = z.object({
   outputFormat: z.enum(['text', 'json']).default('text'),
   artifactFiles: ArtifactPaths.optional(),
   artifactInputs: ArtifactPaths.optional(),
+  artifactChecks: ArtifactChecks.optional(),
   workspaceFiles: WorkspaceFiles.optional(),
   /** Absolute directory the worker should run in, so its files land where the requester expects them. */
   directory: z.string().trim().min(1).max(4096).optional(),
@@ -55,8 +60,9 @@ export const LocalTaskSchema = z.object({
 }).strict().refine(input => input.browserAdvice === undefined || input.webConsultationEnabled === true,
   { path: ['browserAdvice'], message: 'Browser advice requires web consultation opt-in' })
   .refine(input => input.artifactFiles ? input.outputFormat === 'text' &&
-    ArtifactContract.safeParse({ files: input.artifactFiles, inputs: input.artifactInputs }).success : input.artifactInputs === undefined,
-  { path: ['artifactFiles'], message: 'Workspace files require text delivery and separate input and output paths' })
+    ArtifactContract.safeParse({ files: input.artifactFiles, inputs: input.artifactInputs, checks: input.artifactChecks }).success
+    : input.artifactInputs === undefined && input.artifactChecks === undefined,
+  { path: ['artifactFiles'], message: 'Workspace files require text delivery, separate input and output paths, and checks for declared outputs only' })
   .refine(input => !input.workspaceFiles || !!input.artifactFiles && input.workspaceFiles.every(file =>
     input.artifactFiles?.includes(file.path) || input.artifactInputs?.includes(file.path)),
   { path: ['workspaceFiles'], message: 'Declare every uploaded path in artifactFiles or artifactInputs' })
@@ -66,6 +72,7 @@ export class LocalTaskConflict extends Error {}
 export class LocalTaskWebUnavailable extends Error {}
 const LocalAppendSchema = z.object({ requestId: LocalRequestId, prompt: LocalPrompt,
   afterReplyId: z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9._:-]{0,199}$/).optional(),
+  outputPaths: ArtifactPaths.optional(),
 }).strict()
 export type LocalAppendInput = z.input<typeof LocalAppendSchema>
 
@@ -79,9 +86,16 @@ export function localAppendTarget(trigger: Trigger): string | undefined {
       typeof requestId === 'string' && trigger.id === appendId(localAppend, requestId)) return localAppend
 }
 
+/** Only the validated, owner-originated follow-up can scope a revision. */
+export function localOutputRevision(trigger: Trigger, ticketId: string): string[] | undefined {
+  if (localAppendTarget(trigger) !== ticketId || trigger.meta.localAppendAfterReplyId !== undefined) return undefined
+  const paths = ArtifactPaths.safeParse(trigger.meta.localAppendOutputPaths)
+  return paths.success ? paths.data : undefined
+}
+
 export function localAppendTrigger(ticketId: string, input: unknown, store: Pick<Store, 'tickets' | 'threads' | 'triggers'>,
   isCurrentIssuedReply?: (ticket: Ticket, replyId: string) => boolean): Trigger {
-  const { requestId, prompt, afterReplyId } = LocalAppendSchema.parse(input)
+  const { requestId, prompt, afterReplyId, outputPaths } = LocalAppendSchema.parse(input)
   const ticket = store.tickets.get(ticketId)
   const original = ticket && store.triggers.get(ticket.origin.triggerId)
   const channel = original?.channel
@@ -94,7 +108,8 @@ export function localAppendTrigger(ticketId: string, input: unknown, store: Pick
   const id = appendId(ticketId, requestId)
   const prior = store.triggers.get(id)
   if (prior) {
-    if (prior.text !== prompt || localAppendTarget(prior) !== ticketId || prior.meta.localAppendAfterReplyId !== afterReplyId) {
+    if (prior.text !== prompt || localAppendTarget(prior) !== ticketId || prior.meta.localAppendAfterReplyId !== afterReplyId ||
+        !isDeepStrictEqual(localOutputRevision(prior, ticketId), outputPaths)) {
       throw new LocalTaskConflict('Local follow-up requestId reused with different content')
     }
     return prior
@@ -104,6 +119,11 @@ export function localAppendTrigger(ticketId: string, input: unknown, store: Pick
   if ((!liveTicket(ticket) && !completed) ||
       subscription?.subscriptions.length !== 1 || subscription.subscriptions[0] !== ticketId ||
       subscription.context?.includes(ticketId)) throw new LocalTaskConflict('The ticket cannot receive an exclusive local follow-up')
+  if (outputPaths) {
+    const contract = localArtifactContract(original)
+    if (!liveTicket(ticket) || afterReplyId !== undefined || !contract || outputPaths.some(path => !contract.files.includes(path)))
+      throw new LocalTaskConflict('A scoped revision requires an active ticket and declared output paths')
+  }
   if (afterReplyId !== undefined) {
     // The predecessor can be consumed only once, including while a paused Engine has not resumed the ticket yet.
     const consumed = ticket.inputs.some(input => {
@@ -118,6 +138,7 @@ export function localAppendTrigger(ticketId: string, input: unknown, store: Pick
   return { id, source: 'local', threads: [thread], actor: original.actor, human: true, addressed: 'direct',
     at: new Date().toISOString(), text: prompt, channel,
     meta: { requestId, localAppend: ticketId, outputFormat: original.meta.outputFormat ?? 'text',
+      ...(outputPaths ? { localAppendOutputPaths: outputPaths } : {}),
       ...(afterReplyId !== undefined ? { localAppendAfterReplyId: afterReplyId } : {}) } }
 }
 
@@ -163,11 +184,12 @@ function workspaceManifest(files: WorkspaceFiles): LocalArtifactReceipt[] {
 
 export function localTaskSubmission(input: unknown, store: Pick<Store, 'triggers'>, webCollaboration: boolean) {
   const { requestId, prompt, outputFormat, directRoute, webConsultationEnabled, browserAdvice,
-    artifactFiles, artifactInputs, workspaceFiles, directory } = LocalTaskSchema.parse(input)
+    artifactFiles, artifactInputs, artifactChecks, workspaceFiles, directory } = LocalTaskSchema.parse(input)
   // A relative path would resolve against the host process, which is not the directory the requester meant.
   if (directory !== undefined && !isAbsolute(directory)) throw new LocalTaskConflict('The work directory must be an absolute path')
   const workspaceDirectory = directory === undefined ? undefined : normalize(directory)
-  const contract = artifactFiles ? { files: artifactFiles, ...(artifactInputs ? { inputs: artifactInputs } : {}) } : undefined
+  const contract = artifactFiles ? { files: artifactFiles, ...(artifactInputs ? { inputs: artifactInputs } : {}),
+    ...(artifactChecks ? { checks: artifactChecks } : {}) } : undefined
   const manifest = workspaceFiles && workspaceManifest(workspaceFiles)
   if (webConsultationEnabled && !webCollaboration) throw new LocalTaskWebUnavailable('Web collaboration is disabled on this host')
   const id = `local-${key(requestId)}`

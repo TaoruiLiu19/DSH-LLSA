@@ -380,6 +380,50 @@ export class CollaborationStore {
     this.db.prepare(`INSERT INTO ${table}(id,run_id,data) VALUES (?,?,?) ON CONFLICT(run_id,id) DO UPDATE SET data=excluded.data`).run(id,input.runId,json(data)); return data;
   }
   saveWorkItem(input) { return this.#saveProjection('work_items',input,'workItemId'); }
+  planArtifactBatch(plans, batch) {
+    return this.#tx(() => {
+      const known = this.getWorkItems(batch.runId);
+      for (const { item, agent, event } of plans) {
+        const prior = known.find(row => row.artifactDispatch?.path === item.artifactDispatch.path);
+        if (prior?.attemptId !== event.payload.retryOfAttemptId) {
+          fail('DUPLICATE_ARTIFACT_OUTPUT', 'The output owner changed while preparing the batch');
+        }
+        this.saveWorkItem(item);
+        this.#append(event);
+        this.saveAgent(agent);
+      }
+      return this.#append(batch);
+    });
+  }
+  commitArtifactAssessment(item, payload) {
+    return this.#tx(() => {
+      const current = this.getWorkItems(item.runId).find(row => row.id === item.id);
+      if (current?.attemptId !== item.attemptId || current.state !== 'submitted' ||
+          current.staleInput || current.resultEventId !== item.resultEventId) {
+        fail('STALE_RESULT', 'The staged output changed before its acceptance could be recorded');
+      }
+      const event = this.#append({ runId: item.runId, stepId: item.id, attemptId: item.attemptId,
+        kind: 'result_assessment', parents: [item.resultEventId], payload });
+      this.saveWorkItem({ ...item, state: 'succeeded', verificationEventId: event.id });
+      return event;
+    });
+  }
+  revalidateArtifactAssessment(item, inputVersion, previousAssessment) {
+    return this.#tx(() => {
+      const current = this.getWorkItems(item.runId).find(row => row.id === item.id);
+      if (current?.attemptId !== item.attemptId || current.state !== 'succeeded' || current.staleInput ||
+          current.inputVersion !== item.inputVersion || current.verificationEventId !== previousAssessment.id) {
+        fail('STALE_RESULT', 'The previously accepted output changed during scoped revalidation');
+      }
+      const event = this.#append({ runId: item.runId, stepId: item.id, attemptId: item.attemptId,
+        kind: 'result_assessment', parents: [item.resultEventId, previousAssessment.id], payload: {
+          accepted: true, reason: 'Previously accepted output verified unchanged across a scoped owner revision',
+          provenance: 'host_revalidation', actorId: item.parentId, resultEventId: item.resultEventId,
+          workspaceArtifact: previousAssessment.payload.workspaceArtifact, inputVersion, previousInputVersion: item.inputVersion,
+        } });
+      return this.saveWorkItem({ ...item, inputVersion, revalidatedFrom: item.inputVersion, verificationEventId: event.id });
+    });
+  }
   submitHostCsvWorkItem(item, { receipt, result, artifactRef, outputRefs }) {
     const { runId, id: stepId, attemptId } = item;
     const scope = { runId, stepId, attemptId };

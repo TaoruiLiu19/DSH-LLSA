@@ -3,7 +3,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { ProtocolRegistry, selectEncoding, decodePacket, renderChinese, projectInput } from './protocol.js';
 import { VERIFICATION_SCOPE, normalizeContract, canonicalHash, executeComputation, resultMismatches } from './computation.js';
 import { normalizeQualityEvidence, MIN_EVIDENCE_SAMPLES, TASK_TYPES } from './encoding-policy.js';
-import { NativeInputs } from './native-inputs.js';
+import { NativeInputs, scopedOutputChanges } from './native-inputs.js';
 import { isSharedCoordinatorRun, summarizeAccounting } from './accounting.js';
 import { MoneyBudget } from './money-budget.js';
 import { exportRunUsage } from './usage-export.js';
@@ -16,6 +16,10 @@ import { MANAGED_CHILD_GUIDANCE } from './text-assets.js';
 import { eligibleObservation } from './tool-observation.js';
 
 /** @typedef {import('./types.js').JsonValue} JsonValue */
+/** @typedef {{signal?: AbortSignal, deferSchedule?: boolean,
+ * sectionDispatch?: {selector:string,title:string,sourceId:string|null,startByte:number,endByte:number},
+ * artifactDispatch?: {path:string,selector:string,priorSha256:string|null},
+ * sectionLookup?: {inputRef:string,title:string,lookup:ReturnType<typeof normalizeSectionLookup>}|null}} DelegationOptions */
 /**
  * @typedef {object} ManagerOptions
  * @property {import('./store.js').CollaborationStore} store
@@ -48,6 +52,7 @@ const WRITERS = new Set(['implementer', 'tester']);
 const RETRYABLE = new Set(['failed', 'cancelled', 'unknown', 'rejected']);
 const INLINE_EVIDENCE_LIMIT = 4096;
 export const SECTION_DELEGATION_LIMITS = Object.freeze({ sections: 12, selector: 160, objective: 480, rules: 4, rule: 240 });
+export const ARTIFACT_DELEGATION_LIMITS = Object.freeze({ outputs: 12, path: 180, inputRefs: 4, bytes: 20 * 1024 });
 const WHOLE_TASK_OBJECTIVE = 'Execute or check the requested result using the bound complete input snapshot, including later corrections and constraints. You are the execution child: coordination, acknowledgements and acceptance belong to the parent; do not create agents. Preserve the exact requested output format. For a specified JSON object, publish that object itself as the final result, without wrappers, repeated field checklists or extra metadata. Record separately any intermediate checkpoint explicitly requested and evidence needed to support actual actions; do not invent test success. The parent independently verifies and accepts the result.';
 const isWholeTask = item => item.wholeTask === true || item.objective === WHOLE_TASK_OBJECTIVE;
 const evidenceDecoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
@@ -75,6 +80,7 @@ export class CollaborationManager {
     if (!Number.isSafeInteger(minEvidenceSamples) || minEvidenceSamples < MIN_EVIDENCE_SAMPLES) fail('INVALID_ARGUMENT', 'Encoding evidence requires at least five samples');
     this.minEvidenceSamples = minEvidenceSamples;
     this.bindings = new Map(); this.handles = new Map(); this.pending = new Map(); this.finalEvents = new Map(); this.held = new Set(); this.reservations = new Map(); this.bridge = null; this.closing = false;
+    this.recoverableReady = new Map();
     this.toolPolicies = new Map();
     this.coordinatorBoundaries = new Map();
     this.moneyHolds = new Set();
@@ -86,8 +92,12 @@ export class CollaborationManager {
     if (!Number.isSafeInteger(closeTimeoutMs) || closeTimeoutMs < 1) fail('INVALID_ARGUMENT', 'closeTimeoutMs must be a positive safe integer');
     this.closeTimeoutMs = closeTimeoutMs;
     for (const run of store.listRuns()) {
+      const plans = new Map();
+      const dispatched = new Set();
       for (const agent of store.getAgents(run.id)) this.bindings.set(agent.id, agent);
       for (const event of this.#events(run.id)) {
+        if (event.kind === 'work_planned') plans.set(event.attemptId, event.payload);
+        if (event.kind === 'delegation_input' || event.kind === 'activation_settled') dispatched.add(event.attemptId);
         if (event.kind === 'run_limits') this.runLimits.set(run.id, event.payload);
         if (event.kind === 'csv_workflow_policy') this.csvPolicy.set(run.id, event.payload.enabled === true);
         if (event.kind === 'dispatch_hold') event.payload.paused ? this.held.add(run.id) : this.held.delete(run.id);
@@ -108,9 +118,19 @@ export class CollaborationManager {
             tokenAdmission: request.tokenAdmission });
         } else this.held.add(run.id); // No bound for an unaccounted historical request: do not silently grant more work.
       }
-      for (const item of store.getWorkItems(run.id)) if (ACTIVE.has(item.state)) {
-        store.saveWorkItem({ ...item, state: 'unknown', recovery: 'Previous process ended; inspect actual DSH and tool state before retry.' });
-        store.appendEvent({ runId: run.id, stepId: item.id, attemptId: item.attemptId, kind: 'recovery_required', payload: { state: 'unknown', previousState: item.state } });
+      for (const item of store.getWorkItems(run.id)) {
+        if (ACTIVE.has(item.state) || (item.state === 'ready' && dispatched.has(item.attemptId))) {
+          store.saveWorkItem({ ...item, state: 'unknown', recovery: 'Previous process ended; inspect actual DSH and tool state before retry.' });
+          store.appendEvent({ runId: run.id, stepId: item.id, attemptId: item.attemptId, kind: 'recovery_required', payload: { state: 'unknown', previousState: item.state } });
+          continue;
+        }
+        const plan = plans.get(item.attemptId);
+        if (item.state !== 'ready' || !item.childId || item.sectionDispatch || item.artifactDispatch ||
+            plan?.id !== item.id || plan.childId !== item.childId ||
+            plan.parentId !== item.parentId || plan.inputVersion !== item.inputVersion) continue;
+        const candidates = this.recoverableReady.get(run.id) ?? new Map();
+        candidates.set(item.id, item.attemptId);
+        this.recoverableReady.set(run.id, candidates);
       }
     }
   }
@@ -197,11 +217,16 @@ export class CollaborationManager {
     }
     return { enabled };
   }
-  /** Persist before issuing handles; old accepted results never satisfy new task inputs. */
+  /** Persist the complete version before checking the evidence for any old work. */
   syncNativeInput(runId, snapshot) {
     const current = this.nativeInputs.register(runId, snapshot);
-    for (const item of this.store.getWorkItems(runId)) {
-      if (item.inputVersion === current.version || item.staleInput) continue;
+    const previous = this.nativeInputs.history(runId).at(-2)?.payload;
+    const items = this.store.getWorkItems(runId);
+    const candidates = items.filter(item => item.inputVersion === previous?.version && !item.staleInput &&
+      item.state === 'succeeded' && item.artifactDispatch && item.evidenceScope === 'assigned' && !item.dependsOn.length);
+    const revalidated = candidates.length ? this.#revalidateScopedOutputs(runId, snapshot, current, previous, candidates) : new Set();
+    for (const item of items) {
+      if (item.inputVersion === current.version || item.staleInput || revalidated.has(item.id)) continue;
       this.store.saveWorkItem({ ...item, state: 'rejected', staleInput: true });
       if (item.childId) this.hud.accept(runId,{kind:'agent.cancel',agentId:item.childId,reason:'input_invalidated',at:new Date().toISOString()});
       this.store.appendEvent({ runId, stepId: item.id, attemptId: item.attemptId, kind: 'input_invalidated',
@@ -213,6 +238,46 @@ export class CollaborationManager {
       if (handle) Promise.resolve().then(() => handle.dispose()).catch(error => { this.lastError = error.message; });
     }
     return current;
+  }
+
+  #revalidateScopedOutputs(runId, snapshot, current, previous, candidates) {
+    const verified = new Set();
+    const run = this.store.getRun(runId);
+    let changed, evidence, paths;
+    try {
+      changed = scopedOutputChanges(JSON.parse(this.store.readArtifact(previous.artifactRef).toString('utf8')), JSON.parse(snapshot.text));
+      if (!changed) return verified;
+      const scope = this.bridge?.localArtifactWorkspace?.(run.ticketId);
+      // The previous receipt does not describe mutable workspace inputs. Restrict reuse to explicitly assigned immutable refs.
+      if (!scope || scope.inputs?.length || [...changed].some(path => !scope.files.includes(path))) return verified;
+      paths = scope.files;
+      evidence = this.bridge.localArtifactEvidence(run.ticketId);
+    } catch {
+      return verified;
+    }
+    const files = new Map(evidence.files.map(file => [file.path, file]));
+    const issues = new Set(evidence.structuralChecks?.issues?.map(issue => issue.path));
+    const sourceRefs = input => new Set([...(input.sections ?? []), ...(input.tables ?? [])].map(row => row.artifactRef));
+    const oldRefs = sourceRefs(previous), newRefs = sourceRefs(current);
+    for (const item of candidates) {
+      const { path } = item.artifactDispatch;
+      if (changed.has(path) || !paths.includes(path) || issues.has(path) || item.parentId !== run.rootSessionId ||
+          !item.inputRefs.every(ref => oldRefs.has(ref) && newRefs.has(ref))) continue;
+      const assessment = this.store.getEvent(item.verificationEventId);
+      const final = this.store.getEvent(item.resultEventId);
+      const saved = assessment?.payload.workspaceArtifact;
+      const live = files.get(path);
+      if (assessment?.kind !== 'result_assessment' || assessment.runId !== runId || assessment.stepId !== item.id ||
+          assessment.attemptId !== item.attemptId || assessment.payload.actorId !== item.parentId ||
+          !assessment.payload.accepted || assessment.payload.resultEventId !== final?.id ||
+          final?.kind !== 'final_result' || final.runId !== runId || final.attemptId !== item.attemptId ||
+          final.payload.actorId !== item.childId || final.payload.provenance !== 'host_staged_artifact' ||
+          !saved || !live || saved.path !== path || saved.sha256 !== live.sha256 || saved.bytes !== live.bytes ||
+          final.payload.artifactRef !== `sha256:${saved.sha256}`) continue;
+      this.store.revalidateArtifactAssessment(item, current.version, assessment);
+      verified.add(item.id);
+    }
+    return verified;
   }
   isCurrentInput(item) {
     const current = this.nativeInputs.current(item.runId);
@@ -239,6 +304,10 @@ export class CollaborationManager {
     const binding = this.bindings.get(sessionId);
     return Boolean(binding?.parentId && this.#item(binding.runId, binding.workItemId).evidenceScope === 'assigned');
   }
+  isArtifactChild(sessionId) {
+    const binding = this.bindings.get(sessionId);
+    return Boolean(binding?.parentId && this.#item(binding.runId, binding.workItemId).artifactDispatch);
+  }
   #paidChildRoute() {
     if (this.backend?.canStartFree?.() === true) return false;
     if (!this.allowPaidManagedChildren) {
@@ -255,10 +324,14 @@ export class CollaborationManager {
         !!this.backend && (this.allowPaidManagedChildren || this.backend.canStartFree?.() === true);
     }
     if (toolName === 'collab_delegate_sections') {
-      return !!binding && !binding.parentId && !!this.nativeInputs.current(binding.runId)?.sections?.length;
+      return !!binding && !binding.parentId &&
+        (!!this.nativeInputs.current(binding.runId)?.sections?.length || this.#canDelegateArtifacts(binding));
     }
     if (toolName === 'collab_accept_sections') {
-      return this.groupSectionResults && !!binding && !binding.parentId && !!this.nativeInputs.current(binding.runId)?.sections?.length;
+      if (!this.groupSectionResults || !binding || binding.parentId) return false;
+      const input = this.nativeInputs.current(binding.runId);
+      return !!input && (!!input.sections?.length || this.store.eventsByKind(binding.runId, 'section_batch_planned')
+        .some(batch => batch.payload.artifactOutputs && batch.payload.parentId === sessionId && batch.payload.inputVersion === input.version));
     }
     const item = binding?.workItemId ? this.store.getWorkItems(binding.runId).find(work => work.id === binding.workItemId) : null;
     if (item?.evidenceScope === 'assigned' && ['collab_consult_web', 'collab_csv_workflow'].includes(toolName)) return false;
@@ -289,10 +362,20 @@ export class CollaborationManager {
     }
     return true;
   }
+  #canDelegateArtifacts(binding) {
+    if (!this.groupSectionResults || !this.isNativeTicketRoot(binding.id) ||
+        !this.nativeInputs.current(binding.runId) || !this.backend ||
+        (!this.allowPaidManagedChildren && this.backend.canStartFree?.() !== true) ||
+        typeof this.bridge?.writeDelegatedArtifact !== 'function' || typeof this.bridge.localArtifactEvidence !== 'function') return false;
+    const run = this.store.getRun(binding.runId);
+    const row = this.bridge.snapshot(run.ticketId).tickets[0];
+    return !!row && !row.ticket.ended && row.assignmentId === run.assignmentId && row.workerSessionId === binding.id &&
+      !!this.bridge.localArtifactWorkspace?.(run.ticketId)?.files?.length;
+  }
   authorize(sessionId, runId) { const b = this.bindings.get(sessionId); if (!b || b.runId !== runId) fail('FORBIDDEN', 'Agent is not bound to this run'); return b; }
   #saveAgent(agent) { this.store.saveAgent(agent); this.bindings.set(agent.id, agent); this.hud.register(agent); return agent; }
   #item(runId, id) { const item = this.store.getWorkItems(runId).find(x => x.id === id); if (!item) fail('NOT_FOUND', 'Unknown work item'); return item; }
-  #current(binding) { if (!binding.workItemId) return null; const item = this.#item(binding.runId, binding.workItemId); if (item.attemptId !== binding.attemptId) fail('STALE_ATTEMPT', 'Old activation cannot update the current attempt'); if (!this.isCurrentInput(item)) fail('STALE_INPUT', 'Task inputs changed; retry against the current input version'); return item; }
+  #current(binding) { if (!binding.workItemId) return null; const item = this.#item(binding.runId, binding.workItemId); if (item.attemptId !== binding.attemptId || item.revalidatedFrom) fail('STALE_ATTEMPT', 'Old activation cannot update the current attempt'); if (!this.isCurrentInput(item)) fail('STALE_INPUT', 'Task inputs changed; retry against the current input version'); return item; }
   #event(binding, stepId, kind, payload, parents = []) {
     this.#current(binding);
     return this.store.appendEvent({ runId: binding.runId, stepId, attemptId: binding.attemptId ?? 'root', kind, payload: { ...copy(payload), actorId: binding.id }, parents });
@@ -392,7 +475,7 @@ export class CollaborationManager {
       taskType, ...(payload && !Array.isArray(payload)&&Array.isArray(payload.result)?{bodyField:'result'}:{}),qualityEvidence: this.qualityEvidence, minEvidenceSamples: this.minEvidenceSamples });
   }
   /** @param {string} sessionId @param {{stepId?: string, result: JsonValue, final?: boolean, parents?: string[], receiptId?: string}} options */
-  publish(sessionId, { stepId, result, final = false, parents = [], receiptId }) {
+  publish(sessionId, { stepId, result, final = false, parents = [], receiptId }, callId = undefined) {
     const binding = this.bindings.get(sessionId); if (!binding) fail('FORBIDDEN', 'No managed run');
     if (final && this.isNativeTicketRoot(sessionId)) {
       fail('NATIVE_REPORT_REQUIRED', 'Native Superagent ticket workers may publish evidence checkpoints with final=false only. Fix and rerun failed checks, then use orchestrator_report for formal delivery. This call did not archive or submit a result.');
@@ -400,6 +483,35 @@ export class CollaborationManager {
     const item = this.#current(binding);
     const existingFinal = this.finalEvents.get(sessionId);
     if (final && existingFinal?.runId === binding.runId && existingFinal.attemptId === (binding.attemptId ?? 'root')) fail('ALREADY_SUBMITTED', 'Final result already submitted');
+    if (item?.artifactDispatch) {
+      if (!final || !['starting', 'running'].includes(item.state)) fail('INVALID_ARTIFACT_OUTPUT', 'Use a final on the current running draft attempt');
+      const { path } = item.artifactDispatch;
+      const rejections = this.#artifactRejections(item);
+      const previous = rejections.at(1) ?? (callId && rejections.find(event => event.payload.callId === callId));
+      if (previous) return this.#artifactRejectionResult(previous);
+      if (typeof result !== 'object' || !result || Array.isArray(result)
+          || Object.keys(result).some(key => !['content', 'summary'].includes(key))
+          || typeof result.content !== 'string' || !result.content.trim() || !result.content.isWellFormed()
+          || result.content.includes('\u0000') || Buffer.byteLength(result.content) > ARTIFACT_DELEGATION_LIMITS.bytes
+          || (result.summary !== undefined && (typeof result.summary !== 'string' || result.summary.length > 280))) {
+        return this.#rejectArtifact(binding, item, [{ path, code: 'invalid_text_result',
+          message: 'Supply nonempty UTF-8 content up to 20 KiB and an optional summary up to 280 characters.' }], rejections, callId);
+      }
+      if (typeof this.bridge?.validateDelegatedArtifact === 'function') {
+        const run = this.store.getRun(item.runId);
+        const issues = this.bridge.validateDelegatedArtifact({ ticketId: run.ticketId, assignmentId: run.assignmentId,
+          workerSessionId: item.parentId, inputVersion: item.inputVersion, path, content: result.content });
+        if (issues.length) return this.#rejectArtifact(binding, item, issues, rejections, callId);
+      }
+      const artifact = this.store.putArtifact(result.content, { mediaType: 'text/plain; charset=utf-8' });
+      const receipt = { path, bytes: artifact.bytes, sha256: artifact.sha256, artifactRef: artifact.id };
+      const event = this.#event(binding, stepId || item.id, 'final_result', {
+        result: { ...receipt, ...(typeof result.summary === 'string' ? { summary: result.summary.trim() } : {}) }, artifactRef: artifact.id,
+        provenance: 'host_staged_artifact', final: true,
+      }, parents);
+      this.finalEvents.set(sessionId, event);
+      return { eventId: event.id, stepId: event.stepId, runId: binding.runId, artifactRef: artifact.id, submitted: true };
+    }
     const artifact = this.store.putArtifact(JSON.stringify(result), { mediaType: 'application/json' });
     let verification;
     if (item?.computation || item?.sectionLookup) {
@@ -421,6 +533,20 @@ export class CollaborationManager {
       this.webPending.get(sessionId)?.abort();
     }
     return { eventId: event.id, stepId: event.stepId, runId: binding.runId, artifactRef: artifact.id, submitted: true, ...(verification ? { verification } : {}) };
+  }
+  #artifactRejections(item) {
+    return this.store.eventsByKind(item.runId, 'validation_failed').filter(event => event.stepId === item.id &&
+      event.attemptId === item.attemptId && event.payload.provenance === 'host_artifact_checks');
+  }
+  #rejectArtifact(binding, item, issues, prior, callId) {
+    const event = this.#event(binding, item.id, 'validation_failed', {
+      provenance: 'host_artifact_checks', issues, retry: prior.length === 0, ...(callId ? { callId } : {}),
+    });
+    return this.#artifactRejectionResult(event);
+  }
+  #artifactRejectionResult(event) {
+    return { eventId: event.id, stepId: event.stepId, runId: event.runId, submitted: false,
+      validation: 'artifact_checks_failed', retry: event.payload.retry, issues: event.payload.issues };
   }
   #boundContract(item) {
     // The append-only task definition is authoritative; work-item rows are mutable projections.
@@ -629,7 +755,33 @@ export class CollaborationManager {
     return this.delegate(parent, { objective, dependsOn, retryOf, inputRefs: batch.sources.map(source => source.inputRef),
       csvWorkflow: batch }, options);
   }
-  workStatus(item) {
+  #dependencyAccepted(dependency, inputVersion) {
+    return dependency?.state === 'succeeded' && !dependency.staleInput && !dependency.discarded &&
+      (dependency.inputVersion ?? null) === (inputVersion ?? null);
+  }
+  #dependencyBlockers(item, workItems) {
+    const byId = new Map(workItems.map(work => [work.id, work]));
+    const pending = item.dependsOn.filter(id => !this.#dependencyAccepted(byId.get(id), item.inputVersion));
+    if (!pending.length) return [];
+    const visited = new Set([item.id]);
+    const blockers = [];
+    for (const id of pending) {
+      if (visited.has(id)) continue;
+      visited.add(id);
+      const dependency = byId.get(id);
+      const reason = !dependency ? 'missing'
+        : dependency.staleInput || (dependency.inputVersion ?? null) !== (item.inputVersion ?? null) ? 'stale_input'
+        : dependency.discarded ? 'discarded' : undefined;
+      const upstream = !reason && dependency.state === 'ready'
+        ? (dependency.dependsOn ?? []).filter(other => !this.#dependencyAccepted(byId.get(other), item.inputVersion)) : [];
+      if (upstream.length) pending.push(...upstream);
+      else blockers.push({ workItemId: id, state: dependency?.state ?? null, ...(reason ? { reason } : {}) });
+    }
+    // A persisted graph from an older version may have a cycle with no actionable leaf.
+    return blockers.length ? blockers : item.dependsOn.filter(id => !this.#dependencyAccepted(byId.get(id), item.inputVersion))
+      .map(id => ({ workItemId: id, state: byId.get(id)?.state ?? null, reason: 'dependency_cycle' }));
+  }
+  workStatus(item, workItems = undefined) {
     const report = {
       workItemId: item.id, runId: item.runId, childId: item.childId,
       attemptId: item.attemptId, state: item.state,
@@ -644,6 +796,12 @@ export class CollaborationManager {
     if (item.state === 'succeeded') return { ...report, assessmentEventId: item.verificationEventId, nextAction: 'Reuse the already assessed result. Do not delegate the same work again.' };
     if (RETRYABLE.has(item.state)) return { ...report, ...(item.resultEventId ? { eventId: item.resultEventId } : {}),
       nextAction: 'Retry only with a changed approach and retryOf set to this workItemId.' };
+    if (item.state === 'ready' && item.dependsOn?.length) {
+      const blockedBy = this.#dependencyBlockers(item, workItems ?? this.store.getWorkItems(item.runId));
+      if (blockedBy.length) return { ...report, blockedBy, nextAction: blockedBy.some(blocker => blocker.reason === 'dependency_cycle')
+        ? 'Resolve the recorded prerequisite cycle before this work can start.'
+        : 'Resolve the listed prerequisites first. Assess any submitted result or retry the failed prerequisite. This work starts automatically after its prerequisites are accepted.' };
+    }
     return { ...report, nextAction: 'The host will deliver this result automatically. Do not poll or redelegate the same work.' };
   }
   acceptedWholeTaskResult(sessionId, workItemId) {
@@ -673,7 +831,7 @@ export class CollaborationManager {
     if (!binding || binding.parentId) fail('FORBIDDEN', 'Only the native task coordinator can delegate sections');
     const current = this.nativeInputs.current(binding.runId);
     if (!current || input !== current.handle) fail('STALE_INPUT', 'Use the complete input handle from the current section list');
-    if (!this.isToolAvailable(parent.id, 'collab_delegate_sections')) fail('FORBIDDEN', 'Section delegation is unavailable for this task');
+    if (!this.isToolAvailable(parent.id, 'collab_delegate_sections') || !current.sections?.length) fail('FORBIDDEN', 'Section delegation is unavailable for this task');
     if (lookup === undefined) {
       this.#paidChildRoute();
       if (!this.backend) fail('UNAVAILABLE', 'DSH backend is not connected');
@@ -763,6 +921,97 @@ export class CollaborationManager {
         : 'Wait for the automatically delivered results, then assess each by work item ID before reporting the combined result.',
     };
   }
+  /** Plan independent declared text outputs. Only the host writes accepted drafts. @param {{signal?: AbortSignal}} [options] */
+  async delegateArtifacts(parent, { input, outputs, rules = [] }, options = {}) {
+    const { signal } = options;
+    signal?.throwIfAborted();
+    if (this.closing) fail('CLOSING', 'Plugin is draining');
+    const binding = this.bindings.get(parent.id);
+    if (!binding || !this.isToolAvailable(parent.id, 'collab_delegate_sections') || !this.#canDelegateArtifacts(binding)) {
+      fail('FORBIDDEN', 'Declared artifact delegation is unavailable for this worker');
+    }
+    const run = this.store.getRun(binding.runId);
+    const current = this.nativeInputs.current(run.id);
+    if (input !== current.handle) fail('STALE_INPUT', 'Use the current input handle from the worker context');
+    const limits = ARTIFACT_DELEGATION_LIMITS;
+    const scope = this.bridge.localArtifactWorkspace(run.ticketId);
+    const text = (value, limit) => typeof value === 'string' && value.trim() && value.length <= limit;
+    if (!Array.isArray(outputs) || !outputs.length || outputs.length > limits.outputs ||
+        !Array.isArray(rules) || rules.length > SECTION_DELEGATION_LIMITS.rules ||
+        !rules.every(rule => text(rule, SECTION_DELEGATION_LIMITS.rule))) fail('INVALID_ARGUMENT', 'Supply up to twelve declared outputs and four concise shared rules');
+    const paths = new Set();
+    const requests = outputs.map(({ path, objective, inputRefs = [], retryOf }) => {
+      if (!text(path, limits.path) || !scope.files.includes(path) || paths.has(path.toLowerCase()) ||
+          !text(objective, SECTION_DELEGATION_LIMITS.objective) || !Array.isArray(inputRefs) ||
+          inputRefs.length > limits.inputRefs || (retryOf !== undefined && !text(retryOf, 100))) {
+        fail('INVALID_ARTIFACT_OUTPUT', 'Choose distinct declared output paths, one concise objective per file and only needed source references');
+      }
+      paths.add(path.toLowerCase());
+      const refs = [...new Set(inputRefs.map(ref => this.nativeInputs.resolve(run.id, ref, { currentOnly: true })))];
+      if (refs.includes(current.artifactRef)) fail('INVALID_ARGUMENT', 'Provide individual source references for each output');
+      for (const ref of refs) this.readArtifact(run.id, ref);
+      return { path, objective: objective.trim(), inputRefs: refs, retryOf };
+    });
+    const acceptance = rules.map(rule => rule.trim());
+    const planHash = canonicalHash({ requests: requests.map(({ retryOf, ...request }) => ({ ...request, retryOf: retryOf ?? null })), acceptance });
+    const batches = this.store.eventsByKind(run.id, 'section_batch_planned').filter(batch =>
+      batch.payload.artifactOutputs && batch.payload.parentId === parent.id && batch.payload.inputVersion === current.version);
+    const existing = batches.find(batch => batch.payload.planHash === planHash);
+    if (existing) {
+      const workItems = existing.payload.members.map(member => {
+        const item = this.#item(run.id, member.workItemId);
+        if (item.attemptId !== member.attemptId) fail('STALE_RESULT', 'This output plan was replaced by a newer attempt.');
+        return item;
+      });
+      for (const item of workItems) this.#reuseSection(parent, item);
+      await this.schedule(run.id);
+      await this.#notifyBatch(existing);
+      return this.#artifactBatchStatus(existing, workItems, true);
+    }
+    const work = this.store.getWorkItems(run.id);
+    const liveFiles = this.bridge.localArtifactEvidence(run.ticketId).files;
+    const drafts = requests.map((request, index) => {
+      const peer = work.find(item => item.artifactDispatch?.path === request.path);
+      const priorDigest = liveFiles.find(file => file.path === request.path)?.sha256 ?? null;
+      if (request.retryOf) {
+        if (!peer || peer.id !== request.retryOf || peer.parentId !== parent.id || !RETRYABLE.has(peer.state)) {
+          fail('INVALID_ARTIFACT_RETRY', 'Retry only your failed, rejected or interrupted output at its original declared path');
+        }
+        const previousBatch = this.#sectionBatchFor(peer);
+        if (this.isCurrentInput(peer) && previousBatch && !this.store.getMessage(`${previousBatch.id}-results`)) {
+          fail('INVALID_ARTIFACT_RETRY', 'Wait for the previous batch result before retrying a failed output.');
+        }
+      } else if (peer) fail('DUPLICATE_ARTIFACT_OUTPUT', 'This output already has an owner. Retry its prior work item if it needs replacement.');
+      return { ...request, artifactDispatch: { path: request.path, selector: `s${index + 1}`, priorSha256: priorDigest } };
+    });
+    const plans = drafts.map(({ artifactDispatch, inputRefs, objective, retryOf }) => this.#prepareDelegation(parent, {
+      objective, role: 'implementer', acceptance, inputRefs, evidenceScope: 'assigned', retryOf,
+    }, { signal, artifactDispatch }));
+    if (plans.some(plan => plan.reused)) fail('DUPLICATE_ARTIFACT_OUTPUT', 'A staged output has an existing owner');
+    const items = plans.map(plan => plan.item);
+    const id = uid('outputs');
+    const batch = this.store.planArtifactBatch(plans, { id, runId: run.id, stepId: id, kind: 'section_batch_planned',
+      payload: { parentId: parent.id, inputVersion: current.version, artifactOutputs: true, planHash,
+        members: items.map(item => ({ workItemId: item.id, attemptId: item.attemptId })) } });
+    for (const { item, agent } of plans) {
+      this.bindings.set(agent.id, agent);
+      this.hud.register(agent);
+      this.pending.set(item.childId, { parent, item });
+    }
+    await this.schedule(run.id);
+    return this.#artifactBatchStatus(batch, items);
+  }
+  #artifactBatchStatus(batch, items, reused = false) {
+    const held = this.held.has(batch.runId);
+    return { batchId: batch.id, delivery: 'grouped', waiting: !held &&
+      !this.store.getMessage(`${batch.id}-results`), ...(reused ? { reused: true } : {}),
+    workItems: items.map(({ id }) => {
+      const item = this.#item(batch.runId, id);
+      return { section: item.artifactDispatch.selector, path: item.artifactDispatch.path, workItemId: id, state: item.state };
+    }),
+    nextAction: held ? 'The run is paused. Check the run status and report the blocker.'
+      : 'The host delivers one result batch. Review the staged files and apply approved outputs with collab_accept_sections. Retry individual failures only.' };
+  }
   #reuseSection(parent, item) {
     if (item.state === 'ready' && !this.pending.has(item.childId)) {
       // A persisted but never-started section may be recovered after a restart.
@@ -781,16 +1030,17 @@ export class CollaborationManager {
     const work = this.store.getWorkItems(runId);
     const items = payload.members.map(member => work.find(item => item.attemptId === member.attemptId));
     const submitted = items.filter(item => item?.state === 'submitted' && item.settlementEventId);
+    const failed = payload.artifactOutputs ? items.filter(item => item && RETRYABLE.has(item.state)) : [];
     const pending = items.some(item => item && (ACTIVE.has(item.state) || item.state === 'ready' ||
       (item.state === 'submitted' && !item.settlementEventId)));
     const memberIds = new Set(payload.members.map(member => member.workItemId));
     const attention = this.hud.load(runId).agents[payload.parentId]?.attention.length;
     const individual = !this.groupSectionResults || this.held.has(runId) || attention ||
-      items.some(item => !item || RETRYABLE.has(item.state) || item.state === 'stopping' ||
+      items.some(item => !item || (!payload.artifactOutputs && RETRYABLE.has(item.state)) || item.state === 'stopping' ||
         (item.state === 'ready' && !this.pending.has(item.childId))) ||
       work.some(item => item.dependsOn?.some(id => memberIds.has(id))) ||
       this.store.eventsByKind(runId, 'section_batch_individual').some(event => event.stepId === batch.id);
-    return { submitted, pending, individual };
+    return { submitted, failed, pending, individual };
   }
   /** A successful grouped dispatch deliberately ends the worker turn until its reply enters a request. */
   isAwaitingSectionBatch(sessionId, runId) {
@@ -799,9 +1049,9 @@ export class CollaborationManager {
     return this.store.eventsByKind(runId, 'section_batch_planned').some(batch => {
       if (batch.payload.parentId !== sessionId) return false;
       const state = this.#sectionBatchState(batch);
-      if (!state || state.individual) return false;
+      if (!state || (state.individual && !batch.payload.artifactOutputs)) return false;
       if (state.pending) return true;
-      if (!state.submitted.length) return false;
+      if (!state.submitted.length && !state.failed.length) return false;
       const reply = this.store.getMessage(`${batch.id}-results`);
       return !reply || reply.status === 'queued' || reply.status === 'inbox_persisted';
     });
@@ -823,7 +1073,7 @@ export class CollaborationManager {
       await this.deliver(committed);
       return;
     }
-    if (state.individual) {
+    if (state.individual && !payload.artifactOutputs) {
       if (!this.store.eventsByKind(runId, 'section_batch_individual').some(event => event.stepId === batch.id)) {
         this.store.appendEvent({ runId, stepId: batch.id, kind: 'section_batch_individual', parents: [batch.id],
           payload: { parentId: payload.parentId } });
@@ -840,15 +1090,26 @@ export class CollaborationManager {
       }
       return;
     }
-    if (state.pending || !state.submitted.length) return;
+    if (state.pending || (!state.submitted.length && !state.failed.length)) return;
     const results = state.submitted.map(item => {
       const final = this.store.getEvent(item.resultEventId);
       const result = this.#childResult(item, final.payload.result);
       if (Buffer.byteLength(JSON.stringify(result.result)) > 4096) {
         result.result = { readThrough: 'collab_history', artifactRef: final.payload.artifactRef };
       }
-      return { section: item.sectionDispatch.selector, ...result };
+      const output = item.artifactDispatch;
+      return output ? { section: output.selector, path: output.path, ...result }
+        : { section: item.sectionDispatch.selector, ...result };
     });
+    for (const item of state.failed) {
+      const settlement = item.settlementEventId && this.store.getEvent(item.settlementEventId);
+      const rejected = !settlement?.payload.finalEventId && this.#artifactRejections(item).at(-1);
+      results.push({ section: item.artifactDispatch.selector, path: item.artifactDispatch.path,
+        workItemId: item.id, eventId: settlement?.id ?? null, state: item.state,
+        result: rejected ? { execution_status: 'artifact_checks_failed', issues: rejected.payload.issues }
+          : { execution_status: settlement?.payload.stopReason === 'completed' ? 'missing_final_result' : settlement?.payload.stopReason ?? item.state,
+            diagnostic: String(settlement?.payload.diagnostic ?? item.recovery ?? 'No complete output was submitted.').slice(0, 240) } });
+    }
     const report = { kind: 'section_batch_results', batchId: batch.id, results };
     // The immutable delivery and its final events keep the complete proofs. Only
     // the model-facing copy shares the verification scope across host lookups.
@@ -857,7 +1118,7 @@ export class CollaborationManager {
         ({ ...row, verification: { status: verification.status, receiptId: verification.receiptId, verifiedFields: verification.verifiedFields } })) }
       : undefined;
     await this.#send(payload.parentId, { targetId: payload.parentId, stepId: batch.id, messageId, result: report }, true,
-    { inputVersion: payload.inputVersion, parents: [batch.id, ...results.map(result => result.eventId)], projection });
+    { inputVersion: payload.inputVersion, parents: [batch.id, ...results.map(result => result.eventId).filter(Boolean)], projection });
   }
   /** Resume durable group notifications and leave human follow-ups free to enter an active batch. */
   async resumeSectionResults(sessionId) {
@@ -865,13 +1126,26 @@ export class CollaborationManager {
     if (!binding || binding.parentId) return false;
     const batches = this.store.eventsByKind(binding.runId, 'section_batch_planned')
       .filter(event => event.payload.parentId === sessionId && this.#sectionBatchState(event));
+    const parent = this.backend?.getAgent?.(sessionId);
+    let resumed = false;
+    if (parent && !this.held.has(binding.runId)) {
+      for (const batch of batches.filter(event => event.payload.artifactOutputs)) {
+        for (const { workItemId, attemptId } of batch.payload.members) {
+          const item = this.#item(binding.runId, workItemId);
+          if (item.attemptId !== attemptId || item.state !== 'ready' || this.pending.has(item.childId)) continue;
+          this.#reuseSection(parent, item);
+          resumed = true;
+        }
+      }
+    }
+    if (resumed) await this.schedule(binding.runId);
     for (const batch of batches) await this.#notifyBatch(batch);
     return batches.some(batch => this.#sectionBatchState(batch)?.pending);
   }
   /** Review distinct current result events with the same gates as individual acceptance. */
   acceptSections(parentId, { batchId, reviews }) {
     const binding = this.bindings.get(parentId);
-    if (!binding || !this.isToolAvailable(parentId, 'collab_accept_sections')) fail('FORBIDDEN', 'Section review is unavailable for this parent');
+    if (!binding || binding.parentId) fail('FORBIDDEN', 'Section review is unavailable for this parent');
     const batch = this.store.getEvent(batchId);
     if (!batch || batch.runId !== binding.runId || batch.kind !== 'section_batch_planned' || batch.payload.parentId !== parentId) {
       fail('FORBIDDEN', 'Review only a section batch owned by this parent');
@@ -879,11 +1153,12 @@ export class CollaborationManager {
     if (this.nativeInputs.current(binding.runId)?.version !== batch.payload.inputVersion) {
       fail('STALE_INPUT', 'Use the results for the current task input');
     }
+    if (!this.isToolAvailable(parentId, 'collab_accept_sections')) fail('FORBIDDEN', 'Section review is unavailable for this parent');
     if (!Array.isArray(reviews) || reviews.length < 1 || reviews.length > batch.payload.members.length) {
       fail('INVALID_ARGUMENT', 'Review each selected work item at most once');
     }
     const shortReviews = reviews.some(review => review?.section !== undefined);
-    if (shortReviews) {
+    if (shortReviews || batch.payload.artifactOutputs) {
       const message = this.store.getMessage(`${batch.id}-results`);
       const notice = message && this.store.getEvent(message.eventId);
       if (!notice || notice.runId !== binding.runId || notice.kind !== 'agent_message' || notice.stepId !== batch.id ||
@@ -894,8 +1169,12 @@ export class CollaborationManager {
       // Resolve against exactly what the parent received, never the newest attempt for a section.
       const delivered = new Map(notice.payload.result.results.map(row => [row.section, row]));
       reviews = reviews.map(review => {
-        if (review.section === undefined) return review;
-        const row = delivered.get(review.section);
+        if (review.section === undefined && !batch.payload.artifactOutputs) return review;
+        if (review.section === undefined && (!review.workItemId || !review.eventId)) {
+          fail('INVALID_ARGUMENT', 'Choose a short batch selector or give both the work item and result event IDs.');
+        }
+        const row = review.section !== undefined ? delivered.get(review.section)
+          : notice.payload.result.results.find(row => row.workItemId === review.workItemId);
         if (!row) fail('STALE_RESULT', 'Choose a section present in this batch result');
         if ((review.workItemId !== undefined && review.workItemId !== row.workItemId) ||
             (review.eventId !== undefined && review.eventId !== row.eventId)) {
@@ -923,18 +1202,49 @@ export class CollaborationManager {
       }
     }
     const assessments = reviews.map(({ workItemId, accepted, reason, section }) => {
-      const assessment = this.accept(parentId, { workItemId, accepted, reason }, { deferSchedule: true });
-      return section ? { section, state: assessment.state, ...(assessment.nextAction ? { nextAction: assessment.nextAction } : {}) }
-        : { workItemId, ...assessment };
+      try {
+        const assessment = this.accept(parentId, { workItemId, accepted, reason },
+          { deferSchedule: true, artifactBatchId: batch.payload.artifactOutputs ? batch.id : undefined });
+        return section ? { section, state: assessment.state,
+          ...('workspaceArtifact' in assessment && assessment.workspaceArtifact ? { workspaceArtifact: assessment.workspaceArtifact } : {}),
+          ...(assessment.nextAction ? { nextAction: assessment.nextAction } : {}) } : { workItemId, ...assessment };
+      } catch (error) {
+        if (!batch.payload.artifactOutputs) throw error;
+        return { workItemId, ...(section ? { section } : {}), state: this.#item(binding.runId, workItemId).state,
+          error: { code: error.code ?? 'ARTIFACT_ACCEPTANCE_FAILED', message: String(error.message).slice(0, 320) } };
+      }
     });
     this.schedule(binding.runId).catch(error => { this.lastError = error.message; });
     return { assessments };
   }
-  /** @param {{signal?: AbortSignal, deferSchedule?: boolean,
-   * sectionDispatch?: {selector:string,title:string,sourceId:string|null,startByte:number,endByte:number},
-   * sectionLookup?: {inputRef:string,title:string,lookup:ReturnType<typeof normalizeSectionLookup>}|null}} [options] */
-  async delegate(parent, { objective, wholeTask = false, role = 'researcher', dependsOn = [], acceptance = [], inputRefs = [], evidenceScope = undefined, workItemId = undefined, retryOf = undefined, computation = undefined, completionMode = undefined, csvWorkflow = undefined, csvStepAllowed = false, taskType = undefined, maxOutputTokens = this.maxOutputTokens }, options = {}) {
+  /** @param {DelegationOptions} [options] */
+  async delegate(parent, request, options = {}) {
     const { signal, deferSchedule, sectionDispatch, sectionLookup } = options;
+    const plan = this.#prepareDelegation(parent, request, options);
+    if (plan.reused) {
+      if (sectionDispatch) return this.#reuseSection(parent, plan.reused);
+      let item = plan.reused;
+      if (this.recoverableReady.has(item.runId)) {
+        await this.resumeQueuedWork(parent.id);
+        item = this.#item(item.runId, item.id);
+      }
+      return { ...this.workStatus(item), reused: true };
+    }
+    const { item, event, agent } = plan;
+    this.store.saveWorkItem(item);
+    this.store.appendEvent(event);
+    if (agent) this.#saveAgent(agent);
+    this.pending.set(item.childId ?? item.attemptId, { item, parent, signal: (item.csvWorkflow || sectionLookup) ? signal : undefined });
+    if (deferSchedule) return this.workStatus(item);
+    await this.schedule(item.runId);
+    const scheduled = this.#item(item.runId, item.id);
+    const result = item.csvWorkflow && scheduled.resultEventId ? this.store.getEvent(scheduled.resultEventId) : null;
+    return { ...this.workStatus(scheduled),
+      ...(result ? { eventId: result.id, result: result.payload.result ?? result.payload.error } : {}) };
+  }
+  /** @param {DelegationOptions} options */
+  #prepareDelegation(parent, { objective, wholeTask = false, role = 'researcher', dependsOn = [], acceptance = [], inputRefs = [], evidenceScope = undefined, workItemId = undefined, retryOf = undefined, computation = undefined, completionMode = undefined, csvWorkflow = undefined, csvStepAllowed = false, taskType = undefined, maxOutputTokens = this.maxOutputTokens }, options) {
+    const { signal, sectionDispatch, sectionLookup, artifactDispatch } = options;
     signal?.throwIfAborted();
     if (this.closing) fail('CLOSING', 'Plugin is draining');
     const b = this.bindings.get(parent.id) ?? this.bindRoot(parent.id);
@@ -949,9 +1259,12 @@ export class CollaborationManager {
     }
     if (typeof objective !== 'string' || !objective.trim()) fail('INVALID_ARGUMENT', 'Objective required');
     const old = retryOf ? this.#item(b.runId, retryOf) : null;
+    if (old?.artifactDispatch && old.artifactDispatch.path !== artifactDispatch?.path) {
+      fail('INVALID_ARTIFACT_RETRY', 'Use collab_delegate_sections with outputs to retry the assigned output path');
+    }
     const scope = evidenceScope ?? old?.evidenceScope ?? 'run';
     if (!['run', 'assigned'].includes(scope)) fail('INVALID_ARGUMENT', 'Unknown evidence scope');
-    if (scope === 'assigned' && (wholeTask || !inputRefs.length)) {
+    if (scope === 'assigned' && (wholeTask || (!inputRefs.length && !artifactDispatch))) {
       fail('INVALID_ARGUMENT', 'Assigned evidence requires a focused objective and explicit inputRefs');
     }
     const csv = csvWorkflow;
@@ -967,10 +1280,21 @@ export class CollaborationManager {
     if (old && !RETRYABLE.has(old.state)) fail('INVALID_STATE', 'Only a failed, rejected or interrupted work item can be retried');
     const id = old?.id ?? workItemId ?? uid('work');
     if (!old && this.store.getWorkItems(b.runId).some(x => x.id === id)) fail('DUPLICATE_WORK', 'Work item already exists');
-    for (const dep of dependsOn) {
-      if (dep === id) fail('DEPENDENCY_CYCLE', 'Task cannot depend on itself');
-      const prerequisite=this.#item(b.runId, dep);
-      if(prerequisite.state==='submitted')fail('DEPENDENCY_ASSESSMENT_REQUIRED',`Dependency ${dep} has a result awaiting YOUR assessment. It will not unblock by polling. Either inspect and accept/reject it with collab_accept first, or, if this new child must help decide acceptance, use dependsOn:[] and pass the recorded result through inputRefs. No child was created.`);
+    if (dependsOn.length) {
+      const byId = new Map(this.store.getWorkItems(b.runId).map(work => [work.id, work]));
+      const pending = [...dependsOn];
+      const visited = new Set();
+      for (const dep of pending) {
+        if (dep === id) fail('DEPENDENCY_CYCLE', 'Task cannot depend on itself directly or through a prerequisite');
+        if (visited.has(dep)) continue;
+        visited.add(dep);
+        const prerequisite = byId.get(dep);
+        if (!prerequisite) fail('NOT_FOUND', 'Unknown work item');
+        pending.push(...(prerequisite.dependsOn ?? []));
+      }
+      for (const dep of dependsOn) {
+        if (byId.get(dep).state === 'submitted') fail('DEPENDENCY_ASSESSMENT_REQUIRED', `Dependency ${dep} has a result awaiting YOUR assessment. It will not unblock by polling. Either inspect and accept/reject it with collab_accept first, or, if this new child must help decide acceptance, use dependsOn:[] and pass the recorded result through inputRefs. No child was created.`);
+      }
     }
     const nativeInput = this.nativeInputs.current(b.runId);
     inputRefs = [...new Set(inputRefs.map(ref => this.nativeInputs.resolve(b.runId, ref, { currentOnly: true })))];
@@ -1001,35 +1325,30 @@ export class CollaborationManager {
     const delegationKey = nativeInput && !csv && !workItemId
       ? canonicalHash({ wholeTask, role, objective: objective.trim(), dependsOn, acceptance, inputRefs, evidenceScope: scope,
         taskType, computation: contract, completionMode: mode, csvStepAllowed, maxOutputTokens,
-        ...(sectionDispatch ? { sectionDispatch } : {}), ...(sectionLookup ? { sectionLookup } : {}) }) : null;
+        ...(sectionDispatch ? { sectionDispatch } : {}), ...(sectionLookup ? { sectionLookup } : {}),
+        ...(artifactDispatch ? { artifactDispatch } : {}) }) : null;
     if (delegationKey && !old) {
       const existing = this.store.getWorkItems(b.runId).find(item => item.parentId === parent.id &&
         item.inputVersion === nativeInput.version && !item.staleInput &&
         (item.delegationKey === delegationKey || (wholeTask && isWholeTask(item) && item.role === role)));
-      if (existing) {
-        return sectionDispatch ? this.#reuseSection(parent, existing) : { ...this.workStatus(existing), reused: true };
-      }
+      if (existing) return { reused: existing };
     }
     const attemptId = uid('try'); const childId = csv ? null : uid('collab');
     const item = { id, runId: b.runId, objective, role, dependsOn, acceptance, inputRefs, inputVersion: nativeInput?.version ?? null, taskType,attemptId, childId, parentId: parent.id, state: 'ready', maxOutputTokens, epoch: (old?.epoch ?? 0) + 1, ...(wholeTask ? { wholeTask: true } : {}), ...(scope === 'assigned' ? { evidenceScope: scope } : {}), ...(delegationKey ? { delegationKey } : {}), ...(contract ? { computation: contract, contractHash: canonicalHash(contract), completionMode: mode } : {}), ...(csv ? { csvWorkflow: copy(csv) } : {}), ...(csvStepAllowed ? { csvStepAllowed: true } : {}), ...(sectionDispatch ? { sectionDispatch } : {}),
-      ...(sectionLookup ? { sectionLookup, contractHash: canonicalHash(sectionLookup) } : {}), ...(executionKind ? { executionKind } : {}) };
+      ...(sectionLookup ? { sectionLookup, contractHash: canonicalHash(sectionLookup) } : {}),
+      ...(artifactDispatch ? { artifactDispatch } : {}), ...(executionKind ? { executionKind } : {}) };
     if (this.moneyBudget) Object.assign(item, { moneyContract: { policyId:this.moneyBudget.policy.id,
       currency:this.moneyBudget.policy.currency, maxBranchCost:this.moneyBudget.policy.maxBranchCost,
       scope:'work_item_including_retries', sharedPeriodAndRunLimits:true } });
-    this.store.saveWorkItem(item);
     // Record observed state, not a guessed model-failure diagnosis.
     const retry = old ? { retryOfAttemptId: old.attemptId,
       retryReason: old.staleInput ? 'input_changed' : old.state === 'unknown' ? 'recovery_unknown' :
         old.state === 'cancelled' ? 'cancelled' : old.state === 'rejected' ? 'acceptance_rejected' : 'execution_failed' } : {};
-    this.store.appendEvent({ runId: b.runId, stepId: id, attemptId, kind: 'work_planned', payload: { ...item, ...retry } });
-    if (childId) this.#saveAgent({ id: childId, runId: b.runId, parentId: parent.id, role, hudLabel:hudLabel({assignmentTitle:sectionDispatch?.title ?? objective,role}), state: 'planned', workItemId: id, attemptId, epoch: item.epoch, managed: true });
-    this.pending.set(childId ?? attemptId, { item, parent, signal: (csv || sectionLookup) ? signal : undefined });
-    if (deferSchedule) return this.workStatus(item);
-    await this.schedule(b.runId);
-    const scheduled = this.#item(b.runId, id);
-    const result = csv && scheduled.resultEventId ? this.store.getEvent(scheduled.resultEventId) : null;
-    return { ...this.workStatus(scheduled),
-      ...(result ? { eventId: result.id, result: result.payload.result ?? result.payload.error } : {}) };
+    const event = { runId: b.runId, stepId: id, attemptId, kind: 'work_planned', payload: { ...item, ...retry } };
+    const agent = childId ? { id: childId, runId: b.runId, parentId: parent.id, role,
+      hudLabel:hudLabel({assignmentTitle:sectionDispatch?.title ?? objective,role}), state: 'planned',
+      workItemId: id, attemptId, epoch: item.epoch, managed: true } : null;
+    return { item, event, agent };
   }
   async #executeCsv(item, signal) {
     const { runId, attemptId, csvWorkflow } = item;
@@ -1083,8 +1402,43 @@ export class CollaborationManager {
       this.store.saveWorkItem({ ...item, state: 'failed', resultEventId: failure.id });
     }
   }
+  /** Restore a persisted dispatch only after its parent and the same native assignment are live. */
+  resumeQueuedWork(sessionId) {
+    const binding = this.bindings.get(sessionId);
+    if (!binding || binding.parentId || !this.recoverableReady.has(binding.runId)) return;
+    return this.schedule(binding.runId);
+  }
+  #restoreQueuedWork(runId) {
+    const candidates = this.recoverableReady.get(runId);
+    if (!candidates?.size) return;
+    const run = this.store.getRun(runId);
+    const parentId = run.rootSessionId;
+    const parent = this.backend?.getAgent?.(parentId);
+    if (typeof parent !== 'object' || parent === null || !('id' in parent) || parent.id !== parentId ||
+        this.bindings.get(parentId)?.runId !== runId) return;
+    if (run.source === 'superagent') {
+      const row = this.bridge?.snapshot(run.ticketId).tickets.find(candidate => candidate.assignmentId === run.assignmentId);
+      const assignment = row?.ticket.assignments?.at(-1);
+      if (row?.workerSessionId !== parentId || row.ticket.ended || row.ticket.attention || row.ticket.undelivered?.length ||
+          assignment?.id !== run.assignmentId || assignment.state !== 'running') return;
+      const input = this.bridge?.inputSnapshot?.(run.ticketId, run.assignmentId);
+      if (!input || input.version !== this.nativeInputs.current(runId)?.version) return;
+    }
+    const byId = new Map(this.store.getWorkItems(runId).map(item => [item.id, item]));
+    for (const [id, attemptId] of candidates) {
+      const item = byId.get(id);
+      const child = item && this.bindings.get(item.childId);
+      if (item?.state === 'ready' && item.attemptId === attemptId && item.parentId === parentId && this.isCurrentInput(item) &&
+          child?.runId === runId && child.attemptId === attemptId && child.parentId === parentId && !this.pending.has(item.childId)) {
+        this.pending.set(item.childId, { item, parent });
+      }
+      candidates.delete(id);
+    }
+    this.recoverableReady.delete(runId);
+  }
   async schedule(runId) {
     if (this.closing || this.held.has(runId)) return;
+    this.#restoreQueuedWork(runId);
     for (const [pendingId, request] of this.pending) {
       if (this.closing || this.held.has(runId)) return;
       let { item, parent } = request; if (item.runId !== runId) continue;
@@ -1094,7 +1448,7 @@ export class CollaborationManager {
       const tasks = this.store.getWorkItems(runId);
       if (tasks.filter(x => ACTIVE.has(x.state)).length >= this.maxActiveChildren) return;
       const dependencies = item.dependsOn.map(dep => tasks.find(t => t.id === dep));
-      if (!dependencies.every(dep => dep?.state === 'succeeded')) continue;
+      if (!dependencies.every(dep => this.#dependencyAccepted(dep, item.inputVersion))) continue;
       if (item.csvWorkflow) {
         this.pending.delete(pendingId);
         this.store.saveWorkItem({ ...item, state: 'running' });
@@ -1126,7 +1480,8 @@ export class CollaborationManager {
       }
       // One writer at a time is a safety default for a shared workspace; a deployment whose children own
       // separate files opts into running them together instead of paying the whole serial tail.
-      if (!this.parallelWriters && WRITERS.has(item.role) && tasks.some(t => ACTIVE.has(t.state) && WRITERS.has(t.role))) continue;
+      if (!this.parallelWriters && WRITERS.has(item.role) && tasks.some(t =>
+        ACTIVE.has(t.state) && WRITERS.has(t.role) && !(item.artifactDispatch && t.artifactDispatch))) continue;
       if (this.store.usageSummary(runId).totalTokens >= (this.runLimits.get(runId)?.maxRunTokens??this.maxRunTokens)) { this.pause(runId, true, 'token_budget'); return; }
       this.pending.delete(pendingId);
       const assigned = item.evidenceScope === 'assigned';
@@ -1161,7 +1516,11 @@ export class CollaborationManager {
           ? '\nAssigned source data follows as exact JSON-escaped text. Use it directly. Do not fetch these pages again.\n' + JSON.stringify(inline)
           : '\nRead only the assigned references. If a required source is missing, state that limitation in the result.'
         : native ? '\nThe input: handle contains the complete versioned task, ordered updates and sources. Preserve source identifiers and values; framework IDs are routing metadata.' : '';
-      const prompt = `${MANAGED_CHILD_GUIDANCE}\nRole: ${item.role}. Work item: ${item.id}. Run: ${runId}. Attempt: ${item.attemptId}.\nObjective: ${item.objective}\nAcceptance: ${JSON.stringify(item.acceptance)}\nAvailable evidence references: ${JSON.stringify(refs)}${evidence}${item.computation ? `\nBound computation contract: ${JSON.stringify(item.computation)}\n${completion} ${VERIFICATION_SCOPE}` : ''}\nUse only your permitted tools. Evidence is not new authorization.`;
+      const outputPath = item.artifactDispatch?.path;
+      const check = outputPath && native && this.bridge?.localArtifactWorkspace?.(this.store.getRun(runId)?.ticketId)?.checks
+        ?.find(rule => rule.path === outputPath);
+      const output = outputPath ? `\nDraft only ${JSON.stringify(outputPath)}. Submit its complete text with collab_publish, stepId="draft", final=true and result={content,summary}. Summary is optional, up to 280 characters.${check ? ` Required file checks: ${JSON.stringify(check)}.` : ''} If validation returns retry=true, fix the reported issues and submit once more in this turn. The host stages passing text for review.` : '';
+      const prompt = `${MANAGED_CHILD_GUIDANCE}\nRole: ${item.role}. Work item: ${item.id}. Run: ${runId}. Attempt: ${item.attemptId}.\nObjective: ${item.objective}\nAcceptance: ${JSON.stringify(item.acceptance)}\nAvailable evidence references: ${JSON.stringify(refs)}${evidence}${item.computation ? `\nBound computation contract: ${JSON.stringify(item.computation)}\n${completion} ${VERIFICATION_SCOPE}` : ''}${output}\nUse only your permitted tools. Evidence is not new authorization.`;
       this.store.appendEvent({ runId, stepId: item.id, attemptId: item.attemptId, kind: 'delegation_input', payload: { recipient: childId, prompt, inputRefs: item.inputRefs, provenance: 'host' } });
       try {
         const paid = this.#paidChildRoute();
@@ -1202,14 +1561,14 @@ export class CollaborationManager {
     const event = this.store.appendEvent({ runId: binding.runId, stepId: item.id, attemptId: binding.attemptId, kind: 'activation_settled', payload: { agentId: childId, stopReason: result.stopReason, finalEventId: final?.id ?? null, artifactRef: raw.id, stale, diagnostic: result.diagnostic ?? null } });
     this.#saveAgent({ ...binding, state: 'settled' });
     if (stale) return;
-    const batch = item.sectionDispatch && this.#sectionBatchFor(item);
+    const batch = (item.sectionDispatch || item.artifactDispatch) && this.#sectionBatchFor(item);
     const missingFinal = result.stopReason === 'completed' && (isWholeTask(item) || batch || item.sectionLookup) && !final;
     const state = result.stopReason === 'completed' && !missingFinal ? 'submitted' : result.stopReason === 'aborted' ? 'cancelled' : 'failed';
     const settled = this.store.saveWorkItem({ ...item, state, resultEventId: final?.id ?? event.id, settlementEventId: event.id });
     const publicResult = final?.payload.result ?? { execution_status: missingFinal ? 'missing_final_result' : result.stopReason, outcome: 'inconclusive', summary: item.computation ? 'No host-validated final result was submitted.' : output.filter(x => x.type === 'text').map(x => x.text).join('\n').slice(0, 1200), raw_ref: raw.id, note: 'No structured final result; full output archived.' };
     if (this.backend?.getAgent?.(binding.parentId)) {
       try {
-        if (!batch || state !== 'submitted') await this.#send(childId, {
+        if (!batch || (!item.artifactDispatch && state !== 'submitted')) await this.#send(childId, {
           targetId: binding.parentId, stepId: `${item.id}:delivery`, taskType: item.taskType ?? 'generic',
           result: this.#childResult(settled, publicResult),
         }, true);
@@ -1219,18 +1578,49 @@ export class CollaborationManager {
     }
     if (reschedule) await this.schedule(binding.runId);
   }
-  accept(parentId, { workItemId, accepted, reason, evidenceRefs = [], discard = false }, { deferSchedule = false } = {}) {
+  #commitArtifact(item, parentId) {
+    const run = this.store.getRun(item.runId);
+    const planned = this.store.eventsByKind(item.runId, 'work_planned').find(event =>
+      event.stepId === item.id && event.attemptId === item.attemptId);
+    const final = this.store.getEvent(item.resultEventId);
+    const draft = final?.payload.result;
+    const { path, priorSha256 } = item.artifactDispatch;
+    if (!planned?.payload.artifactDispatch || canonicalHash(item.artifactDispatch) !== canonicalHash(planned.payload.artifactDispatch) ||
+        final?.kind !== 'final_result' || final.runId !== item.runId || final.attemptId !== item.attemptId ||
+        final.payload.actorId !== item.childId || final.payload.provenance !== 'host_staged_artifact' ||
+        draft?.path !== path || draft.artifactRef !== final.payload.artifactRef ||
+        draft.artifactRef !== `sha256:${draft.sha256}` || typeof this.bridge?.writeDelegatedArtifact !== 'function') {
+      fail('VALIDATION_REQUIRED', 'Acceptance requires the current host-staged output for this work item');
+    }
+    const { data } = this.readArtifact(item.runId, draft.artifactRef);
+    if (data.length !== draft.bytes || createHash('sha256').update(data).digest('hex') !== draft.sha256) {
+      fail('VALIDATION_REQUIRED', 'Staged output bytes no longer match the recorded digest');
+    }
+    const receipt = this.bridge.writeDelegatedArtifact({ ticketId: run.ticketId, assignmentId: run.assignmentId,
+      workerSessionId: parentId, inputVersion: item.inputVersion, path, content: evidenceDecoder.decode(data),
+      expectedSha256: draft.sha256, priorSha256 });
+    if (receipt?.path !== path || receipt.bytes !== draft.bytes || receipt.sha256 !== draft.sha256) {
+      fail('VALIDATION_REQUIRED', 'Workspace receipt does not match the staged output');
+    }
+    return { path, bytes: receipt.bytes, sha256: receipt.sha256 };
+  }
+  accept(parentId, { workItemId, accepted, reason, evidenceRefs = [], discard = false }, { deferSchedule = false, artifactBatchId = undefined } = {}) {
     const b = this.bindings.get(parentId); if (!b) fail('FORBIDDEN', 'No managed run');
     const item = this.#item(b.runId, workItemId);
     if (!this.isCurrentInput(item)) fail('STALE_INPUT', `Cannot accept a result from an earlier task input version. Call collab_delegate with retryOf=${JSON.stringify(item.id)}, an objective and acceptance criteria for the current inputs; then assess that new attempt.`);
     if (item.parentId !== parentId) fail('FORBIDDEN', 'Only the Agent that delegated this work can assess it');
+    if (item.artifactDispatch && (discard || !artifactBatchId || this.#sectionBatchFor(item)?.id !== artifactBatchId)) {
+      fail('ARTIFACT_BATCH_REVIEW_REQUIRED', 'Assess staged file outputs from the delivered batch using collab_accept_sections');
+    }
     if (typeof accepted !== 'boolean') fail('INVALID_ARGUMENT', 'accepted must be a boolean');
     if (typeof discard !== 'boolean') fail('INVALID_ARGUMENT', 'discard must be a boolean');
     if (typeof reason !== 'string' || !reason.trim()) fail('INVALID_ARGUMENT', 'Recorded acceptance reason required');
     if (discard && accepted) fail('INVALID_ARGUMENT', 'Discarding a result requires accepted=false');
     const sameDecision = item.state === 'succeeded' ? accepted : item.state === 'rejected' && !accepted;
     if (item.verificationEventId && sameDecision && Boolean(item.discarded) === discard) {
-      return { eventId: item.verificationEventId, state: item.state, ...(discard ? { discarded: true } : {}) };
+      const workspaceArtifact = item.artifactDispatch && this.store.getEvent(item.verificationEventId)?.payload.workspaceArtifact;
+      return { eventId: item.verificationEventId, state: item.state, ...(discard ? { discarded: true } : {}),
+        ...(workspaceArtifact ? { workspaceArtifact } : {}) };
     }
     for (const ref of evidenceRefs) this.readArtifact(b.runId, ref);
     if (discard) {
@@ -1272,15 +1662,22 @@ export class CollaborationManager {
         for (const output of outputs) this.readArtifact(item.runId, output.outputArtifactRef);
       }
     }
-    const event = this.#event(b, workItemId, 'result_assessment', { accepted, reason, evidenceRefs, resultEventId: item.resultEventId, provenance: 'coordinator_assessment', ...(verification ? { verification } : {}) }, [item.resultEventId]);
-    this.store.saveWorkItem({ ...item, state: accepted ? 'succeeded' : 'rejected', verificationEventId: event.id });
+    const workspaceArtifact = accepted && item.artifactDispatch ? this.#commitArtifact(item, parentId) : null;
+    const assessment = { accepted, reason, evidenceRefs, resultEventId: item.resultEventId,
+      provenance: 'coordinator_assessment', ...(verification ? { verification } : {}) };
+    const event = workspaceArtifact
+      ? this.store.commitArtifactAssessment(item, { ...assessment, actorId: parentId, workspaceArtifact })
+      : this.#event(b, workItemId, 'result_assessment', assessment, [item.resultEventId]);
+    if (!workspaceArtifact) this.store.saveWorkItem({ ...item, state: accepted ? 'succeeded' : 'rejected', verificationEventId: event.id });
     if (!deferSchedule) this.schedule(b.runId).catch(e => { this.lastError = e.message; });
     const ready = accepted && item.inputVersion && this.store.getWorkItems(b.runId)
       .every(work => work.discarded || (work.inputVersion === item.inputVersion && work.state === 'succeeded'));
     const reusable = ready && isWholeTask(item) && this.bridge?.compatibility().capabilities?.acceptedTaskResult;
     return { eventId: event.id, state: accepted ? 'succeeded' : 'rejected',
+      ...(workspaceArtifact ? { workspaceArtifact } : {}),
       ...(reusable ? { workItemId, nextAction: 'For an unchanged local JSON answer, call orchestrator_report with state=ready and work_item_id. Supply summary instead if you revised the result.' }
-        : ready ? { nextAction: 'If the final answer satisfies the user request, send it to the coordinator with orchestrator_report state=ready now.' } : {}) };
+        : ready ? { nextAction: workspaceArtifact ? 'Check and submit the completed native files with artifact_check and submit_for_review=true.'
+          : 'If the final answer satisfies the user request, send it to the coordinator with orchestrator_report state=ready now.' } : {}) };
   }
   /** @param {string} runId @param {boolean} paused @param {string} [reason] */
   pause(runId, paused, reason = 'operator') {

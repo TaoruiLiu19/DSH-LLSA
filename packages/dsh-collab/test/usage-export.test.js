@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { CollaborationManager } from '../src/manager.js';
 import { CollaborationStore } from '../src/store.js';
 import { MoneyBudget } from '../src/money-budget.js';
+import { captureUsagePricing, usagePriceCatalog } from '../src/cost.js';
 
 test('usage export joins persisted calls once, uses historic prices, and omits arbitrary stored payload', t => {
   const stateDir = mkdtempSync(join(tmpdir(), 'llsa-usage-'));
@@ -38,6 +39,7 @@ test('usage export joins persisted calls once, uses historic prices, and omits a
   assert.equal(complete.usageReceipt.cost, 0.001);
   assert.equal(complete.usageReceipt.currency, 'EUR');
   assert.equal(complete.priceSnapshot.perMillion.output, 4);
+  assert.equal(complete.pricingBasis, 'money_reservation');
   assert.equal(complete.estimate.status, 'estimated');
   assert.equal(complete.estimate.components.cacheWriteTokens, 60 / 1e6);
   assert.ok(Math.abs(complete.estimate.amount - 260 / 1e6) < 1e-12);
@@ -52,4 +54,49 @@ test('usage export joins persisted calls once, uses historic prices, and omits a
   assert.equal(bad.estimate.reason, 'invalid_receipt_or_price');
   assert.doesNotMatch(JSON.stringify(exported), /private|exclude/);
   assert.throws(() => manager.exportRunUsage('absent'), { code: 'RUN_NOT_FOUND' });
+});
+
+test('usage prices persist without budget enforcement and only a trusted loopback route supplies the zero rate', t => {
+  const stateDir = mkdtempSync(join(tmpdir(), 'llsa-usage-prices-'));
+  let store = new CollaborationStore({ stateDir });
+  t.after(() => { store.close(); rmSync(stateDir, { recursive: true, force: true }); });
+  const runId = 'run';
+  store.createRun({ id: runId, ticketId: 'ticket', assignmentId: 'assignment' });
+  const publishedPrice = { id: 'rate-at-dispatch', currency: 'USD', provider: 'fixture', model: 'paid',
+    source: 'fixture rate', perMillion: { cacheHit: 1, cacheMiss: 2, cacheWrite: 3, output: 4 } };
+  const rates = usagePriceCatalog({ prices: [publishedPrice], maxCost: 0 });
+  const localProvider = 'llsa-local-child';
+  const calls = [
+    { callId: 'paid', provider: 'fixture', model: 'paid', trustedLoopback: false },
+    { callId: 'local', provider: localProvider, model: 'local', trustedLoopback: true },
+    { callId: 'local-no-usage', provider: localProvider, model: 'local', trustedLoopback: true },
+    { callId: 'untrusted', provider: localProvider, model: 'local', trustedLoopback: false },
+  ];
+  const manager = new CollaborationManager({ store });
+  manager.bindRoot('root', { runId, ticketId: 'ticket', assignmentId: 'assignment' });
+  const usage = { inputTokens: 100, outputTokens: 40, cachedInputTokens: 80, uncachedInputTokens: 20, cacheWriteTokens: 0 };
+  publishedPrice.perMillion.output = 30;
+  for (const { callId, provider, model, trustedLoopback } of calls) {
+    manager.reserveCall('root', callId, 140, { provider, model });
+    store.recordRequest({ callId, runId, provider, model, usagePricing: captureUsagePricing(rates, provider, model, trustedLoopback) });
+    if (callId !== 'local-no-usage') store.recordUsage({ runId, callId, provider, model, ...usage });
+  }
+  assert.deepEqual(store.eventsByKind(runId, 'money_reserved'), []);
+  assert.equal(manager.describeRun(runId).moneyBudget.enabled, false);
+  store.close();
+  store = new CollaborationStore({ stateDir });
+  const [paid, local, missing, untrusted] = new CollaborationManager({ store }).exportRunUsage(runId).calls;
+  assert.equal(paid.pricingBasis, 'configured_usage_rates');
+  assert.equal(paid.priceSnapshot.perMillion.output, 4);
+  assert.equal(paid.estimate.status, 'estimated');
+  assert.equal(local.pricingBasis, 'registered_loopback_route');
+  assert.equal(local.estimate.amount, 0);
+  assert.equal(local.usageReceipt.outputTokens, 40);
+  assert.equal(missing.pricingBasis, 'registered_loopback_route');
+  assert.equal(missing.usageReceipt, null);
+  assert.equal(missing.estimate.status, 'partial');
+  assert.equal(untrusted.pricingBasis, null);
+  assert.equal(untrusted.estimate.status, 'unpriced');
+  assert.throws(() => usagePriceCatalog([publishedPrice, publishedPrice]), /Duplicate usage prices/);
+  assert.throws(() => usagePriceCatalog([{ ...publishedPrice, perMillion: {} }]), /Missing or invalid price/);
 });

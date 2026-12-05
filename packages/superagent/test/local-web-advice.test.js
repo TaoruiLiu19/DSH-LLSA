@@ -23,23 +23,23 @@ function fixture() {
 
 test('default-disabled native runtime rejects the opt-in and advertises no capability', () => {
   const triggers = new Map()
-  const runtime = {
+  const runtime = Object.setPrototypeOf({
     machine: { localOnly: true }, configured: () => true, closing: () => false,
     store: { triggers, db: { prepare: () => ({ all: () => [] }) } },
     collabBridge: { snapshot: () => ({ tickets: [] }) },
     receive: trigger => triggers.set(trigger.id, trigger),
-  }
-  assert.equal(Runtime.prototype.localTasks.call(runtime).webConsultationProtocol, undefined)
-  assert.throws(() => Runtime.prototype.submitLocal.call(runtime, input), /disabled on this host/)
+  }, Runtime.prototype)
+  assert.equal(runtime.localTasks().webConsultationProtocol, undefined)
+  assert.throws(() => runtime.submitLocal(input), /disabled on this host/)
   assert.equal(triggers.size, 0)
 
   runtime.machine.webCollaboration = true
-  assert.equal(Runtime.prototype.localTasks.call(runtime).webConsultationProtocol, 1)
+  assert.equal(runtime.localTasks().webConsultationProtocol, 1)
   const { browserAdvice: _advice, ...optIn } = input
-  const accepted = Runtime.prototype.submitLocal.call(runtime, optIn)
+  const accepted = runtime.submitLocal(optIn)
   assert.equal(triggers.get(accepted.triggerId).meta.webConsultationEnabled, true)
   assert.equal(triggers.get(accepted.triggerId).meta.browserAdvice, undefined)
-  assert.throws(() => Runtime.prototype.submitLocal.call(runtime, input), LocalTaskConflict)
+  assert.throws(() => runtime.submitLocal(input), LocalTaskConflict)
 })
 
 test('keeps the source authoritative and hashes the advice without copying it into input snapshots', () => {

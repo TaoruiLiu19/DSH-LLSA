@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { mkdtempDisposableSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -266,6 +267,56 @@ test('declared local files must be handed in by the assigned worker and stay unc
   assert.equal(f.bridge.isCurrentIssuedLocalReply(f.ticket(), 'native-artifacts-result'), true)
   writeFileSync(join(directory, 'source.txt'), 'changed from outside the worker')
   assert.equal(f.bridge.isCurrentIssuedLocalReply(f.ticket(), 'native-artifacts-result'), false)
+})
+
+test('an artifact write submits once after the owner-defined structure passes', async t => {
+  const f = workspace(t)
+  const directory = f.enableArtifacts({
+    artifactFiles: ['day.md'],
+    artifactChecks: [{
+      path: 'day.md', requiredHeadings: ['概念', '来源'], sectionLimits: [{ heading: '概念', maxChars: 3 }], minHttpLinks: 2,
+    }],
+  })
+  const write = localArtifactTools(f.bridge, ticketId).find(item => item.name === 'artifact_write')
+  const signal = new AbortController().signal
+  let concluded = 0
+  const run = content => write.execute(write.schema.parse({ path: 'day.md', content, submit_for_review: true }), signal, {
+    name: 'artifact_write', agent: { id: sessionId }, signal, callId: 'write', rootCallId: 'write', concludeTurn() { concluded++ },
+  })
+  const bogus = '## 概念\n四个字符\n' + '```md\n## 来源\nhttps://an.example/hidden\n```\nhttps://an.example/one'
+  const draft = await run(bogus)
+  assert.equal(draft.written, true)
+  assert.equal(draft.ready_submitted, false)
+  assert.equal(concluded, 0)
+  assert.equal(readFileSync(join(directory, 'day.md'), 'utf8'), bogus)
+  assert.deepEqual(draft.structuralChecks.issues.map(issue => issue.code), ['missing_heading', 'section_too_long', 'too_few_links'])
+  const valid = '\ufeff## 概念\n三字😀\n## 来源\nhttps://an.example/one\nhttps://an.example/two'
+  f.check(true)
+  const report = await run(valid)
+  assert.equal(report.ready_submitted, true, JSON.stringify(report))
+  assert.equal(concluded, 1)
+  assert.deepEqual(f.bridge.readReport(report.report_id).reviewContext.readyEvidence.data.structuralChecks, { passed: true, issues: [] })
+  await assert.rejects(run(valid), /Wait for review/)
+})
+
+test('delegated output commits are assignment-bound and preserve a concurrent edit', t => {
+  const f = workspace(t)
+  const directory = f.enableArtifacts({ artifactFiles: ['day.md'], artifactInputs: ['notes.md'] })
+  const hash = text => createHash('sha256').update(text).digest('hex')
+  const input = { ticketId, workerSessionId: sessionId, ...f.currentScope(), path: 'day.md',
+    content: 'accepted', priorSha256: null, expectedSha256: hash('accepted') }
+  const commit = (changes = {}) => f.bridge.writeDelegatedArtifact({ ...input, ...changes })
+  assert.throws(() => commit({ path: 'notes.md' }), /unauthorized/)
+  assert.throws(() => commit({ inputVersion: 'stale' }), /stale/)
+  assert.throws(() => commit({ expectedSha256: hash('different result') }), /does not match/)
+  const receipt = commit()
+  assert.deepEqual(commit(), receipt)
+  writeFileSync(join(directory, 'day.md'), 'owner edit')
+  assert.throws(() => commit(), /changed since dispatch/)
+  assert.equal(readFileSync(join(directory, 'day.md'), 'utf8'), 'owner edit')
+  assert.equal(commit({ priorSha256: hash('owner edit') }).sha256, input.expectedSha256)
+  f.replaceAssignment()
+  assert.throws(() => commit(), /stale/)
 })
 
 test('owner downloads distinguish current sent files from saved drafts and pin the exact bytes', async t => {

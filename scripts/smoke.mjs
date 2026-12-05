@@ -4,7 +4,7 @@ import { Script } from 'node:vm';
 import { randomUUID } from 'node:crypto';
 import { spawn, spawnSync } from 'node:child_process';
 import { createServer } from 'node:net';
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -14,7 +14,8 @@ import { openDeliveryFixture, smokeDelivery } from './smoke-delivery.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 
-export async function smoke(cwd = root, entry = 'dist/start.js', { csvWorkspace, webCollab = false, delivery = false } = {}) {
+export async function smoke(cwd = root, entry = 'dist/start.js', { csvWorkspace, webCollab = false, delivery = false,
+  fuseWrites = false, batchArtifacts = false } = {}) {
   const state = await mkdtemp(join(tmpdir(), 'dsh-llsa-smoke-'));
   const reservation = createServer();
   await new Promise((accept, reject) => {
@@ -33,11 +34,18 @@ export async function smoke(cwd = root, entry = 'dist/start.js', { csvWorkspace,
   env.DSH_TELEMETRY_DISABLED = '1';
   if (csvWorkspace) env.DSH_LLSA_CSV_WORKSPACE = resolve(cwd, csvWorkspace);
   if (webCollab) env.DSH_LLSA_WEB_COLLAB = '1';
-  const fixture = delivery ? await openDeliveryFixture() : undefined;
+  const fixture = delivery ? await openDeliveryFixture({ fuseWrites, batchArtifacts }) : undefined;
   if (fixture) {
     env.DEEPSEEK_BASE_URL = fixture.baseURL;
     env.DEEPSEEK_API_KEY = fixture.key;
+    env.DSH_LLSA_MAX_RUN_TOKENS = '300000';
     env.NO_PROXY = '127.0.0.1,localhost';
+    const prices = ['deepseek', 'deepseek-official'].flatMap(provider => ['deepseek-flash', 'deepseek-v4-pro'].map(model => ({
+      id: 'smoke-rate', currency: 'USD', provider, model, source: 'synthetic smoke rate',
+      perMillion: { cacheHit: 1, cacheMiss: 2, cacheWrite: 3, output: 4 },
+    })));
+    env.DSH_LLSA_USAGE_PRICES = join(state, 'prices.json');
+    await writeFile(env.DSH_LLSA_USAGE_PRICES, JSON.stringify(prices));
   }
   const child = spawn(process.execPath, [resolve(cwd, entry), String(port)], {
     cwd, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
@@ -161,5 +169,6 @@ export async function smoke(cwd = root, entry = 'dist/start.js', { csvWorkspace,
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
-  await smoke(root, 'dist/start.js', { webCollab: process.argv.includes('--web-collab'), delivery: process.argv.includes('--delivery') });
+  await smoke(root, 'dist/start.js', { webCollab: process.argv.includes('--web-collab'), delivery: process.argv.includes('--delivery'),
+    fuseWrites: process.argv.includes('--fuse-writes'), batchArtifacts: process.argv.includes('--batch-artifacts') });
 }

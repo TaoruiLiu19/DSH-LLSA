@@ -28,6 +28,10 @@ A fresh profile installs in about **9 seconds and 27 MB (8 packages)**, after wh
 
 The bundle supports text replies and file delivery. Select **File delivery** on the local task page to upload UTF-8 source files or editable drafts, then use the task card to download the reviewed result. If an execution reaches its budget, the same card lets you download saved drafts or start a new assignment in the existing workspace. The Web Collab and HUD packages have separate install guides in the repository.
 
+In desktop collaboration mode, reopen the conversation where you submitted a work order and ask to see its work orders. The coordinator lists orders submitted from that conversation after this feature was enabled and can read the reviewed receipt for the selected order. You can still look up an older order by ID. For independent text files, specify their names and structural requirements, such as section headings and length limits. A child can use the check feedback to correct its draft once before the batch reaches the coordinator.
+
+For an active multi-file order, choose **Append requirements** on the local task page and select only the files to revise. The host can carry forward previously approved independent drafts whose recorded bytes still match, with a receipt linked to the new input version. Leaving the file list unchecked applies the follow-up to the whole order. File drafts with exclusive declared output paths run in parallel, while general workspace writers run one at a time.
+
 ## Tuning the limits
 
 All four limits can be overridden with environment variables; restart after changing them:

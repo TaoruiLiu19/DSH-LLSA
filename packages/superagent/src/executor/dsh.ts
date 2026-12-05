@@ -19,7 +19,7 @@ import { archiveLeftovers, stillWriting } from '../app/delivered.ts'
 import type { Sessions } from '../app/sessions.ts'
 import { WorktreeNameSchema } from '../app/assessment.ts'
 import { resultRelay } from '../app/notices.ts'
-import { browserAdviceReference, localAppendTarget, localArtifactContract } from '../app/local-tasks.ts'
+import { browserAdviceReference, localAppendTarget, localArtifactContract, localOutputRevision } from '../app/local-tasks.ts'
 import { isArtifactTokenBudgetError } from '../app/artifact-recovery.ts'
 import type { HealthEntry } from '../infra/health.ts'
 import { cancelled, collectJob, killJobs, runningJobs, stopBackground, stopSubagents, until, untilQuiet } from './background.ts'
@@ -163,7 +163,7 @@ export function triggerMessage(trigger: Trigger, link: { source_url?: string; so
     ...(repliesTo ? { replies_to: { trigger_id: repliesTo.id, preview: repliesTo.text.replace(/\s+/g, ' ').slice(0, 160) } } : {}) }
 }
 type WorkerTriggerCard = Omit<ReturnType<typeof triggerMessage>, 'chars'> & {
-  chars?: number | undefined; input_action?: 'owner_appended_to_this_ticket'; text_complete?: true
+  chars?: number | undefined; input_action?: 'owner_appended_to_this_ticket'; text_complete?: true; output_paths?: string[]
 }
 /** Formats a peer trigger from the ticket's acceptance batch with author, timestamp, 160-character preview, and read resource path. */
 export const batchLine = (trigger: Trigger) => ({ trigger_id: trigger.id, from: trigger.actor.id, at: trigger.at,
@@ -455,8 +455,10 @@ export class DshExecutor implements Executor {
     if (!trigger) return undefined
     const parent = this.host.repliedTo(trigger)
     const seen = parent && (parent.id === ticket.origin.triggerId || ticket.inputs.some(item => item.kind === 'trigger' && item.triggerId === parent.id))
+    const outputPaths = localOutputRevision(trigger, ticket.id)
     const preview: WorkerTriggerCard = { ...triggerMessage(trigger, await this.host.sourceLink(trigger), input?.note, seen ? undefined : parent),
-      ...(localAppendTarget(trigger) === ticket.id ? { input_action: 'owner_appended_to_this_ticket' } : {}) }
+      ...(localAppendTarget(trigger) === ticket.id ? { input_action: 'owner_appended_to_this_ticket' } : {}),
+      ...(outputPaths ? { output_paths: outputPaths } : {}) }
     if (!this.host.machine.inlineLocalWorkerNotices || !this.localOwnerTrigger(ticket, trigger, input)) return { preview }
     const { chars: _chars, ...uncapped } = preview
     return { preview, complete: { ...uncapped, text: trigger.text, read: `trigger/${trigger.id}`, text_complete: true } }

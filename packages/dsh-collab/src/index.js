@@ -8,13 +8,14 @@ import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { CollaborationStore } from "./store.js";
-import { CollaborationManager, SECTION_DELEGATION_LIMITS } from "./manager.js";
+import { ARTIFACT_DELEGATION_LIMITS, CollaborationManager, SECTION_DELEGATION_LIMITS } from "./manager.js";
 import { publishSchema } from "./publish-schema.js";
 import { createDshBackend, normalizeDshUsage } from "./dsh-adapter.js";
 import { registerHttp } from "./http.js";
 import { StreamUsageLifecycle } from "./stream-lifecycle.js";
 import { cacheRequestSettings, observeCacheReadDrop } from "./cache-read-audit.js";
 import { requestAccountingContext, requestTokenAdmission, withSharedCoordinatorAccounting } from "./accounting.js";
+import { captureUsagePricing, usagePriceCatalog } from "./cost.js";
 import { loadRegistry } from "./load-registry.js";
 import { projectBridgeReport } from "./bridge-projection.js";
 import { computationSchema } from "./computation-schema.js";
@@ -70,6 +71,7 @@ export const Config = Schema.object({
   protocolFile: Schema.string().default(""),
   encodingEvidenceFile: Schema.string().default(""),
   moneyPolicyFile: Schema.string().default(""),
+  usagePriceFile: Schema.string().default(""),
   csvWorkspace: Schema.string().default(""),
   csvEngine: Schema.string().default(""),
   csvPython: Schema.string().default("python"),
@@ -106,7 +108,7 @@ export async function apply(ctx, rawConfig = {}) {
   const store = new CollaborationStore({ stateDir: resolve(config.stateDir) });
   const encoding = getEncoding("o200k_base");
   const countTokens = (text) => encoding.encode(text).length;
-  let registry, qualityEvidence, moneyPolicy;
+  let registry, qualityEvidence, moneyPolicy, usagePrices;
   try {
     registry = loadRegistry(
       store,
@@ -116,6 +118,8 @@ export async function apply(ctx, rawConfig = {}) {
       config.encodingEvidenceFile ? resolve(config.encodingEvidenceFile) : null,
     );
     moneyPolicy = config.moneyPolicyFile ? JSON.parse(readFileSync(resolve(config.moneyPolicyFile), 'utf8')) : null;
+    const usagePriceFile = config.usagePriceFile || process.env.DSH_LLSA_USAGE_PRICES;
+    usagePrices = usagePriceCatalog(usagePriceFile ? JSON.parse(readFileSync(resolve(usagePriceFile), 'utf8')) : []);
   } catch (error) {
     store.close();
     throw error;
@@ -207,6 +211,10 @@ export async function apply(ctx, rawConfig = {}) {
   const install = (agent) => {
     if (registrations.has(agent) || closed) return;
     const disposers = [];
+    if (manager.isArtifactChild(agent.id) && typeof agent.ctx.tools.restrict === 'function') {
+      // These workers stage text through their scoped Collab tool, never through inherited workspace tools.
+      disposers.push(agent.ctx.tools.restrict({ allow: [] }));
+    }
 
     const register = (toolName, description, schema, execute) =>
       disposers.push(
@@ -269,15 +277,23 @@ export async function apply(ctx, rawConfig = {}) {
       (args) => manager.delegate(agent, args),
     );
     const sectionLimits = SECTION_DELEGATION_LIMITS;
+    const artifactLimits = ARTIFACT_DELEGATION_LIMITS;
     register(
       "collab_delegate_sections",
-      "Apply a shared objective to independent Markdown sections. For exact structured row selection, provide a lookup so the host computes each result without a model. Otherwise use the configured local child model. Paid children require explicit host opt-in. Supply the current input handle and section IDs instead of pasting evidence.",
+      "Batch independent Markdown sections or declared text output files. For input sections supply sections and one shared objective; a lookup can compute exact structured rows without a model. For output files supply outputs with one predeclared path and focused objective per child. Use the current input handle and only relevant evidence references. Paid children require explicit host opt-in. Receive one result batch and use collab_accept_sections to approve its submitted results.",
       z.object({
-        input: z.string().regex(/^input:[a-f0-9]{16,64}$/u).describe("Current complete input handle from the section list."),
+        input: z.string().regex(/^input:[a-f0-9]{16,64}$/u).describe("Current complete input handle from the worker context."),
         sections: z.array(z.string().min(1).max(sectionLimits.selector)).min(1).max(sectionLimits.sections)
-          .describe("Section IDs from the current list, such as s1 and s2, or unique exact titles."),
+          .optional().describe("For input-section work only: section IDs such as s1 and s2, or unique exact titles."),
         objective: z.string().min(1).max(sectionLimits.objective)
-          .describe(`One shared task for every section, up to ${sectionLimits.objective} characters.`),
+          .optional().describe(`For input-section work only: one shared task for every section, up to ${sectionLimits.objective} characters.`),
+        outputs: z.array(z.object({
+          path: z.string().min(1).max(artifactLimits.path),
+          objective: z.string().trim().min(1).max(sectionLimits.objective),
+          inputRefs: z.array(z.string().min(1).max(72)).max(artifactLimits.inputRefs).default([]),
+          retryOf: z.string().min(1).max(100).optional(),
+        }).strict()).min(1).max(artifactLimits.outputs).optional()
+          .describe("For declared text output work only. Each path has one owner. Approving a staged draft applies it to its declared workspace file. Retry an isolated failed or rejected file using retryOf inside that output."),
         rules: z.array(z.string().min(1).max(sectionLimits.rule)).max(sectionLimits.rules).default([])
           .describe(`Up to ${sectionLimits.rules} shared requirements, each at most ${sectionLimits.rule} characters. Include exact match conditions or output fields once.`),
         lookup: z.object({
@@ -297,9 +313,14 @@ export async function apply(ctx, rawConfig = {}) {
           workItemId: z.string().min(1).max(100),
         }).strict()).max(sectionLimits.sections).optional()
           .describe("For failed or outdated section work, pair each affected current section with its old work item ID."),
-      }).strict(),
+      }).strict().refine(args => args.outputs
+        ? args.sections === undefined && args.objective === undefined && args.lookup === undefined && args.retries === undefined
+        : args.sections !== undefined && args.objective !== undefined,
+      { message: "Choose outputs or the sections + objective form. lookup and retries apply only to input sections." }),
       async (args, execution) => {
-        const result = await manager.delegateSections(agent, args, { signal: execution.signal });
+        const options = { signal: execution.signal };
+        const result = args.outputs ? await manager.delegateArtifacts(agent, args, options)
+          : await manager.delegateSections(agent, args, options);
         if (result.waiting === true) execution.concludeTurn?.();
         return result;
       },
@@ -339,7 +360,13 @@ export async function apply(ctx, rawConfig = {}) {
           ? " parents contains existing eventId values only, never stepId, workItemId or artifact refs; omit if no causal event is needed."
           : ""),
       publishSchema,
-      (args, execution) => concludeSubmitted(manager.publish(agent.id, args), args.final, execution, !!manager.binding(agent.id)?.parentId),
+      (args, execution) => {
+        execution.signal?.throwIfAborted();
+        const child = !!manager.binding(agent.id)?.parentId;
+        const result = manager.publish(agent.id, args, execution.callId);
+        if (child && result.validation === 'artifact_checks_failed' && result.retry === false) execution.concludeTurn?.();
+        return concludeSubmitted(result, args.final, execution, child);
+      },
     );
     register(
       "collab_send",
@@ -449,7 +476,7 @@ export async function apply(ctx, rawConfig = {}) {
     );
     register(
       "collab_accept_sections",
-      "Review each result from a delivered batch. Use its batchId and short section names (s1, s2) or each result's workItemId and eventId. Give each decision a reason.",
+      "Review submitted results from a delivered batch. Use its batchId and short selectors (s1, s2) or each result's workItemId and eventId. Give each decision a reason. For a declared artifact batch, approving a result applies those exact staged bytes to its output path. Retry failed members separately.",
       z.object({
         batchId: z.string().min(1).max(100),
         reviews: z.array(z.object({
@@ -668,6 +695,8 @@ export async function apply(ctx, rawConfig = {}) {
           artifactRef: artifact.id,
           estimate,
           counter: manager.counterName,
+          usagePricing: captureUsagePricing(usagePrices, options.provider, options.model,
+            backend.isFreeRoute(options.provider, options.model)),
           observableScope: redactedAdvisory ? "host-visible-request-minus-reasoning-and-web-advice" : "host-visible-request-minus-reasoning",
         });
         store.appendEvent({

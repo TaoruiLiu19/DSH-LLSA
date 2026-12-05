@@ -1,8 +1,10 @@
 /** Main plugin entry: mounts the Runtime and provides its restart callback for deployment account changes. */
-import { randomUUID } from 'node:crypto'
 import type { Context } from '@deepseek-ai/cordis'
 import type {} from '@deepseek-ai/dsh-settings'
+import type { ToolRunContext } from '@deepseek-ai/dsh-tools'
+import { z } from 'zod'
 import { Runtime } from './app/runtime.ts'
+import { ArtifactChecks } from './app/artifact-rules.ts'
 import { Config, machineOf, type DeploymentConfig } from './deployment.ts'
 import { assertHarnessCompatibility } from './runtime-compatibility.ts'
 
@@ -38,13 +40,16 @@ export async function apply(ctx: Context, config: DeploymentConfig): Promise<voi
     const tools = (ctx as unknown as { tools?: { register?: (definition: unknown) => unknown } }).tools
     tools?.register?.({
       name: 'llsa_start_ticket',
-      description: 'Submit the user task as a local DSH-LLSA Superagent ticket. Use it only when the user wants a multi-agent work order; read its progress with llsa_ticket_status. Returns the triggerId and, once the ticket exists, its ticketId.',
+      description: 'Submit a local DSH-LLSA work order in this session. For file tasks, declare the exact relative output paths for verification. Use llsa_ticket_status by ticketId or triggerId, or mode=inbox to find this session’s work orders later.',
       parameters: {
         type: 'object',
         properties: {
           prompt: { type: 'string', description: 'The complete task, expected output and acceptance rules.' },
           outputFormat: { type: 'string', enum: ['text', 'json'], description: 'Delivery format; defaults to text.' },
           directory: { type: 'string', description: 'Absolute directory the worker should write its files into, normally the current working directory of this conversation. Omit to use the executor workspace.' },
+          artifactFiles: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 12, description: 'Exact relative output paths for a file task with text delivery.' },
+          artifactInputs: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 12, description: 'Optional read-only input paths, relative to the same workspace.' },
+          artifactChecks: z.toJSONSchema(ArtifactChecks),
         },
         required: ['prompt'],
         additionalProperties: false,
@@ -53,28 +58,34 @@ export async function apply(ctx: Context, config: DeploymentConfig): Promise<voi
         schema: { type: 'object', additionalProperties: true },
         render: (_args: unknown, value: unknown) => [{ type: 'text', text: JSON.stringify(value) }],
       },
-      execute: async (args: { prompt: string; outputFormat?: 'text' | 'json'; directory?: string }) => {
-        const submitted = runtime.submitLocal({
-          requestId: randomUUID(),
+      execute: async (args: { prompt: string; outputFormat?: 'text' | 'json'; directory?: string; artifactFiles?: string[];
+        artifactInputs?: string[]; artifactChecks?: z.input<typeof ArtifactChecks> }, execution?: ToolRunContext) => {
+        const submitted = runtime.submitDesktopLocal({
           prompt: args.prompt,
           outputFormat: args.outputFormat ?? 'text',
           directRoute: true,
           ...(args.directory ? { directory: args.directory } : {}),
-        })
+          ...(args.artifactFiles !== undefined ? { artifactFiles: args.artifactFiles } : {}),
+          ...(args.artifactInputs !== undefined ? { artifactInputs: args.artifactInputs } : {}),
+          ...(args.artifactChecks !== undefined ? { artifactChecks: args.artifactChecks } : {}),
+        }, execution)
         // The coordinator has no other way to name this ticket: collab_status reports its own session's run.
-        const ticket = await runtime.ticketForTrigger(submitted.triggerId)
-        return ticket ? { ...submitted, ticketId: ticket.id } : submitted
+        const ticket = await runtime.ticketForTrigger(submitted.triggerId, execution)
+        return ticket ? { ...submitted, ticketId: ticket.id } : { ...submitted, state: 'queued' }
       },
     })
     tools?.register?.({
       name: 'llsa_ticket_status',
-      description: 'Read one local DSH-LLSA work order by ticketId or triggerId: whether it ended, the worker report summary, the delivered files and what it consumed. Pass waitMs to hold the read until the ticket ends, so the result is reported in this turn instead of "submitted, still running".',
+      description: 'Read a work order by ticketId or triggerId, or use mode=inbox to find orders submitted in this session even after reopening it. A deliveryReceipt confirms the reviewed result was sent by the local outbox. Saved drafts are shown separately.',
       parameters: {
         type: 'object',
         properties: {
+          mode: { type: 'string', enum: ['ticket', 'inbox'], description: 'Read one ticket (default), or list this session’s submissions without opening file bodies.' },
           ticketId: { type: 'string', description: 'Ticket id returned by llsa_start_ticket.' },
           triggerId: { type: 'string', description: 'Trigger id returned by llsa_start_ticket, when the ticket id is unknown.' },
-          waitMs: { type: 'integer', minimum: 0, maximum: 120000, description: 'Wait up to this long for the ticket to end before answering; at most 120000. Repeat the call while it is still running.' },
+          waitMs: { type: 'integer', minimum: 0, maximum: 120000, description: 'Wait up to this long for intake, completion and any queued delivery. Omit for an immediate read.' },
+          beforeSeq: { type: 'integer', minimum: 1, description: 'Inbox only. Copy nextBeforeSeq from the preceding page.' },
+          limit: { type: 'integer', minimum: 1, maximum: 20, description: 'Inbox page size. Defaults to 10.' },
         },
         additionalProperties: false,
       },
@@ -82,7 +93,16 @@ export async function apply(ctx: Context, config: DeploymentConfig): Promise<voi
         schema: { type: 'object', additionalProperties: true },
         render: (_args: unknown, value: unknown) => [{ type: 'text', text: JSON.stringify(value) }],
       },
-      execute: async (args: { ticketId?: string; triggerId?: string; waitMs?: number }) => runtime.localTicketView(args) ?? { found: false },
+      execute: async (args: { mode?: 'ticket' | 'inbox'; ticketId?: string; triggerId?: string; waitMs?: number;
+        beforeSeq?: number; limit?: number }, execution?: ToolRunContext) => {
+        if (args.mode === 'inbox') {
+          if (args.ticketId !== undefined || args.triggerId !== undefined || args.waitMs !== undefined)
+            throw new Error('Use only beforeSeq and limit in inbox mode')
+          return runtime.localDesktopInbox(args, execution)
+        }
+        if (args.beforeSeq !== undefined || args.limit !== undefined) throw new Error('Inbox paging requires mode=inbox')
+        return runtime.localTicketView(args, execution)
+      },
     })
   }
   ctx.logger.info(runtime.configured() ? 'dsh-superagent ready; the Superagent sidebar entry opens the management panel' : `dsh-superagent is waiting for setup: ${runtime.setupProblem?.detail ?? ''}`)
