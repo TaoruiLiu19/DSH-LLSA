@@ -1,0 +1,4 @@
+arm,start_local,end_local,wall_seconds,model_calls,subagents,input_uncached,cache_read,output,deliverables,max_concept_body_chars,over100_body,score
+single-agent,2026-12-05 15:22:34,2026-12-05 15:30:32,478,79,0,127342,5668352,47673,8,74,0,100
+native-multi-agent,2026-12-05 16:22:21,2026-12-05 16:26:17,236,93,7,261910,5375488,104324,8,94,0,100
+llsa-collab,2026-12-05 16:32:14,2026-12-05 16:43:24,670,129,7,142661,4546560,67833,8,127,1,99.5

@@ -1,0 +1,173 @@
+{
+  "experiment": "三臂对照：单 Agent / 原生多 Agent / LLSA 协作",
+  "date": "2026-12-05",
+  "environment": {
+    "harness": "DeepSeek Harness 0.2.2-rc.5 (desktop, profile=desktop)",
+    "model": "deepseek-flash",
+    "reasoningEffort": "high",
+    "toolsPerRequest": 52,
+    "note": "REA MCP 已禁用；协作模式 30 个工具、worker 47 个工具"
+  },
+  "task": "设计一周 AI 学习计划，交付 plan.md + day1..day7，每天四节，第 7 天复用第 1、2 天",
+  "arms": [
+    {
+      "id": "single-agent",
+      "label": "实验一 单 Agent（标准模式）",
+      "session": "session-fe339c4a-cafe-49f7-b264-56148e137d99",
+      "startLocal": "2026-12-05 15:22:34",
+      "endLocal": "2026-12-05 15:30:32",
+      "wallSeconds": 478,
+      "modelCalls": 79,
+      "steps": 50,
+      "subagents": 0,
+      "tokens": {
+        "inputUncached": 127342,
+        "cacheRead": 5668352,
+        "output": 47673
+      },
+      "deliverables": 8,
+      "structure": {
+        "sectionsOk": "7/7",
+        "linksPerDay": 2,
+        "conceptsPerDay": 3,
+        "maxConceptBodyChars": 74,
+        "over100ByBody": 0,
+        "day7Reuse": true
+      },
+      "score": {
+        "files": 20,
+        "structure": 56,
+        "links": 12,
+        "progression": 12,
+        "total": 100
+      }
+    },
+    {
+      "id": "native-multi-agent",
+      "label": "实验二 原生多 Agent（标准模式 + 手写编排）",
+      "session": "session-597bfcdc-6ddb-4804-ad72-...",
+      "startLocal": "2026-12-05 16:22:21",
+      "endLocal": "2026-12-05 16:26:17",
+      "wallSeconds": 236,
+      "modelCalls": 93,
+      "steps": {
+        "parent": 27,
+        "children": 66
+      },
+      "subagents": 7,
+      "subagentStart": "7 个全部在 16:22:56 同一秒启动",
+      "subagentDurationsSeconds": [
+        27,
+        29,
+        38,
+        54,
+        76,
+        88,
+        93
+      ],
+      "childRole": "只做检索（web_search / web_fetch），8 个文件由父会话串行写入",
+      "tokens": {
+        "parent": {
+          "inputUncached": 76583,
+          "cacheRead": 2220928,
+          "output": 39098
+        },
+        "children": {
+          "inputUncached": 185327,
+          "cacheRead": 3154560,
+          "output": 65226
+        },
+        "total": {
+          "inputUncached": 261910,
+          "cacheRead": 5375488,
+          "output": 104324
+        }
+      },
+      "deliverables": 8,
+      "structure": {
+        "sectionsOk": "7/7",
+        "linksPerDay": 2,
+        "conceptsPerDay": 3,
+        "maxConceptBodyChars": 94,
+        "over100ByBody": 0,
+        "over100ByTitleBody": 3,
+        "day7Reuse": true
+      },
+      "score": {
+        "files": 20,
+        "structure": 56,
+        "links": 12,
+        "progression": 12,
+        "total": 100
+      },
+      "voidAttempt": {
+        "atLocal": "2026-12-05 15:17:45",
+        "reason": "7 次原生 subagent 全部被 LLSA 插件拒绝（Use collab_delegate/collab_send…），实际退化为协作跑",
+        "wallSeconds": 263,
+        "excluded": true
+      }
+    },
+    {
+      "id": "llsa-collab",
+      "label": "实验三 LLSA 协作（协作模式 + Superagent 工单）",
+      "session": "session-0a746b54-ba8e-47...",
+      "ticket": "69176fffe8ab94430b87164b85502a9e",
+      "startLocal": "2026-12-05 16:32:14",
+      "endLocal": "2026-12-05 16:43:24",
+      "wallSeconds": 670,
+      "modelCalls": 129,
+      "agents": 10,
+      "subagents": 7,
+      "childRole": "每个子 Agent 直接写自己那一天的 dayN.md（16:38:45–16:42:00 并行落盘）",
+      "tokens": {
+        "inputUncached": 142661,
+        "cacheRead": 4546560,
+        "output": 67833,
+        "inputTotalReported": 4689221
+      },
+      "deliverables": 8,
+      "deliverableBytes": 32442,
+      "structure": {
+        "sectionsOk": "7/7",
+        "linksPerDay": 2,
+        "conceptsPerDay": 3,
+        "maxConceptBodyChars": 127,
+        "over100ByBody": 1,
+        "over100ByTitleBody": 9,
+        "day7Reuse": true
+      },
+      "conceptChars": {
+        "byBodyOnly": {
+          "max": 127,
+          "over100": 1
+        },
+        "byTitleAndBody": {
+          "max": 132,
+          "over100": 9
+        }
+      },
+      "score": {
+        "files": 20,
+        "structure": 55.5,
+        "links": 12,
+        "progression": 12,
+        "total": 99.5
+      },
+      "processDefect": "工单 16:43:24 完成，但提交它的对话 16:32:16 已结束回合，结果未回到对话"
+    }
+  ],
+  "comparison": {
+    "fastest": "native-multi-agent",
+    "mostExpensiveOutput": "native-multi-agent",
+    "cheapestOutput": "llsa-collab",
+    "highestCacheRead": "single-agent",
+    "note": "原生臂并行只覆盖检索；LLSA 臂并行覆盖写文件，但协调调用最多"
+  },
+  "limitations": [
+    "每臂仅一次运行，LLM 随机性未消除",
+    "协作库未记录费用（cost=null, currency=unspecified）",
+    "链接仅抽查 2/14，未逐条核对正文",
+    "实验二第一次尝试作废（插件拒绝原生 subagent）"
+  ],
+  "scoringRule": "概念字数按正文统计，小标题不计（见 README 第 5 节）"
+}
