@@ -1,8 +1,14 @@
 # DSH-LLSA
 
+**Let a stronger model plan and verify the work. Deliver the same quality at a lower cost.**
+
 [简体中文](README.md) · [Install](#choose-a-channel) · [Measurements](#measured-costs-and-savings) · [Architecture](#architecture) · [Reproduce the benchmark](#verification-and-development)
 
-**Give each agent a clear assignment and pass on the findings and evidence it needs.** LeanLink keeps originals, input versions, and review records. The next agent can start with a short result and retrieve the evidence by reference when it needs to check a claim.
+The lead model sets the goal, assigns work, and defines the acceptance checks. Lower-cost workers carry out the assignments and return concise findings, key evidence, and short references. LeanLink carries those references through the conversation so the lead can verify delivery against the same checks, reopen the exact evidence when needed, and spend less time rereading.
+
+![LLSA workflow. A stronger lead model assigns clear work, workers return concise findings with short references, and the lead retrieves evidence as needed to verify delivery.](docs/readme/leanlink-workflow.en.png)
+
+In the CrewAI comparison that reproduced HLRTF from scratch, both arms finished the full task and earned the same strict score. The LeanLink arm took less time and had a lower estimated cost. [See the matched results](#framework-integration--reproducing-hlrtf-from-scratch-with-crewai)
 
 - **DeepSeek Harness** dispatches work orders, checks files, and records delivery. Use it for tasks with separate assignments and file deliverables. [Install for Harness](#choose-a-channel)
 - **Codex** runs LeanLink as a standalone plugin. Delegate work, record reviews, and reopen earlier branch results in the same conversation. [Download Codex 0.4.2](https://github.com/TaoruiLiu19/DSH-LLSA/releases/download/codex-v0.4.2/dsh-llsa-codex-0.4.2.tgz) · [Run local checks](packages/codex/README.en.md#local-verification)
@@ -111,6 +117,25 @@ The rerun used the same accepted draft and verified 72 calls across 12 fresh mod
 All pairs completed the same scope. The pooled estimate fell from $1.14195 to $0.36098, down **68.39%**. Repricing both arms as cache misses gives **55.16%** lower cost. Submitted bytes fell **58.29%**, and provider input tokens fell **40.62%**.
 
 [Fresh run and archived audit](bench/readme-interop-revisions-20261206.json)
+
+### Framework integration · Reproducing HLRTF from scratch with CrewAI
+
+Each CrewAI 1.15.44 arm started in an empty workspace with fresh model sessions. Both used Sol high, Luna xhigh, the same host checks, and independent grading. They implemented tensor completion, denoising, snapshot spectral imaging, and a command-line interface on small CPU fixtures.
+
+**With the same delivered scope and score, the integrated arm took 8.72% less time and cost an estimated 15.13% less with reported cache usage, or 5.47% less when all input was priced as uncached.**
+
+![CrewAI cold-start comparison of elapsed time, estimated cost, and usage by model role](bench/readme-figures/crewai-hlrtf.en.png)
+
+| Handoff | Formal stages | Strict score | Elapsed | Model calls | Total tokens | Observed estimate | All-miss estimate |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Native | 3/3 | 100/100 | 13m 51s | 10 | 295,979 | $0.20207 | $0.38286 |
+| LeanLink | 3/3 | 100/100 | 12m 38s | 12 | 341,452 | $0.17149 | $0.36190 |
+
+Sol input fell **16.46%** and total tokens rose **15.36%**. Luna made 2 additional calls. The host routed 2 deterministic check failures back to the worker before review. Both arms made 5 Sol calls in total.
+
+This is one matched pair. The earlier integrated arm stopped during snapshot reconstruction after delivering 1/3 stages. The revised shared gate checks consistency with the coded measurement, and the data file retains both batches.
+
+[Per-model usage and stop record](bench/readme-crewai-hlrtf-20261206.json) · [Figure script](bench/readme-crewai-hlrtf-figure.py)
 
 ### Native long tasks · Slide creation and code repair
 

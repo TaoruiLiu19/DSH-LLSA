@@ -1,0 +1,186 @@
+{
+  "schemaVersion": 1,
+  "benchmark": "HLRTF cold-start reproduction on CrewAI",
+  "frameworkVersion": "1.15.44",
+  "plannedStages": 3,
+  "maximumStrictScore": 100,
+  "modelRoles": {
+    "sol": {
+      "model": "gpt-6.2-sol",
+      "effort": "high"
+    },
+    "luna": {
+      "model": "gpt-6-luna",
+      "effort": "xhigh"
+    }
+  },
+  "ratesUsdPerMillionTokens": {
+    "sol": {
+      "input": 2,
+      "cachedInput": 0.1,
+      "output": 10
+    },
+    "luna": {
+      "input": 0.4,
+      "cachedInput": 0.04,
+      "output": 2
+    }
+  },
+  "provenance": {
+    "leanlinkSourceCommit": "1130a7ff658dc5bbaab76f1c3f7592fe3387f1c5",
+    "frozenGraderSha256": "f54e0d5a883c234d43f3af9e05535673b0e6a7be54986ac78e310f1879780e8e",
+    "runtime": "CrewAI Flow",
+    "harnessScope": "The evaluation harness supplied the shared host checks, retry rules, and independent grading.",
+    "coldStart": "Each arm used an empty workspace and fresh independent model threads.",
+    "authorObservationsScope": "CPU smoke checks on observed-only crops from Pavia, Balloons and Bird.",
+    "costScope": "API-equivalent price estimates from physical call usage and fixed rates.",
+    "timingScope": "Elapsed arm wall time for one paired run under each evaluation contract.",
+    "scoreScope": "Strict score and maxScore refer to the formally accepted snapshot. Stage count records end-to-end completion.",
+    "comparisonScope": "One matched complete pair under the newer contract. Interpret the earlier partial arm as a diagnostic attempt.",
+    "maxAttemptsPerStage": 3
+  },
+  "batches": {
+    "run-04-crewai": {
+      "contractRevision": "input-layout-and-host-gates",
+      "sameContractForBothArms": true,
+      "independentPhysicalThreads": 4,
+      "independentEmptyWorkspaces": 2,
+      "meteredCalls": 21,
+      "arms": {
+        "native": {
+          "status": "completed",
+          "delivered": 3,
+          "score": 100,
+          "maxScore": 100,
+          "wallMs": 660481,
+          "hostOnlyRepairs": 0,
+          "models": {
+            "sol": {
+              "calls": 5,
+              "input": 102542,
+              "cachedInput": 70784,
+              "output": 2506,
+              "missingUsage": 0,
+              "estimatedUsd": 0.0956544,
+              "allMissUsd": 0.230144
+            },
+            "luna": {
+              "calls": 5,
+              "input": 115520,
+              "cachedInput": 76672,
+              "output": 23941,
+              "missingUsage": 0,
+              "estimatedUsd": 0.06648808,
+              "allMissUsd": 0.09409
+            }
+          }
+        },
+        "leanlink": {
+          "status": "blocked",
+          "delivered": 1,
+          "score": 40,
+          "maxScore": 40,
+          "wallMs": 679314,
+          "hostOnlyRepairs": 1,
+          "models": {
+            "sol": {
+              "calls": 5,
+              "input": 94081,
+              "cachedInput": 66688,
+              "output": 3850,
+              "missingUsage": 0,
+              "estimatedUsd": 0.0999548,
+              "allMissUsd": 0.226662
+            },
+            "luna": {
+              "calls": 6,
+              "input": 164539,
+              "cachedInput": 116480,
+              "output": 25718,
+              "missingUsage": 0,
+              "estimatedUsd": 0.0753188,
+              "allMissUsd": 0.1172516
+            }
+          },
+          "blockedStage": 2,
+          "stopReason": "Snapshot clipping altered the coded measurement residual; the stage reached the repair limit."
+        }
+      }
+    },
+    "run-05-crewai": {
+      "contractRevision": "input-layout-host-gates-and-snapshot-fit",
+      "sameContractForBothArms": true,
+      "independentPhysicalThreads": 4,
+      "independentEmptyWorkspaces": 2,
+      "meteredCalls": 22,
+      "arms": {
+        "native": {
+          "status": "completed",
+          "delivered": 3,
+          "score": 100,
+          "maxScore": 100,
+          "wallMs": 830890,
+          "hostOnlyRepairs": 0,
+          "models": {
+            "sol": {
+              "calls": 5,
+              "input": 114126,
+              "cachedInput": 77184,
+              "output": 2899,
+              "missingUsage": 0,
+              "estimatedUsd": 0.1105924,
+              "allMissUsd": 0.257242
+            },
+            "luna": {
+              "calls": 5,
+              "input": 145179,
+              "cachedInput": 94848,
+              "output": 33775,
+              "missingUsage": 0,
+              "estimatedUsd": 0.09147632,
+              "allMissUsd": 0.1256216
+            }
+          },
+          "authorObservationChecks": {
+            "completion": true,
+            "denoising": true,
+            "snapshot": true
+          }
+        },
+        "leanlink": {
+          "status": "completed",
+          "delivered": 3,
+          "score": 100,
+          "maxScore": 100,
+          "wallMs": 758402,
+          "hostOnlyRepairs": 2,
+          "models": {
+            "sol": {
+              "calls": 5,
+              "input": 95345,
+              "cachedInput": 69248,
+              "output": 2839,
+              "missingUsage": 0,
+              "estimatedUsd": 0.0875088,
+              "allMissUsd": 0.21908
+            },
+            "luna": {
+              "calls": 7,
+              "input": 214821,
+              "cachedInput": 163456,
+              "output": 28447,
+              "missingUsage": 0,
+              "estimatedUsd": 0.08397824,
+              "allMissUsd": 0.1428224
+            }
+          },
+          "authorObservationChecks": {
+            "completion": true,
+            "denoising": true,
+            "snapshot": true
+          }
+        }
+      }
+    }
+  }
+}

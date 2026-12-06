@@ -6,6 +6,7 @@ const { rows: encodings } = read('../bench/results.json');
 const retest = read('../bench/readme-retest-20261206.json');
 const game = read('../bench/readme-game-20261206.json');
 const interop = read('../bench/readme-interop-revisions-20261206.json');
+const crewaiHlrtf = read('../bench/readme-crewai-hlrtf-20261206.json');
 const nativeLong = read('../bench/readme-long-production-20261206.json');
 
 const money = value => '$' + value.toFixed(5);
@@ -200,6 +201,59 @@ function freshInteropSection(zh, names) {
   ];
 }
 
+function crewaiColdStartSection(zh, locale) {
+  const earlier = crewaiHlrtf.batches['run-04-crewai'].arms;
+  const { native, leanlink } = crewaiHlrtf.batches['run-05-crewai'].arms;
+  const planned = crewaiHlrtf.plannedStages;
+  const sum = (arm, key) => arm.models.sol[key] + arm.models.luna[key];
+  const tokens = arm => sum(arm, 'input') + sum(arm, 'output');
+  if ([native, leanlink].some(arm => arm.delivered !== planned || sum(arm, 'missingUsage') !== 0)
+    || native.score !== leanlink.score || native.maxScore !== leanlink.maxScore) {
+    throw new Error('CrewAI cold-start comparison requires equal completed scope, score and complete usage');
+  }
+  const timeSaved = pct(1 - leanlink.wallMs / native.wallMs);
+  const observedSaved = pct(1 - sum(leanlink, 'estimatedUsd') / sum(native, 'estimatedUsd'));
+  const coldSaved = pct(1 - sum(leanlink, 'allMissUsd') / sum(native, 'allMissUsd'));
+  const solInputSaved = pct(1 - leanlink.models.sol.input / native.models.sol.input);
+  const moreTokens = pct(tokens(leanlink) / tokens(native) - 1);
+  const rows = [native, leanlink].map((arm, index) => {
+    const label = index === 1 ? 'LeanLink' : (zh ? '原生' : 'Native');
+    return '| ' + [label, `${arm.delivered}/${planned}`, `${arm.score}/${arm.maxScore}`,
+      elapsed(arm.wallMs / 1000, zh), sum(arm, 'calls'), integer(tokens(arm)),
+      money(sum(arm, 'estimatedUsd')), money(sum(arm, 'allMissUsd'))].join(' | ') + ' |';
+  });
+  return [
+    zh ? '### 外部框架接入 · CrewAI 从零复现 HLRTF' : '### Framework integration · Reproducing HLRTF from scratch with CrewAI',
+    '',
+    zh
+      ? `CrewAI ${crewaiHlrtf.frameworkVersion} 的两组各自从空目录和新模型会话开始，使用相同的 Sol high、Luna xhigh、宿主检查和独立评分。任务覆盖张量补全、去噪、快照光谱成像及命令行交付，使用 CPU 小样本。`
+      : `Each CrewAI ${crewaiHlrtf.frameworkVersion} arm started in an empty workspace with fresh model sessions. Both used Sol high, Luna xhigh, the same host checks, and independent grading. They implemented tensor completion, denoising, snapshot spectral imaging, and a command-line interface on small CPU fixtures.`,
+    '',
+    zh
+      ? `**同等交付下，接入组用时少 ${timeSaved}，实测缓存估费低 ${observedSaved}，全未命中估费低 ${coldSaved}。**`
+      : `**With the same delivered scope and score, the integrated arm took ${timeSaved} less time and cost an estimated ${observedSaved} less with reported cache usage, or ${coldSaved} less when all input was priced as uncached.**`,
+    '',
+    `![${zh ? 'CrewAI 冷启动对照，展示耗时、估费及主子模型用量' : 'CrewAI cold-start comparison of elapsed time, estimated cost, and usage by model role'}](bench/readme-figures/crewai-hlrtf.${locale}.png)`,
+    '',
+    zh ? '| 交接方式 | 正式交付 | 严格得分 | 耗时 | 模型调用 | 总 token | 实测缓存估费 | 全未命中估费 |'
+      : '| Handoff | Formal stages | Strict score | Elapsed | Model calls | Total tokens | Observed estimate | All-miss estimate |',
+    '| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |',
+    ...rows,
+    '',
+    zh
+      ? `Sol 输入减少 **${solInputSaved}**，总 token 增加 **${moreTokens}**。Luna 多执行 ${leanlink.models.luna.calls - native.models.luna.calls} 次。宿主把 ${leanlink.hostOnlyRepairs} 次可确定的校验失败直接退回执行端，相关回合跳过 Sol 审核。两组 Sol 实际调用数均为 ${leanlink.models.sol.calls}。`
+      : `Sol input fell **${solInputSaved}** and total tokens rose **${moreTokens}**. Luna made ${leanlink.models.luna.calls - native.models.luna.calls} additional calls. The host routed ${leanlink.hostOnlyRepairs} deterministic check failures back to the worker before review. Both arms made ${leanlink.models.sol.calls} Sol calls in total.`,
+    '',
+    zh
+      ? `这是一次同等交付的配对。上一批接入组在快照阶段停机，只正式交付 ${earlier.leanlink.delivered}/${planned} 阶段。修订后的共用验收增加了测量一致性检查，数据账本保留两批结果。`
+      : `This is one matched pair. The earlier integrated arm stopped during snapshot reconstruction after delivering ${earlier.leanlink.delivered}/${planned} stages. The revised shared gate checks consistency with the coded measurement, and the data file retains both batches.`,
+    '',
+    zh ? '[逐模型用量与停机记录](bench/readme-crewai-hlrtf-20261206.json) · [绘图脚本](bench/readme-crewai-hlrtf-figure.py)'
+      : '[Per-model usage and stop record](bench/readme-crewai-hlrtf-20261206.json) · [Figure script](bench/readme-crewai-hlrtf-figure.py)',
+    '',
+  ];
+}
+
 function nativeLongSection(zh) {
   const architectures = zh ? { single: '单 Agent', upstream: '上游 SuperAgent', llsa: 'DSH-LLSA' }
     : { single: 'Single agent', upstream: 'Upstream SuperAgent', llsa: 'DSH-LLSA' };
@@ -276,6 +330,7 @@ for (const zh of [true, false]) {
       : '[Rerun data, stage grades, and measured usage](bench/readme-retest-20261206.json) · [Figure script](bench/readme-current-figures.py)',
     '',
     ...interopSection(zh, locale),
+    ...crewaiColdStartSection(zh, locale),
     ...nativeLongSection(zh),
     '<details>',
     zh ? '<summary>离线编码测量 · 同样内容需要多少输入 token</summary>'
