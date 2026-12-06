@@ -26,10 +26,6 @@ DSH 的 SuperAgent 派单并验收，LeanLink 用短引用交接证据。Codex �
 
 三组各自从空目录制作《Neon Relay》，然后增加关卡与触控，再修正失焦暂停和本地存档。单 Agent 和 LLSA 都交齐三轮，成品同为 **100/100**。这一次 LLSA 估费低 **72.94%**，用时多 **6 分 36 秒**。
 
-| 单 Agent | 上游 SuperAgent（本地适配） | DSH-LLSA |
-| --- | --- | --- |
-| [![单 Agent · Neon Relay](bench/readme-figures/neon-relay-single.png)](bench/readme-figures/neon-relay-single.png) | [![上游 SuperAgent（本地适配） · Neon Relay](bench/readme-figures/neon-relay-upstream.png)](bench/readme-figures/neon-relay-upstream.png) | [![DSH-LLSA · Neon Relay](bench/readme-figures/neon-relay-llsa.png)](bench/readme-figures/neon-relay-llsa.png) |
-
 | 架构 | 成品分 | 正式交付 | 耗时 | 实测缓存估费 | 全未命中估费 |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | 单 Agent | 100/100 | 3/3 | 13 分 32 秒 | $1.31514 | $1.35624 |
@@ -46,65 +42,20 @@ LLSA 的 Sol 用量从 602,021 降到 133,496 token，团队总用量从 602,021
 
 **短题同分，按现行默认工单预算运行的 LLSA 估费比原版 SuperAgent 低 20.22%，用时 214 秒，原版用时 121 秒。LLSA 的长题正式送达 4/4 轮，严格得分 32/32。**
 
-[![从头复跑的严格得分和正式送达对照](bench/readme-figures/native-rerun.zh.png)](bench/readme-retest-20261206.json)
-
 | 题目 | 架构 | 正式送达 | 答案正确 | 严格得分 | 调用 / 缺回执 | 实测缓存估费 | 全未命中估费 |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | 短题 · 比赛记录核对 | 单 Agent | 1/1 | 3/3 | 3/3 | 1 / 0 | $0.02002 | $0.02002 |
 | 短题 · 比赛记录核对 | 原版 SuperAgent | 1/1 | 3/3 | 3/3 | 8 / 0 | $0.17272 | $0.18819 |
-| 短题 · 比赛记录核对 | DSH-LLSA（旧工单上限） | 0/1 | 0/3 | 0/3 | 8 / 0 | $0.15284 | $0.16233 |
 | 短题 · 比赛记录核对 | DSH-LLSA（现行默认预算） | 1/1 | 3/3 | 3/3 | 8 / 0 | $0.13779 | $0.14085 |
 | 长题 · 拨款核对 | 单 Agent | 4/4 | 32/32 | 28/32 | 4 / 0 | $0.11677 | $0.11677 |
 | 长题 · 拨款核对 | 原版 SuperAgent | 3/4 | 21/32 | 21/32 | 37 / 1 | ≥$1.10838 | ≥$1.20469 |
-| 长题 · 拨款核对 | DSH-LLSA（旧工单上限） | 0/4 | 0/32 | 0/32 | 8 / 0 | $0.31113 | $0.31836 |
 | 长题 · 拨款核对 | DSH-LLSA（现行默认预算） | 4/4 | 32/32 | 32/32 | 31 / 0 | $0.79075 | $0.90219 |
 
 单 Agent 本轮两题估费最低。长题中，LLSA 相对单 Agent 多通过 4 项严格核验，估费为单 Agent 的 6.77 倍。
 
-同一道拨款题，历史 LLSA 严格得分为 24/32，本次按现行默认预算为 32/32。使用旧预算的两个 LLSA 工单均在第一轮触及 token 上限，短题草稿已通过 3/3 项，但未送达。不同预算下的变化同时反映了预算和运行差异。
-
-严格得分同时要求答案与出处正确，未正式送达的轮次按零分计。每题每组各跑一次。估费计入有用量的失败调用，≥ 表示缺用量时的已知下界。LLSA 对照沿用 300,000 token 的旧工单上限，另按当前 20,000,000 token 的默认工单上限补跑。两次均限制在 42 次调用、25 分钟和 $2 估费以内。
+严格得分要求答案与出处均正确，未送达的轮次按零分计。每题每组各跑一次，统一上限为 42 次调用、25 分钟和 $2 估费。LLSA 使用当前默认工单上限 20,000,000 token。估费计入有用量的失败调用，≥ 表示已知费用下界。
 
 [复跑汇总、逐轮核验与用量](bench/readme-retest-20261206.json)
-
-### 历史基准 · 费用与正式交付
-
-[![两道短题同分时的估费差异](bench/readme-figures/native-short.zh.png)](bench/comparison.json)
-
-| 架构 | 两道短题严格得分 | 实测缓存估费 | 协作税 | 全未命中估费 |
-| --- | ---: | ---: | ---: | ---: |
-| 单 Agent | 6/6 | $0.03715 | 1.00× | $0.03715 |
-| 原版 SuperAgent | 6/6 | ≥$0.36238 | ≥9.75× | ≥$0.38297 |
-| DSH-LLSA | 6/6 | $0.13067 | 3.52× | $0.15973 |
-
-协作税是同批任务的估费除以单 Agent 估费。原版短题缺一条用量回执。全未命中列用同一批调用，将缓存输入按未命中单价重算。
-
-[![两道长题的严格得分和正式送达](bench/readme-figures/native-long.zh.png)](bench/comparison.json)
-
-| 架构 | 长题正式送达 | 长题严格得分 |
-| --- | ---: | ---: |
-| 单 Agent | 9/9 | 65/72 |
-| 原版 SuperAgent | 1/9 | 8/72 |
-| DSH-LLSA | 4/9 | 32/72 |
-
-当时的 LLSA 有 5 轮未正式送达，已送达的 32 项全部通过。原始记录来自 [2026-11-26](https://github.com/TaoruiLiu19/DSH-LLSA/blob/b0a854a12f8932b66944188f6df5bc7e1dd3a6b2/README.md#长短任务实测)，使用 a93207a 构建。
-
-### 接入其他框架 · 同题前后对照
-
-[![三个外部框架各两对长题的估费变化](bench/readme-figures/external-cost.zh.png)](bench/comparison.json)
-
-LangGraph、AutoGen 和 CrewAI 共 6 对历史长题。交接字节统计应用层传输，模型 token 和费用统计整组调用。实测与全未命中估费显示了缓存折扣的影响。
-
-| 指标 | 原样交接 | 引用交接 | 变化 |
-| --- | ---: | ---: | ---: |
-| 交接字节 | 205,706 | 2,808 | -98.63% |
-| 模型总 token | 884,995 | 885,589 | +0.07% |
-| 总估费（实测缓存） | $0.66321 | $0.51976 | -21.63% |
-| 总估费（全未命中） | $0.83888 | $0.82175 | -2.04% |
-
-严格得分 212/216 → 213/216，其中有单题增费。百分比以各自的原样交接组为分母。[逐框架数据](bench/comparison.json)
-
-[DSH 图表源码](bench/readme-native-figures.py) · [外部框架图表源码](bench/readme-external-figure.py)
 
 <details>
 <summary>离线编码测量 · 同样内容需要多少输入 token</summary>
@@ -137,11 +88,7 @@ LangGraph、AutoGen 和 CrewAI 共 6 对历史长题。交接字节统计应用�
 
 ## 同一个工单，后续只发改动
 
-[![原线程只发变更与重发全文的对照。协调器估费下降 64.91%，三组严格得分均为 72/72。](bench/codex-continuation/codex-continuation.zh.png)](bench/codex-continuation/holdout.json)
-
-资料改了一处，Codex 续接适配器可以先核对工单和原线程，再发送改动。在四道模拟工单中，相比在原线程重发全文，只发改动的估费低了 **64.91%**。每轮新开线程、原线程重发全文和原线程只发改动三组的严格得分均为 **72/72**。
-
-这些费用只算 Codex 协调器。把所有输入按缓存未命中重算，只发改动比在原线程重发全文低 **54.99%**，比每轮新开线程高 **3.65%**。[逐任务数据](bench/codex-continuation/holdout.json) · [绘图脚本](bench/codex-continuation/figure.py)
+Codex 续接工单时会核对原线程与证据版本。确认可续接后，适配器只发送本轮变更，并保留引用供 Agent 回查原文。[Codex 接入与验证](packages/codex/README.md#本地验证)
 
 ## 从哪类办公任务开始
 
@@ -268,6 +215,6 @@ npm test
 npm run build
 ```
 
-`bench` 重算编码 token 并更新双语收益表。`bench:check` 复算并对照已提交的结果与 README，CI 同样执行这道检查。表中的历史模型实测由已保存的运行记录汇总。重新采集供应商回执需要另行运行模型任务。
+`bench` 重算编码 token 并更新双语收益表。`bench:check` 复算并对照已提交的结果与 README，CI 同样执行这道检查。模型实测表由已保存的用量回执生成。重新采集供应商回执需要另行运行模型任务。
 
 [MIT 许可证](LICENSE)

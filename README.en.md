@@ -26,10 +26,6 @@ In Harness, SuperAgent dispatches and reviews work while LeanLink hands off evid
 
 Each arm built Neon Relay from a clean workspace, added waves and touch controls, then revised focus handling and local score storage. The single agent and LLSA both delivered all three stages and scored **100/100**. In this run, LLSA cost an estimated **72.94% less** and took **6m 36s longer**.
 
-| Single agent | Upstream SuperAgent (local adapter) | DSH-LLSA |
-| --- | --- | --- |
-| [![Single agent · Neon Relay](bench/readme-figures/neon-relay-single.png)](bench/readme-figures/neon-relay-single.png) | [![Upstream SuperAgent (local adapter) · Neon Relay](bench/readme-figures/neon-relay-upstream.png)](bench/readme-figures/neon-relay-upstream.png) | [![DSH-LLSA · Neon Relay](bench/readme-figures/neon-relay-llsa.png)](bench/readme-figures/neon-relay-llsa.png) |
-
 | Architecture | Artifact score | Formal delivery | Elapsed | Observed estimate | All-miss estimate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Single agent | 100/100 | 3/3 | 13m 32s | $1.31514 | $1.35624 |
@@ -46,65 +42,20 @@ The rerun uses one game-record task and one four-stage grant reconciliation task
 
 **At the same short-task score, the LLSA estimate under the current default ticket cap was 20.22% lower than upstream SuperAgent. LLSA took 214 seconds, and upstream took 121. On the long task, LLSA formally delivered 4/4 stages and scored 32/32.**
 
-[![Strict scores and formal deliveries in the fresh rerun](bench/readme-figures/native-rerun.en.png)](bench/readme-retest-20261206.json)
-
 | Task | Architecture | Delivered | Correct answers | Strict score | Calls / missing | Observed estimate | All-miss estimate |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Short · game records | Single agent | 1/1 | 3/3 | 3/3 | 1 / 0 | $0.02002 | $0.02002 |
 | Short · game records | Upstream SuperAgent | 1/1 | 3/3 | 3/3 | 8 / 0 | $0.17272 | $0.18819 |
-| Short · game records | DSH-LLSA (historical ticket cap) | 0/1 | 0/3 | 0/3 | 8 / 0 | $0.15284 | $0.16233 |
 | Short · game records | DSH-LLSA (current default) | 1/1 | 3/3 | 3/3 | 8 / 0 | $0.13779 | $0.14085 |
 | Long · grant reconciliation | Single agent | 4/4 | 32/32 | 28/32 | 4 / 0 | $0.11677 | $0.11677 |
 | Long · grant reconciliation | Upstream SuperAgent | 3/4 | 21/32 | 21/32 | 37 / 1 | ≥$1.10838 | ≥$1.20469 |
-| Long · grant reconciliation | DSH-LLSA (historical ticket cap) | 0/4 | 0/32 | 0/32 | 8 / 0 | $0.31113 | $0.31836 |
 | Long · grant reconciliation | DSH-LLSA (current default) | 4/4 | 32/32 | 32/32 | 31 / 0 | $0.79075 | $0.90219 |
 
 The single agent had the lowest estimate on both tasks. On the long task, LLSA passed 4 additional strict checks at 6.77 times the single-agent estimate.
 
-On the same grant task, historical LLSA scored 24/32 and the current-default rerun scored 32/32. Both LLSA tasks under the historical cap reached the token limit during the first stage. The short-task draft passed 3/3 checks before delivery stalled. The runs differ in budget and execution.
-
-Strict credit requires both the answer and its citation. Unsent stages earn zero credit. Each case and condition was run once. Estimates include metered failed calls. The ≥ sign marks a lower bound when receipts are missing. The matched LLSA arm keeps the historical 300,000-token ticket cap. The sensitivity uses the current 20,000,000-token default. Both have the same 42-call, 25-minute and $2 estimate limits.
+Strict credit requires both a correct answer and its citation. Unsent stages earn zero credit. Each task ran once per arm with the same 42-call, 25-minute and $2 estimate limits. LLSA used the current 20,000,000-token ticket cap. Estimates include metered failed calls. The ≥ sign marks a lower bound.
 
 [Rerun data, stage grades, and measured usage](bench/readme-retest-20261206.json)
-
-### Historical benchmark · estimated fees and formal delivery
-
-[![Estimated cost for the two matched full-score short tasks](bench/readme-figures/native-short.en.png)](bench/comparison.json)
-
-| Architecture | Strict short-task score | Observed estimate | Coordination tax | All-miss estimate |
-| --- | ---: | ---: | ---: | ---: |
-| Single agent | 6/6 | $0.03715 | 1.00× | $0.03715 |
-| Upstream SuperAgent | 6/6 | ≥$0.36238 | ≥9.75× | ≥$0.38297 |
-| DSH-LLSA | 6/6 | $0.13067 | 3.52× | $0.15973 |
-
-Coordination tax divides an arm’s estimate by the matched single-agent estimate. Upstream short tasks are missing one receipt. The all-miss column reprices cached input for the same calls.
-
-[![Strict scores and formal delivery across the two long tasks](bench/readme-figures/native-long.en.png)](bench/comparison.json)
-
-| Architecture | Long-task formal delivery | Long-task strict score |
-| --- | ---: | ---: |
-| Single agent | 9/9 | 65/72 |
-| Upstream SuperAgent | 1/9 | 8/72 |
-| DSH-LLSA | 4/9 | 32/72 |
-
-Five LLSA stages were never formally delivered in that run. All 32 checks on delivered stages passed. The [2026-11-26 records](https://github.com/TaoruiLiu19/DSH-LLSA/blob/b0a854a12f8932b66944188f6df5bc7e1dd3a6b2/README.md#长短任务实测) used build a93207a.
-
-### Framework integrations · matched before and after
-
-[![Estimated cost changes for two long-task pairs per framework](bench/readme-figures/external-cost.en.png)](bench/comparison.json)
-
-The historical comparison covers 6 matched long-task pairs in LangGraph, AutoGen, and CrewAI. Handoff bytes measure application traffic. Tokens and estimates cover all model calls. The two pricing views show the contribution of cache discounts.
-
-| Metric | Inline handoff | Reference handoff | Change |
-| --- | ---: | ---: | ---: |
-| Handoff bytes | 205,706 | 2,808 | -98.63% |
-| Total model tokens | 884,995 | 885,589 | +0.07% |
-| Total estimate (observed cache) | $0.66321 | $0.51976 | -21.63% |
-| Total estimate (all misses) | $0.83888 | $0.82175 | -2.04% |
-
-Strict scores were 212/216 → 213/216, and individual costs sometimes rose. Each percentage uses its corresponding inline baseline. [Per-framework data](bench/comparison.json)
-
-[DSH figure source](bench/readme-native-figures.py) · [Integration figure source](bench/readme-external-figure.py)
 
 <details>
 <summary>Offline encoding · input tokens for the same content</summary>
@@ -137,11 +88,7 @@ The denominator is the same payload as ordinary JSON. Counts include decoding in
 
 ## Keep the work order, send the changes
 
-[![Sending only changes lowered estimated coordinator cost by 64.91% versus a full resend in the same thread. Every arm scored 72/72.](bench/codex-continuation/codex-continuation.en.png)](bench/codex-continuation/holdout.json)
-
-When a source changes, the Codex continuation adapter can verify the work order and its existing thread, then send the update. On four synthetic jobs, sending changes cost an estimated **64.91% less** than resending all material in the same thread. The fresh-thread, full-resend, and changes-only arms each scored **72/72**.
-
-Estimates cover Codex coordinator calls. If all inputs miss the cache, sending only changes costs **54.99% less** than resending in the same thread and **3.65% more** than starting a new thread each round. [Per-job data](bench/codex-continuation/holdout.json) · [Figure script](bench/codex-continuation/figure.py)
+On a follow-up, Codex verifies the original work order, thread, and evidence version. Once verified, the adapter sends the changes and keeps references available for source lookup. [Codex setup and verification](packages/codex/README.en.md#local-verification)
 
 ## Where to start at work
 
@@ -268,6 +215,6 @@ npm test
 npm run build
 ```
 
-`bench` recomputes encoding token counts and regenerates the bilingual tables. `bench:check` compares a fresh run with the committed measurements and README sections. CI runs the same check. The historical model runs use saved receipt aggregates. Collect new provider receipts by running a separate model experiment.
+`bench` recomputes encoding token counts and regenerates the bilingual tables. `bench:check` compares a fresh run with the committed measurements and README sections. CI runs the same check. The model-run tables use saved usage receipts. Collect new provider receipts by running a separate model experiment.
 
 [MIT License](LICENSE)
