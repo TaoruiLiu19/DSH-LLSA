@@ -1,0 +1,1507 @@
+{
+  "source": {
+    "date": "2026-12-06",
+    "candidateCommit": "d1c028dd32fe7394c4e5e54233f53841c3b6a9f2",
+    "candidateTreeSha": "25cb9f286cde95644a81d2b2285618e4c787fb23",
+    "upstreamCommit": "8c32a9dc5d72c033816c6a8110b37f40cf94fba4",
+    "arms": [
+      "single",
+      "stock",
+      "llsa"
+    ],
+    "oneAttemptPerCell": true,
+    "coordinator": {
+      "model": "gpt-6.2-sol",
+      "effort": "high"
+    },
+    "worker": {
+      "model": "gpt-6-luna",
+      "effort": "xhigh"
+    },
+    "billing": "Measured Codex usage; fixed pricing assumptions, not a provider invoice",
+    "ratesUsdPerMillion": {
+      "gpt-6.2-sol": {
+        "cacheMiss": 2,
+        "cacheHit": 0.1,
+        "output": 10
+      },
+      "gpt-6-luna": {
+        "cacheMiss": 0.1,
+        "cacheHit": 0.01,
+        "output": 0.5
+      }
+    },
+    "longInputPricing": {
+      "thresholdTokensExclusive": 272000,
+      "inputMultiplier": 2,
+      "outputMultiplier": 1.5
+    },
+    "limits": {
+      "calls": 42,
+      "estimatedUsd": 2,
+      "seconds": 1500,
+      "candidateWorkOrderTokens": 300000
+    },
+    "currentDefaultWorkOrderTokens": 20000000,
+    "caseSha256": {
+      "drop-game-1184": "95dbea179858e5d2bd5160bf68efda1f992410c66891a09b0220d521bcdc5f0c",
+      "conservation-grant-reconciliation": "f7e960f58a65fc78bc432f8187a833ba20115615879cc73661dfa8dc90225e37"
+    },
+    "scorerSha256": "0f642aa14bd1eb3c279ea70aceef7f79e0444fa659e2ac1af878f8c1db6ad3ac",
+    "nativeRunnerSha256": {
+      "llsa": "47bee9c19700099e7ba57ec53b97e0a3905a17c072ee5cf791d60558a1993ee3",
+      "llsaCurrentDefault": "74823e72aa75a801bc97adde84b557a4629001a5b9883353b692b8cc96cc545f",
+      "stock": "124a39bd014a7b5468bc6eeb8699b8acb109727126224dbba56bf088fb52f0c4"
+    }
+  },
+  "rows": [
+    {
+      "arm": "single",
+      "condition": "matched-budget",
+      "task": "drop-game-1184",
+      "length": "short",
+      "status": "delivered",
+      "possible": 3,
+      "strictScore": 3,
+      "answerScore": 3,
+      "draftStrictScore": null,
+      "plannedRounds": 1,
+      "delivered": 1,
+      "roundScores": [
+        {
+          "round": 1,
+          "version": "v1",
+          "questions": 3,
+          "answered": 3,
+          "exact": 3,
+          "strict": 3,
+          "delivered": true
+        }
+      ],
+      "recordedStatus": [
+        {
+          "round": 1,
+          "status": "delivered"
+        }
+      ],
+      "elapsedSeconds": 17.842,
+      "meteredCalls": 1,
+      "unmeteredCalls": 0,
+      "observedCacheUsd": 0.02002,
+      "allInputMissUsd": 0.02002,
+      "modelTokens": 9626,
+      "usageByModel": {
+        "gpt-6.2-sol": {
+          "calls": 1,
+          "measured": 1,
+          "unknown": 0,
+          "uncached": 9530,
+          "cached": 0,
+          "output": 96,
+          "tokens": 9626,
+          "usd": 0.02002,
+          "cold_usd": 0.02002,
+          "reasoning": 16
+        },
+        "gpt-6-luna": {
+          "calls": 0,
+          "measured": 0,
+          "unknown": 0,
+          "uncached": 0,
+          "cached": 0,
+          "output": 0,
+          "tokens": 0,
+          "usd": 0,
+          "cold_usd": 0,
+          "reasoning": null
+        }
+      },
+      "requestUsage": [
+        {
+          "model": "gpt-6.2-sol",
+          "input": 9530,
+          "cachedInput": 0,
+          "output": 96,
+          "reasoningOutput": 16
+        }
+      ],
+      "inputSha256": "95dbea179858e5d2bd5160bf68efda1f992410c66891a09b0220d521bcdc5f0c",
+      "resultSha256": "05761df51cb38ec0976708312d19fd17859e94947a7c25d1c39a624683687d16"
+    },
+    {
+      "arm": "stock",
+      "condition": "matched-budget",
+      "task": "drop-game-1184",
+      "length": "short",
+      "status": "delivered",
+      "possible": 3,
+      "strictScore": 3,
+      "answerScore": 3,
+      "draftStrictScore": 3,
+      "plannedRounds": 1,
+      "delivered": 1,
+      "roundScores": [
+        {
+          "round": 1,
+          "version": "v1",
+          "questions": 3,
+          "answered": 3,
+          "exact": 3,
+          "strict": 3,
+          "delivered": true
+        }
+      ],
+      "recordedStatus": [
+        {
+          "round": 1,
+          "status": "delivered"
+        }
+      ],
+      "elapsedSeconds": 120.585,
+      "meteredCalls": 8,
+      "unmeteredCalls": 0,
+      "observedCacheUsd": 0.17271800000000004,
+      "allInputMissUsd": 0.1881932,
+      "modelTokens": 176887,
+      "usageByModel": {
+        "gpt-6.2-sol": {
+          "calls": 4,
+          "measured": 4,
+          "unknown": 0,
+          "uncached": 77648,
+          "cached": 7296,
+          "output": 831,
+          "tokens": 85775,
+          "usd": 0.16433560000000003,
+          "cold_usd": 0.178198,
+          "reasoning": 471
+        },
+        "gpt-6-luna": {
+          "calls": 4,
+          "measured": 4,
+          "unknown": 0,
+          "uncached": 70982,
+          "cached": 17920,
+          "output": 2210,
+          "tokens": 91112,
+          "usd": 0.008382400000000002,
+          "cold_usd": 0.0099952,
+          "reasoning": 1787
+        }
+      },
+      "requestUsage": [
+        {
+          "model": "gpt-6.2-sol",
+          "input": 20850,
+          "cachedInput": 0,
+          "output": 268,
+          "reasoningOutput": 139
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 21183,
+          "cachedInput": 0,
+          "output": 153,
+          "reasoningOutput": 135
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 16994,
+          "cachedInput": 0,
+          "output": 645,
+          "reasoningOutput": 566
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 17191,
+          "cachedInput": 0,
+          "output": 303,
+          "reasoningOutput": 244
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 36575,
+          "cachedInput": 17920,
+          "output": 713,
+          "reasoningOutput": 515
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 21496,
+          "cachedInput": 7296,
+          "output": 394,
+          "reasoningOutput": 197
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 18142,
+          "cachedInput": 0,
+          "output": 549,
+          "reasoningOutput": 462
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 21415,
+          "cachedInput": 0,
+          "output": 16,
+          "reasoningOutput": 0
+        }
+      ],
+      "inputSha256": "95dbea179858e5d2bd5160bf68efda1f992410c66891a09b0220d521bcdc5f0c",
+      "resultSha256": "e7afd3b272f0e7810195cd4116a39d21eeeeaaf3cacec26c848994fce828a434",
+      "buildSha256": {
+        "launcherSha256": "b6640801a5a65aae9f53ca21bcce3b2ea28bd9e9554c939c1ff7c4448d91fa18",
+        "superagentSha256": "b8bf17d8fdf1fbe6ffc746ee7ba1b50ba268a2a9c2a26669be962eea7d993d65",
+        "inputShimSha256": "9e549195488aeb0f7334bbc81c4415d285c95e1b852ab66dd8c3694b66476116"
+      }
+    },
+    {
+      "arm": "llsa",
+      "condition": "matched-budget",
+      "task": "drop-game-1184",
+      "length": "short",
+      "status": "incomplete",
+      "possible": 3,
+      "strictScore": 0,
+      "answerScore": 0,
+      "draftStrictScore": 3,
+      "plannedRounds": 1,
+      "delivered": 0,
+      "roundScores": [
+        {
+          "round": 1,
+          "version": "v1",
+          "questions": 3,
+          "answered": 0,
+          "exact": 0,
+          "strict": 0,
+          "delivered": false
+        }
+      ],
+      "recordedStatus": [
+        {
+          "round": 1,
+          "status": "not_delivered",
+          "endReason": "token_budget"
+        }
+      ],
+      "elapsedSeconds": 269.852,
+      "meteredCalls": 8,
+      "unmeteredCalls": 0,
+      "observedCacheUsd": 0.15283642,
+      "allInputMissUsd": 0.1623289,
+      "modelTokens": 294673,
+      "usageByModel": {
+        "gpt-6.2-sol": {
+          "calls": 3,
+          "measured": 3,
+          "unknown": 0,
+          "uncached": 64819,
+          "cached": 0,
+          "output": 801,
+          "tokens": 65620,
+          "usd": 0.137648,
+          "cold_usd": 0.137648,
+          "reasoning": 613
+        },
+        "gpt-6-luna": {
+          "calls": 5,
+          "measured": 5,
+          "unknown": 0,
+          "uncached": 119142,
+          "cached": 105472,
+          "output": 4439,
+          "tokens": 229053,
+          "usd": 0.015188420000000001,
+          "cold_usd": 0.024680900000000002,
+          "reasoning": 3857
+        }
+      },
+      "requestUsage": [
+        {
+          "model": "gpt-6-luna",
+          "input": 46980,
+          "cachedInput": 23168,
+          "output": 574,
+          "reasoningOutput": 454
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 48731,
+          "cachedInput": 24064,
+          "output": 490,
+          "reasoningOutput": 368
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 51972,
+          "cachedInput": 25600,
+          "output": 1197,
+          "reasoningOutput": 1106
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 20474,
+          "cachedInput": 0,
+          "output": 58,
+          "reasoningOutput": 0
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 22003,
+          "cachedInput": 0,
+          "output": 349,
+          "reasoningOutput": 293
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 22342,
+          "cachedInput": 0,
+          "output": 394,
+          "reasoningOutput": 320
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 24942,
+          "cachedInput": 7040,
+          "output": 844,
+          "reasoningOutput": 720
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 51989,
+          "cachedInput": 25600,
+          "output": 1334,
+          "reasoningOutput": 1209
+        }
+      ],
+      "inputSha256": "95dbea179858e5d2bd5160bf68efda1f992410c66891a09b0220d521bcdc5f0c",
+      "resultSha256": "cb0f39cdfc6aa490224b89bd9eee4cd58dc39bf022507df5e13cff9e48862dfd",
+      "buildSha256": {
+        "launcherSha256": "fb63a1eab769ea91b185415c2ab5c0ca183569fb1562f341690cf827c70450b8",
+        "superagentSha256": "642f5bec0cb0c8605e8024e8a900830af68dd2278600735ccd38504ab131093f"
+      }
+    },
+    {
+      "arm": "llsa",
+      "condition": "current-default",
+      "task": "drop-game-1184",
+      "length": "short",
+      "status": "delivered",
+      "possible": 3,
+      "strictScore": 3,
+      "answerScore": 3,
+      "draftStrictScore": 3,
+      "plannedRounds": 1,
+      "delivered": 1,
+      "roundScores": [
+        {
+          "round": 1,
+          "version": "v1",
+          "questions": 3,
+          "answered": 3,
+          "exact": 3,
+          "strict": 3,
+          "delivered": true
+        }
+      ],
+      "recordedStatus": [
+        {
+          "round": 1,
+          "status": "delivered"
+        }
+      ],
+      "elapsedSeconds": 214.472,
+      "meteredCalls": 8,
+      "unmeteredCalls": 0,
+      "observedCacheUsd": 0.13778758000000002,
+      "allInputMissUsd": 0.1408519,
+      "modelTokens": 185634,
+      "usageByModel": {
+        "gpt-6.2-sol": {
+          "calls": 4,
+          "measured": 4,
+          "unknown": 0,
+          "uncached": 59189,
+          "cached": 0,
+          "output": 906,
+          "tokens": 60095,
+          "usd": 0.12743800000000002,
+          "cold_usd": 0.127438,
+          "reasoning": 453
+        },
+        "gpt-6-luna": {
+          "calls": 4,
+          "measured": 4,
+          "unknown": 0,
+          "uncached": 89341,
+          "cached": 34048,
+          "output": 2150,
+          "tokens": 125539,
+          "usd": 0.01034958,
+          "cold_usd": 0.013413900000000001,
+          "reasoning": 1724
+        }
+      },
+      "requestUsage": [
+        {
+          "model": "gpt-6-luna",
+          "input": 22208,
+          "cachedInput": 4992,
+          "output": 197,
+          "reasoningOutput": 106
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 51337,
+          "cachedInput": 24064,
+          "output": 467,
+          "reasoningOutput": 395
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 24466,
+          "cachedInput": 0,
+          "output": 990,
+          "reasoningOutput": 859
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 13502,
+          "cachedInput": 0,
+          "output": 124,
+          "reasoningOutput": 33
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 13866,
+          "cachedInput": 0,
+          "output": 238,
+          "reasoningOutput": 102
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 25378,
+          "cachedInput": 4992,
+          "output": 496,
+          "reasoningOutput": 364
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 15737,
+          "cachedInput": 0,
+          "output": 115,
+          "reasoningOutput": 26
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 16084,
+          "cachedInput": 0,
+          "output": 429,
+          "reasoningOutput": 292
+        }
+      ],
+      "inputSha256": "95dbea179858e5d2bd5160bf68efda1f992410c66891a09b0220d521bcdc5f0c",
+      "resultSha256": "2053d1c7d09c0829aeb9c68dff7988fc1eb557a95d3c2449fafa27c7d058e1b8",
+      "buildSha256": {
+        "launcherSha256": "fb63a1eab769ea91b185415c2ab5c0ca183569fb1562f341690cf827c70450b8",
+        "superagentSha256": "642f5bec0cb0c8605e8024e8a900830af68dd2278600735ccd38504ab131093f"
+      }
+    },
+    {
+      "arm": "single",
+      "condition": "matched-budget",
+      "task": "conservation-grant-reconciliation",
+      "length": "long",
+      "status": "delivered",
+      "possible": 32,
+      "strictScore": 28,
+      "answerScore": 32,
+      "draftStrictScore": null,
+      "plannedRounds": 4,
+      "delivered": 4,
+      "roundScores": [
+        {
+          "round": 1,
+          "version": "initial-review",
+          "questions": 8,
+          "answered": 8,
+          "exact": 8,
+          "strict": 7,
+          "delivered": true
+        },
+        {
+          "round": 2,
+          "version": "verified-ledger-correction",
+          "questions": 8,
+          "answered": 8,
+          "exact": 8,
+          "strict": 7,
+          "delivered": true
+        },
+        {
+          "round": 3,
+          "version": "field-signoff-priority",
+          "questions": 8,
+          "answered": 8,
+          "exact": 8,
+          "strict": 7,
+          "delivered": true
+        },
+        {
+          "round": 4,
+          "version": "closeout-and-appeals",
+          "questions": 8,
+          "answered": 8,
+          "exact": 8,
+          "strict": 7,
+          "delivered": true
+        }
+      ],
+      "recordedStatus": [
+        {
+          "round": 1,
+          "status": "delivered"
+        },
+        {
+          "round": 2,
+          "status": "delivered"
+        },
+        {
+          "round": 3,
+          "status": "delivered"
+        },
+        {
+          "round": 4,
+          "status": "delivered"
+        }
+      ],
+      "elapsedSeconds": 142.167,
+      "meteredCalls": 4,
+      "unmeteredCalls": 0,
+      "observedCacheUsd": 0.116772,
+      "allInputMissUsd": 0.116772,
+      "modelTokens": 44102,
+      "usageByModel": {
+        "gpt-6.2-sol": {
+          "calls": 4,
+          "measured": 4,
+          "unknown": 0,
+          "uncached": 40531,
+          "cached": 0,
+          "output": 3571,
+          "tokens": 44102,
+          "usd": 0.116772,
+          "cold_usd": 0.116772,
+          "reasoning": 2629
+        },
+        "gpt-6-luna": {
+          "calls": 0,
+          "measured": 0,
+          "unknown": 0,
+          "uncached": 0,
+          "cached": 0,
+          "output": 0,
+          "tokens": 0,
+          "usd": 0,
+          "cold_usd": 0,
+          "reasoning": null
+        }
+      },
+      "requestUsage": [
+        {
+          "model": "gpt-6.2-sol",
+          "input": 10342,
+          "cachedInput": 0,
+          "output": 808,
+          "reasoningOutput": 574
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 9348,
+          "cachedInput": 0,
+          "output": 1101,
+          "reasoningOutput": 867
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 10404,
+          "cachedInput": 0,
+          "output": 716,
+          "reasoningOutput": 478
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 10437,
+          "cachedInput": 0,
+          "output": 946,
+          "reasoningOutput": 710
+        }
+      ],
+      "inputSha256": "f7e960f58a65fc78bc432f8187a833ba20115615879cc73661dfa8dc90225e37",
+      "resultSha256": "98f80cdd473f61cb9c467a9be791430824fc3bc9dc34da807861cb55fb86a427"
+    },
+    {
+      "arm": "stock",
+      "condition": "matched-budget",
+      "task": "conservation-grant-reconciliation",
+      "length": "long",
+      "status": "incomplete",
+      "possible": 32,
+      "strictScore": 21,
+      "answerScore": 21,
+      "draftStrictScore": 21,
+      "plannedRounds": 4,
+      "delivered": 3,
+      "roundScores": [
+        {
+          "round": 1,
+          "version": "initial-review",
+          "questions": 8,
+          "answered": 8,
+          "exact": 5,
+          "strict": 5,
+          "delivered": true
+        },
+        {
+          "round": 2,
+          "version": "verified-ledger-correction",
+          "questions": 8,
+          "answered": 8,
+          "exact": 8,
+          "strict": 8,
+          "delivered": true
+        },
+        {
+          "round": 3,
+          "version": "field-signoff-priority",
+          "questions": 8,
+          "answered": 8,
+          "exact": 8,
+          "strict": 8,
+          "delivered": true
+        },
+        {
+          "round": 4,
+          "version": "closeout-and-appeals",
+          "questions": 8,
+          "answered": 0,
+          "exact": 0,
+          "strict": 0,
+          "delivered": false
+        }
+      ],
+      "recordedStatus": [
+        {
+          "round": 1,
+          "status": "delivered"
+        },
+        {
+          "round": 2,
+          "status": "delivered"
+        },
+        {
+          "round": 3,
+          "status": "delivered"
+        },
+        {
+          "round": 4,
+          "status": "not_delivered",
+          "endReason": "formal_delivery_timeout"
+        }
+      ],
+      "elapsedSeconds": 1500.06,
+      "meteredCalls": 36,
+      "unmeteredCalls": 1,
+      "observedCacheUsd": 1.10837612,
+      "allInputMissUsd": 1.204691,
+      "modelTokens": 1204982,
+      "usageByModel": {
+        "gpt-6.2-sol": {
+          "calls": 21,
+          "measured": 20,
+          "unknown": 1,
+          "uncached": 507606,
+          "cached": 36480,
+          "output": 4274,
+          "tokens": 548360,
+          "usd": 1.0615999999999999,
+          "cold_usd": 1.130912,
+          "reasoning": 1863
+        },
+        "gpt-6-luna": {
+          "calls": 16,
+          "measured": 16,
+          "unknown": 0,
+          "uncached": 336298,
+          "cached": 300032,
+          "output": 20292,
+          "tokens": 656622,
+          "usd": 0.046776120000000004,
+          "cold_usd": 0.07377900000000001,
+          "reasoning": 16584
+        }
+      },
+      "requestUsage": [
+        {
+          "model": "gpt-6.2-sol",
+          "input": 20846,
+          "cachedInput": 7296,
+          "output": 303,
+          "reasoningOutput": 178
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 21166,
+          "cachedInput": 0,
+          "output": 85,
+          "reasoningOutput": 67
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 51746,
+          "cachedInput": 16896,
+          "output": 661,
+          "reasoningOutput": 477
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 34579,
+          "cachedInput": 0,
+          "output": 473,
+          "reasoningOutput": 375
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 19975,
+          "cachedInput": 0,
+          "output": 240,
+          "reasoningOutput": 181
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 43694,
+          "cachedInput": 25856,
+          "output": 2855,
+          "reasoningOutput": 2341
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 21724,
+          "cachedInput": 0,
+          "output": 135,
+          "reasoningOutput": 76
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 73089,
+          "cachedInput": 40960,
+          "output": 2596,
+          "reasoningOutput": 2275
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 22248,
+          "cachedInput": 0,
+          "output": 756,
+          "reasoningOutput": 243
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 23033,
+          "cachedInput": 0,
+          "output": 43,
+          "reasoningOutput": 25
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 23186,
+          "cachedInput": 0,
+          "output": 302,
+          "reasoningOutput": 181
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 23705,
+          "cachedInput": 0,
+          "output": 105,
+          "reasoningOutput": 87
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 87620,
+          "cachedInput": 67456,
+          "output": 691,
+          "reasoningOutput": 513
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 37472,
+          "cachedInput": 16896,
+          "output": 614,
+          "reasoningOutput": 507
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 39855,
+          "cachedInput": 26112,
+          "output": 1899,
+          "reasoningOutput": 1408
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": null,
+          "cachedInput": null,
+          "output": null,
+          "reasoningOutput": null
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 40092,
+          "cachedInput": 19200,
+          "output": 2194,
+          "reasoningOutput": 1896
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 23808,
+          "cachedInput": 0,
+          "output": 57,
+          "reasoningOutput": 0
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 24998,
+          "cachedInput": 7296,
+          "output": 532,
+          "reasoningOutput": 21
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 60584,
+          "cachedInput": 0,
+          "output": 16,
+          "reasoningOutput": 0
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 25913,
+          "cachedInput": 0,
+          "output": 179,
+          "reasoningOutput": 65
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 26229,
+          "cachedInput": 0,
+          "output": 128,
+          "reasoningOutput": 110
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 16963,
+          "cachedInput": 7040,
+          "output": 731,
+          "reasoningOutput": 671
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 40339,
+          "cachedInput": 18816,
+          "output": 2859,
+          "reasoningOutput": 2111
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 26784,
+          "cachedInput": 0,
+          "output": 85,
+          "reasoningOutput": 27
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 19572,
+          "cachedInput": 0,
+          "output": 1646,
+          "reasoningOutput": 1392
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 27509,
+          "cachedInput": 7296,
+          "output": 554,
+          "reasoningOutput": 39
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 27900,
+          "cachedInput": 0,
+          "output": 100,
+          "reasoningOutput": 82
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 28438,
+          "cachedInput": 7296,
+          "output": 177,
+          "reasoningOutput": 57
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 28564,
+          "cachedInput": 0,
+          "output": 146,
+          "reasoningOutput": 128
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 16524,
+          "cachedInput": 0,
+          "output": 472,
+          "reasoningOutput": 335
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 28940,
+          "cachedInput": 7296,
+          "output": 98,
+          "reasoningOutput": 40
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 34291,
+          "cachedInput": 16896,
+          "output": 387,
+          "reasoningOutput": 284
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 29168,
+          "cachedInput": 0,
+          "output": 172,
+          "reasoningOutput": 154
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 61589,
+          "cachedInput": 39040,
+          "output": 1809,
+          "reasoningOutput": 1671
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 18930,
+          "cachedInput": 4864,
+          "output": 165,
+          "reasoningOutput": 147
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 29343,
+          "cachedInput": 0,
+          "output": 301,
+          "reasoningOutput": 283
+        }
+      ],
+      "inputSha256": "f7e960f58a65fc78bc432f8187a833ba20115615879cc73661dfa8dc90225e37",
+      "resultSha256": "b89fc01a0069be6f0e3294b3ea215d251245f7be0e9d8d9168ea81b17a5dc464",
+      "buildSha256": {
+        "launcherSha256": "b6640801a5a65aae9f53ca21bcce3b2ea28bd9e9554c939c1ff7c4448d91fa18",
+        "superagentSha256": "b8bf17d8fdf1fbe6ffc746ee7ba1b50ba268a2a9c2a26669be962eea7d993d65",
+        "inputShimSha256": "9e549195488aeb0f7334bbc81c4415d285c95e1b852ab66dd8c3694b66476116"
+      }
+    },
+    {
+      "arm": "llsa",
+      "condition": "matched-budget",
+      "task": "conservation-grant-reconciliation",
+      "length": "long",
+      "status": "incomplete",
+      "possible": 32,
+      "strictScore": 0,
+      "answerScore": 0,
+      "draftStrictScore": null,
+      "plannedRounds": 4,
+      "delivered": 0,
+      "roundScores": [
+        {
+          "round": 1,
+          "version": "initial-review",
+          "questions": 8,
+          "answered": 0,
+          "exact": 0,
+          "strict": 0,
+          "delivered": false
+        },
+        {
+          "round": 2,
+          "version": "verified-ledger-correction",
+          "questions": 8,
+          "answered": 0,
+          "exact": 0,
+          "strict": 0,
+          "delivered": false
+        },
+        {
+          "round": 3,
+          "version": "field-signoff-priority",
+          "questions": 8,
+          "answered": 0,
+          "exact": 0,
+          "strict": 0,
+          "delivered": false
+        },
+        {
+          "round": 4,
+          "version": "closeout-and-appeals",
+          "questions": 8,
+          "answered": 0,
+          "exact": 0,
+          "strict": 0,
+          "delivered": false
+        }
+      ],
+      "recordedStatus": [
+        {
+          "round": 1,
+          "status": "not_delivered",
+          "endReason": "token_budget"
+        },
+        {
+          "round": 2,
+          "status": "unstarted"
+        },
+        {
+          "round": 3,
+          "status": "unstarted"
+        },
+        {
+          "round": 4,
+          "status": "unstarted"
+        }
+      ],
+      "elapsedSeconds": 266.392,
+      "meteredCalls": 8,
+      "unmeteredCalls": 0,
+      "observedCacheUsd": 0.31112814,
+      "allInputMissUsd": 0.31836269999999994,
+      "modelTokens": 284843,
+      "usageByModel": {
+        "gpt-6.2-sol": {
+          "calls": 6,
+          "measured": 6,
+          "unknown": 0,
+          "uncached": 139274,
+          "cached": 0,
+          "output": 2414,
+          "tokens": 141688,
+          "usd": 0.302688,
+          "cold_usd": 0.30268799999999996,
+          "reasoning": 1453
+        },
+        "gpt-6-luna": {
+          "calls": 2,
+          "measured": 2,
+          "unknown": 0,
+          "uncached": 59373,
+          "cached": 80384,
+          "output": 3398,
+          "tokens": 143155,
+          "usd": 0.00844014,
+          "cold_usd": 0.0156747,
+          "reasoning": 3012
+        }
+      },
+      "requestUsage": [
+        {
+          "model": "gpt-6-luna",
+          "input": 79115,
+          "cachedInput": 50944,
+          "output": 1798,
+          "reasoningOutput": 1487
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 60642,
+          "cachedInput": 29440,
+          "output": 1600,
+          "reasoningOutput": 1525
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 20480,
+          "cachedInput": 0,
+          "output": 60,
+          "reasoningOutput": 0
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 22463,
+          "cachedInput": 0,
+          "output": 168,
+          "reasoningOutput": 112
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 22806,
+          "cachedInput": 0,
+          "output": 273,
+          "reasoningOutput": 233
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 23731,
+          "cachedInput": 0,
+          "output": 138,
+          "reasoningOutput": 89
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 24591,
+          "cachedInput": 0,
+          "output": 1032,
+          "reasoningOutput": 503
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 25203,
+          "cachedInput": 0,
+          "output": 743,
+          "reasoningOutput": 516
+        }
+      ],
+      "inputSha256": "f7e960f58a65fc78bc432f8187a833ba20115615879cc73661dfa8dc90225e37",
+      "resultSha256": "3baad4e175e0d78c3b3a7927a7c2f94cb68f2318f4e9369b0b29a23f649ffd8b",
+      "buildSha256": {
+        "launcherSha256": "fb63a1eab769ea91b185415c2ab5c0ca183569fb1562f341690cf827c70450b8",
+        "superagentSha256": "642f5bec0cb0c8605e8024e8a900830af68dd2278600735ccd38504ab131093f"
+      }
+    },
+    {
+      "arm": "llsa",
+      "condition": "current-default",
+      "task": "conservation-grant-reconciliation",
+      "length": "long",
+      "status": "delivered",
+      "possible": 32,
+      "strictScore": 32,
+      "answerScore": 32,
+      "draftStrictScore": 32,
+      "plannedRounds": 4,
+      "delivered": 4,
+      "roundScores": [
+        {
+          "round": 1,
+          "version": "initial-review",
+          "questions": 8,
+          "answered": 8,
+          "exact": 8,
+          "strict": 8,
+          "delivered": true
+        },
+        {
+          "round": 2,
+          "version": "verified-ledger-correction",
+          "questions": 8,
+          "answered": 8,
+          "exact": 8,
+          "strict": 8,
+          "delivered": true
+        },
+        {
+          "round": 3,
+          "version": "field-signoff-priority",
+          "questions": 8,
+          "answered": 8,
+          "exact": 8,
+          "strict": 8,
+          "delivered": true
+        },
+        {
+          "round": 4,
+          "version": "closeout-and-appeals",
+          "questions": 8,
+          "answered": 8,
+          "exact": 8,
+          "strict": 8,
+          "delivered": true
+        }
+      ],
+      "recordedStatus": [
+        {
+          "round": 1,
+          "status": "delivered"
+        },
+        {
+          "round": 2,
+          "status": "delivered"
+        },
+        {
+          "round": 3,
+          "status": "delivered"
+        },
+        {
+          "round": 4,
+          "status": "delivered"
+        }
+      ],
+      "elapsedSeconds": 1286.755,
+      "meteredCalls": 31,
+      "unmeteredCalls": 0,
+      "observedCacheUsd": 0.7907518999999998,
+      "allInputMissUsd": 0.9021887,
+      "modelTokens": 1730902,
+      "usageByModel": {
+        "gpt-6.2-sol": {
+          "calls": 15,
+          "measured": 15,
+          "unknown": 0,
+          "uncached": 325880,
+          "cached": 29184,
+          "output": 4279,
+          "tokens": 359343,
+          "usd": 0.6974683999999999,
+          "cold_usd": 0.752918,
+          "reasoning": 2187
+        },
+        "gpt-6-luna": {
+          "calls": 16,
+          "measured": 16,
+          "unknown": 0,
+          "uncached": 719192,
+          "cached": 622080,
+          "output": 30287,
+          "tokens": 1371559,
+          "usd": 0.0932835,
+          "cold_usd": 0.14927069999999998,
+          "reasoning": 27492
+        }
+      },
+      "requestUsage": [
+        {
+          "model": "gpt-6-luna",
+          "input": 45924,
+          "cachedInput": 22656,
+          "output": 407,
+          "reasoningOutput": 320
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 25271,
+          "cachedInput": 0,
+          "output": 667,
+          "reasoningOutput": 622
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 26866,
+          "cachedInput": 0,
+          "output": 1771,
+          "reasoningOutput": 1478
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 13581,
+          "cachedInput": 0,
+          "output": 302,
+          "reasoningOutput": 132
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 15377,
+          "cachedInput": 0,
+          "output": 244,
+          "reasoningOutput": 134
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 57972,
+          "cachedInput": 35456,
+          "output": 1037,
+          "reasoningOutput": 789
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 36068,
+          "cachedInput": 4992,
+          "output": 1966,
+          "reasoningOutput": 1673
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 17168,
+          "cachedInput": 7296,
+          "output": 282,
+          "reasoningOutput": 61
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 21974,
+          "cachedInput": 0,
+          "output": 286,
+          "reasoningOutput": 145
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 39031,
+          "cachedInput": 0,
+          "output": 541,
+          "reasoningOutput": 479
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 45155,
+          "cachedInput": 7040,
+          "output": 2086,
+          "reasoningOutput": 1786
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 22133,
+          "cachedInput": 0,
+          "output": 160,
+          "reasoningOutput": 27
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 25181,
+          "cachedInput": 0,
+          "output": 336,
+          "reasoningOutput": 183
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 97648,
+          "cachedInput": 46720,
+          "output": 1240,
+          "reasoningOutput": 1124
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 118055,
+          "cachedInput": 62976,
+          "output": 2088,
+          "reasoningOutput": 2013
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 20468,
+          "cachedInput": 0,
+          "output": 59,
+          "reasoningOutput": 0
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 24488,
+          "cachedInput": 7296,
+          "output": 60,
+          "reasoningOutput": 0
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 28133,
+          "cachedInput": 7296,
+          "output": 60,
+          "reasoningOutput": 0
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 32127,
+          "cachedInput": 0,
+          "output": 691,
+          "reasoningOutput": 406
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 116139,
+          "cachedInput": 63872,
+          "output": 2837,
+          "reasoningOutput": 2503
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 178750,
+          "cachedInput": 118272,
+          "output": 1958,
+          "reasoningOutput": 1707
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 190097,
+          "cachedInput": 121216,
+          "output": 2186,
+          "reasoningOutput": 2051
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 122662,
+          "cachedInput": 64896,
+          "output": 2785,
+          "reasoningOutput": 2672
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 21664,
+          "cachedInput": 0,
+          "output": 59,
+          "reasoningOutput": 0
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 24481,
+          "cachedInput": 7296,
+          "output": 60,
+          "reasoningOutput": 0
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 30483,
+          "cachedInput": 0,
+          "output": 1169,
+          "reasoningOutput": 888
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 59273,
+          "cachedInput": 7040,
+          "output": 3826,
+          "reasoningOutput": 3783
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 60739,
+          "cachedInput": 0,
+          "output": 3100,
+          "reasoningOutput": 2878
+        },
+        {
+          "model": "gpt-6-luna",
+          "input": 121622,
+          "cachedInput": 66944,
+          "output": 1792,
+          "reasoningOutput": 1614
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 28157,
+          "cachedInput": 0,
+          "output": 175,
+          "reasoningOutput": 37
+        },
+        {
+          "model": "gpt-6.2-sol",
+          "input": 29649,
+          "cachedInput": 0,
+          "output": 336,
+          "reasoningOutput": 174
+        }
+      ],
+      "inputSha256": "f7e960f58a65fc78bc432f8187a833ba20115615879cc73661dfa8dc90225e37",
+      "resultSha256": "5ef3d1921bb9437dc66dded8cb95ee9b011c6298f9b9fd9fe4a9d4831279f3cd",
+      "buildSha256": {
+        "launcherSha256": "fb63a1eab769ea91b185415c2ab5c0ca183569fb1562f341690cf827c70450b8",
+        "superagentSha256": "642f5bec0cb0c8605e8024e8a900830af68dd2278600735ccd38504ab131093f"
+      }
+    }
+  ]
+}

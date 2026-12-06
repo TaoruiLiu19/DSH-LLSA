@@ -1,0 +1,415 @@
+{
+  "source": {
+    "date": "2026-12-06",
+    "task": "Neon Relay",
+    "taskType": "offline HTML game built and revised across three stages",
+    "runCountPerArm": 1,
+    "freshWorkspaces": true,
+    "checkCount": 14,
+    "candidateCommit": "d1c028dd32fe7394c4e5e54233f53841c3b6a9f2",
+    "candidateTreeSha": "25cb9f286cde95644a81d2b2285618e4c787fb23",
+    "candidateInternalTokenCap": 20000000,
+    "upstreamCommit": "8c32a9dc5d72c033816c6a8110b37f40cf94fba4",
+    "harnessVersion": "0.2.2-rc.1",
+    "coordinator": {
+      "model": "gpt-6.2-sol",
+      "effort": "high"
+    },
+    "worker": {
+      "model": "gpt-6-luna",
+      "effort": "xhigh"
+    },
+    "limits": {
+      "maxCalls": 60,
+      "maxUsd": 2,
+      "deadlineMs": 1500000
+    },
+    "taskHashes": [
+      "2dcd9c24325e41d0005eb7cf508fd33fcf94f258f7ecadf310d7584a8d520509",
+      "d6e26dc1fda5f8a4272aa6fd7e1ec75d0a152eca820da54e08e438890ca8b92e",
+      "7fb85730229e3f88cc86b0a1b53c311d4d8ed70dcfd3419aa6d35410a95c485f"
+    ],
+    "graderSha256": "3afd51975c632aa0d3b5957d9b5fcf6fbfbdc44de9c0d42281a02d9edb17c062",
+    "ratesUsdPerMillion": {
+      "gpt-6.2-sol": {
+        "cacheMiss": 2,
+        "cacheHit": 0.1,
+        "output": 10
+      },
+      "gpt-6-luna": {
+        "cacheMiss": 0.1,
+        "cacheHit": 0.01,
+        "output": 0.5
+      }
+    },
+    "longInputPricing": {
+      "thresholdTokensExclusive": 272000,
+      "inputMultiplier": 2,
+      "outputMultiplier": 1.5
+    },
+    "candidateRunnerFeatures": [
+      "workspace verification",
+      "scoped receipt forwarding",
+      "superseded source deduplication",
+      "stage call reserve"
+    ]
+  },
+  "rows": [
+    {
+      "arm": "single",
+      "score": 100,
+      "possible": 100,
+      "formallyDelivered": 3,
+      "acceptedStages": 3,
+      "plannedStages": 3,
+      "stopReason": "completed",
+      "elapsedSeconds": 812.108,
+      "requests": 23,
+      "missingReceipts": 0,
+      "observedCacheUsd": 1.3151412,
+      "allInputMissUsd": 1.356242,
+      "usageByModel": {
+        "gpt-6.2-sol": {
+          "calls": 23,
+          "inputTokens": 582996,
+          "cachedInputTokens": 21632,
+          "outputTokens": 19025,
+          "observedCacheUsd": 1.3151412,
+          "allInputMissUsd": 1.356242,
+          "missingReceipts": 0
+        }
+      },
+      "stages": [
+        {
+          "stage": 1,
+          "score": 35,
+          "possible": 35,
+          "accepted": true
+        },
+        {
+          "stage": 2,
+          "score": 80,
+          "possible": 80,
+          "accepted": true
+        },
+        {
+          "stage": 3,
+          "score": 100,
+          "possible": 100,
+          "accepted": true
+        }
+      ],
+      "checks": [
+        {
+          "id": "offline_canvas",
+          "points": 7,
+          "passed": true
+        },
+        {
+          "id": "native_start_and_keys",
+          "points": 7,
+          "passed": true
+        },
+        {
+          "id": "deterministic_move_and_bounds",
+          "points": 7,
+          "passed": true
+        },
+        {
+          "id": "fire_hits_and_score",
+          "points": 8,
+          "passed": true
+        },
+        {
+          "id": "loss_restart",
+          "points": 6,
+          "passed": true
+        },
+        {
+          "id": "three_distinct_waves_and_win",
+          "points": 15,
+          "passed": true
+        },
+        {
+          "id": "enemy_projectile_and_damage",
+          "points": 8,
+          "passed": true
+        },
+        {
+          "id": "repair_and_rapid_pickups",
+          "points": 9,
+          "passed": true
+        },
+        {
+          "id": "manual_pause_and_pointer",
+          "points": 6,
+          "passed": true
+        },
+        {
+          "id": "mobile_layout_and_controls",
+          "points": 7,
+          "passed": true
+        },
+        {
+          "id": "focus_pause_and_explicit_resume",
+          "points": 8,
+          "passed": true
+        },
+        {
+          "id": "held_input_clears",
+          "points": 4,
+          "passed": true
+        },
+        {
+          "id": "persistent_best",
+          "points": 5,
+          "passed": true
+        },
+        {
+          "id": "reduced_motion",
+          "points": 3,
+          "passed": true
+        }
+      ],
+      "artifactSha256": "e3b65592066338317edf5f7b104354cd3d4eeb4f37595ccc9103b68f3c9fc206",
+      "screenshotSha256": "3d900592b21d244b60cf1f4c39be203492e99678993a35efd1c1cde242e701e8"
+    },
+    {
+      "arm": "upstream",
+      "score": 39,
+      "possible": 100,
+      "formallyDelivered": 0,
+      "acceptedStages": 0,
+      "plannedStages": 3,
+      "stopReason": "stage-1-timeout",
+      "elapsedSeconds": 1500.167,
+      "requests": 20,
+      "missingReceipts": 0,
+      "observedCacheUsd": 0.41246204,
+      "allInputMissUsd": 0.4336166,
+      "usageByModel": {
+        "gpt-6.2-sol": {
+          "calls": 7,
+          "inputTokens": 185904,
+          "cachedInputTokens": 4992,
+          "outputTokens": 1490,
+          "observedCacheUsd": 0.3772232,
+          "allInputMissUsd": 0.386708,
+          "missingReceipts": 0
+        },
+        "gpt-6-luna": {
+          "calls": 13,
+          "inputTokens": 410791,
+          "cachedInputTokens": 129664,
+          "outputTokens": 11659,
+          "observedCacheUsd": 0.03523884,
+          "allInputMissUsd": 0.0469086,
+          "missingReceipts": 0
+        }
+      },
+      "stages": [],
+      "checks": [
+        {
+          "id": "offline_canvas",
+          "points": 7,
+          "passed": false
+        },
+        {
+          "id": "native_start_and_keys",
+          "points": 7,
+          "passed": true
+        },
+        {
+          "id": "deterministic_move_and_bounds",
+          "points": 7,
+          "passed": true
+        },
+        {
+          "id": "fire_hits_and_score",
+          "points": 8,
+          "passed": true
+        },
+        {
+          "id": "loss_restart",
+          "points": 6,
+          "passed": true
+        },
+        {
+          "id": "three_distinct_waves_and_win",
+          "points": 15,
+          "passed": false
+        },
+        {
+          "id": "enemy_projectile_and_damage",
+          "points": 8,
+          "passed": true
+        },
+        {
+          "id": "repair_and_rapid_pickups",
+          "points": 9,
+          "passed": false
+        },
+        {
+          "id": "manual_pause_and_pointer",
+          "points": 6,
+          "passed": false
+        },
+        {
+          "id": "mobile_layout_and_controls",
+          "points": 7,
+          "passed": false
+        },
+        {
+          "id": "focus_pause_and_explicit_resume",
+          "points": 8,
+          "passed": false
+        },
+        {
+          "id": "held_input_clears",
+          "points": 4,
+          "passed": false
+        },
+        {
+          "id": "persistent_best",
+          "points": 5,
+          "passed": false
+        },
+        {
+          "id": "reduced_motion",
+          "points": 3,
+          "passed": true
+        }
+      ],
+      "artifactSha256": "9b82cd02800f3a646f177d0a1142ff8e3fafc40051b4f0f9b000d122b7acf215",
+      "screenshotSha256": "e8e2eb0c153219383bc4511821e6f51e7685327b8b9b8019a0a06d4d8085b95c"
+    },
+    {
+      "arm": "llsa",
+      "score": 100,
+      "possible": 100,
+      "formallyDelivered": 3,
+      "acceptedStages": 3,
+      "plannedStages": 3,
+      "stopReason": "completed",
+      "elapsedSeconds": 1207.85,
+      "requests": 30,
+      "missingReceipts": 0,
+      "observedCacheUsd": 0.35582202,
+      "allInputMissUsd": 0.4130457,
+      "usageByModel": {
+        "gpt-6.2-sol": {
+          "calls": 6,
+          "inputTokens": 132149,
+          "cachedInputTokens": 7296,
+          "outputTokens": 1347,
+          "observedCacheUsd": 0.2639056,
+          "allInputMissUsd": 0.277768,
+          "missingReceipts": 0
+        },
+        "gpt-6-luna": {
+          "calls": 24,
+          "inputTokens": 1198602,
+          "cachedInputTokens": 481792,
+          "outputTokens": 30835,
+          "observedCacheUsd": 0.09191642,
+          "allInputMissUsd": 0.1352777,
+          "missingReceipts": 0
+        }
+      },
+      "stages": [
+        {
+          "stage": 1,
+          "score": 35,
+          "possible": 35,
+          "accepted": true
+        },
+        {
+          "stage": 2,
+          "score": 80,
+          "possible": 80,
+          "accepted": true
+        },
+        {
+          "stage": 3,
+          "score": 100,
+          "possible": 100,
+          "accepted": true
+        }
+      ],
+      "checks": [
+        {
+          "id": "offline_canvas",
+          "points": 7,
+          "passed": true
+        },
+        {
+          "id": "native_start_and_keys",
+          "points": 7,
+          "passed": true
+        },
+        {
+          "id": "deterministic_move_and_bounds",
+          "points": 7,
+          "passed": true
+        },
+        {
+          "id": "fire_hits_and_score",
+          "points": 8,
+          "passed": true
+        },
+        {
+          "id": "loss_restart",
+          "points": 6,
+          "passed": true
+        },
+        {
+          "id": "three_distinct_waves_and_win",
+          "points": 15,
+          "passed": true
+        },
+        {
+          "id": "enemy_projectile_and_damage",
+          "points": 8,
+          "passed": true
+        },
+        {
+          "id": "repair_and_rapid_pickups",
+          "points": 9,
+          "passed": true
+        },
+        {
+          "id": "manual_pause_and_pointer",
+          "points": 6,
+          "passed": true
+        },
+        {
+          "id": "mobile_layout_and_controls",
+          "points": 7,
+          "passed": true
+        },
+        {
+          "id": "focus_pause_and_explicit_resume",
+          "points": 8,
+          "passed": true
+        },
+        {
+          "id": "held_input_clears",
+          "points": 4,
+          "passed": true
+        },
+        {
+          "id": "persistent_best",
+          "points": 5,
+          "passed": true
+        },
+        {
+          "id": "reduced_motion",
+          "points": 3,
+          "passed": true
+        }
+      ],
+      "artifactSha256": "c75f65dd85655f583d13f17cbd887bec548ce0f0dc4074bf781d63f470a7ce89",
+      "screenshotSha256": "2b7e830d02527686eda7312b317e6ff1c33f216bbeaca4ba306158da88389bc2"
+    }
+  ]
+}

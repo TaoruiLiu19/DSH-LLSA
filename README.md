@@ -1,8 +1,12 @@
 # DSH-LLSA
 
-[English](README.en.md) · [架构](#架构) · [适用场景](#从哪类办公任务开始) · [安装方式](#选择安装方式) · [WorkBuddy 展示页](https://llsa-collab-tool.app.workbuddy.host/?sharecode=3OOYNBI2HL) · [复跑基准](#验证与开发)
+[English](README.en.md) · [安装方式](#选择安装方式) · [实测数据](#实测费用与收益) · [架构](#架构) · [复跑基准](#验证与开发)
 
-多个 Agent 一起做事时，可以先把简短结论和证据引用交给下一位。LeanLink 会保留原始资料，有疑问时随时回查。通过质量验证的结构化记录也可以用更紧凑的格式传递。DeepSeek Harness 和 Codex 都能用，Codex 插件可以独立安装；[WorkBuddy 端](workbuddy/README.md)可一键接入。
+**让多个 Agent 分工，每次只交接核验所需的结论和证据。** LeanLink 保存原文、输入版本和验收记录。下一位 Agent 可先看简短结论，有疑问时按引用回查原文。
+
+- **DeepSeek Harness** 负责派发工单、核对产物与回执，适合需要分工和文件交付的任务。[Harness 安装](#选择安装方式)
+- **Codex** 支持独立安装 LeanLink。可在同一对话中分派分支任务、记录验收和回查历史结果。[下载 Codex 0.4.2](https://github.com/TaoruiLiu19/DSH-LLSA/releases/download/codex-v0.4.2/dsh-llsa-codex-0.4.2.tgz) · [本机测试](packages/codex/README.md#本地验证)
+- **WorkBuddy** 通过本机 MCP 接入协作技能。[接入指南](workbuddy/README.md) · [展示页](https://llsa-collab-tool.app.workbuddy.host/?sharecode=3OOYNBI2HL)
 
 ## 架构
 
@@ -11,43 +15,101 @@
   <img src="docs/architecture/leanlink.zh.light.svg" alt="DSH-LLSA 架构。Harness 工单由 SuperAgent 调度，DSH Collab 保存证据与短引用。其他宿主通过同一个 LeanLink MCP 归档和回查。">
 </picture>
 
-在 DSH 里，SuperAgent 派单、验收，LeanLink 负责精简交接和保留证据。在 Codex、WorkBuddy 这类其他宿主里，Agent 通过同一个本机 MCP 保存分支结果和验收记录。DSH 有独立的工单档案，其他宿主共用一份 LeanLink 归档。
+DSH 的 SuperAgent 派单并验收，LeanLink 用短引用交接证据。Codex 和 WorkBuddy 通过本机 MCP 归档分支结果和验收记录。每个宿主管理自己的 Agent 调度、权限和模型用量。
 
 [下载交互图](docs/architecture/leanlink.zh.html?raw=true)后用浏览器打开，可点开节点看源码，也能沿箭头追踪交接。[在 Harness 跑一个工单](#选择安装方式) · [安装 Codex 插件](packages/codex/README.md#安装) · [WorkBuddy 展示页](https://llsa-collab-tool.app.workbuddy.host/?sharecode=3OOYNBI2HL)
-
-## 同一个工单，后续只发改动
-
-[![原线程只发变更与重发全文的对照。协调器估费下降 64.91%，三组严格得分均为 72/72。](bench/codex-continuation/codex-continuation.zh.png)](bench/codex-continuation/holdout.json)
-
-资料改了一处，下次就只发那一处。我们用 Codex 的实验版本跑了四道模拟工单，对比每轮新开线程、在原线程重发全文，以及核对原线程后只发改动。相比在原线程重发全文，只发改动的估费低了 **64.91%**，三组的严格得分都是 **72/72**。
-
-这些费用只算 Codex 协调器。把所有输入按缓存未命中重算，只发改动比在原线程重发全文低 **54.99%**，比每轮新开线程高 **3.65%**。[逐任务数据](bench/codex-continuation/holdout.json) · [绘图脚本](bench/codex-continuation/figure.py)
-
-## 从哪类办公任务开始
-
-[![办公任务适配度雷达图。审阅核对 92 分，数据核算 89 分，制作表格 83 分，资料检索 77 分，制作演示文稿 68 分，内容写作 63 分。](bench/codex-continuation/office-work-fit.zh.png)](bench/codex-continuation/office-fit.json)
-
-可以先试审阅、核算和表格这类有资料可查、结果好核对的任务。例如，让几个 Agent 各自查一份材料，再汇总差异和出处。雷达图是按资料复用、结果可核对、分工空间和多轮修订打出的自制适配评分，统一折算到 **0–100 分**。[评分细项](bench/codex-continuation/office-fit.json) · [绘图脚本](bench/codex-continuation/radar.py)
 
 ## 实测费用与收益
 
 <!-- bench:start -->
-**在同一批短题中，协作税从约 9.8× 降至 3.5×。** 协作税 = 多智能体总费用 ÷ 同等单 Agent 费用。原版只计入已知费用，因此其倍数为下界。
+### 2026-12-06 · 从零制作网页游戏
 
-| 架构 | 短任务估费（实测缓存） | 协作税 | 短任务估费（全未命中） | 长任务严格得分 |
+三组各自从空目录制作《Neon Relay》，然后增加关卡与触控，再修正失焦暂停和本地存档。单 Agent 和 LLSA 都交齐三轮，成品同为 **100/100**。这一次 LLSA 估费低 **72.94%**，用时多 **6 分 36 秒**。
+
+| 单 Agent | 上游 SuperAgent（本地适配） | DSH-LLSA |
+| --- | --- | --- |
+| [![单 Agent · Neon Relay](bench/readme-figures/neon-relay-single.png)](bench/readme-figures/neon-relay-single.png) | [![上游 SuperAgent（本地适配） · Neon Relay](bench/readme-figures/neon-relay-upstream.png)](bench/readme-figures/neon-relay-upstream.png) | [![DSH-LLSA · Neon Relay](bench/readme-figures/neon-relay-llsa.png)](bench/readme-figures/neon-relay-llsa.png) |
+
+| 架构 | 成品分 | 正式交付 | 耗时 | 实测缓存估费 | 全未命中估费 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 单 Agent | 100/100 | 3/3 | 13 分 32 秒 | $1.31514 | $1.35624 |
+| 上游 SuperAgent（本地适配） | 39/100 | 0/3 | 25 分 0 秒（超时） | $0.41246 | $0.43362 |
+| DSH-LLSA | 100/100 | 3/3 | 20 分 8 秒 | $0.35582 | $0.41305 |
+
+LLSA 的 Sol 用量从 602,021 降到 133,496 token，团队总用量从 602,021 增至 1,362,933 token。更多工作交给单价更低的 Luna。把缓存输入全部按未命中重算，LLSA 在同等交付下的估费仍低 **69.54%**。
+
+每组跑 1 次，统一上限为 60 次调用、25 分钟和 $2 估费。14 项离线浏览器检查对停止时保存的游戏文件评分。原版的 39 分来自第一轮未送达的文件。LLSA 使用生产构建，实验接线包含工作区验收、回执转发、源码去重和阶段预算预留。[逐项检查与用量账本](bench/readme-game-20261206.json)
+
+### 2026-12-06 · 原题从头复跑
+
+从原基准选取一题比赛记录核对、一题四轮拨款核对。每组使用独立工作区和新会话，沿用原评分器。单 Agent 使用 Sol high。原版和 LLSA 保留各自的工单流程，分别启动同一套 Codex 测试网关，配置 Sol high 与 Luna xhigh。费用按收到的模型用量折算。[本次 LLSA 源码 d1c028d](https://github.com/TaoruiLiu19/DSH-LLSA/tree/d1c028dd32fe7394c4e5e54233f53841c3b6a9f2)
+
+**短题同分，按现行默认工单预算运行的 LLSA 估费比原版 SuperAgent 低 20.22%，用时 214 秒，原版用时 121 秒。LLSA 的长题正式送达 4/4 轮，严格得分 32/32。**
+
+[![从头复跑的严格得分和正式送达对照](bench/readme-figures/native-rerun.zh.png)](bench/readme-retest-20261206.json)
+
+| 题目 | 架构 | 正式送达 | 答案正确 | 严格得分 | 调用 / 缺回执 | 实测缓存估费 | 全未命中估费 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| 短题 · 比赛记录核对 | 单 Agent | 1/1 | 3/3 | 3/3 | 1 / 0 | $0.02002 | $0.02002 |
+| 短题 · 比赛记录核对 | 原版 SuperAgent | 1/1 | 3/3 | 3/3 | 8 / 0 | $0.17272 | $0.18819 |
+| 短题 · 比赛记录核对 | DSH-LLSA（旧工单上限） | 0/1 | 0/3 | 0/3 | 8 / 0 | $0.15284 | $0.16233 |
+| 短题 · 比赛记录核对 | DSH-LLSA（现行默认预算） | 1/1 | 3/3 | 3/3 | 8 / 0 | $0.13779 | $0.14085 |
+| 长题 · 拨款核对 | 单 Agent | 4/4 | 32/32 | 28/32 | 4 / 0 | $0.11677 | $0.11677 |
+| 长题 · 拨款核对 | 原版 SuperAgent | 3/4 | 21/32 | 21/32 | 37 / 1 | ≥$1.10838 | ≥$1.20469 |
+| 长题 · 拨款核对 | DSH-LLSA（旧工单上限） | 0/4 | 0/32 | 0/32 | 8 / 0 | $0.31113 | $0.31836 |
+| 长题 · 拨款核对 | DSH-LLSA（现行默认预算） | 4/4 | 32/32 | 32/32 | 31 / 0 | $0.79075 | $0.90219 |
+
+单 Agent 本轮两题估费最低。长题中，LLSA 相对单 Agent 多通过 4 项严格核验，估费为单 Agent 的 6.77 倍。
+
+同一道拨款题，历史 LLSA 严格得分为 24/32，本次按现行默认预算为 32/32。使用旧预算的两个 LLSA 工单均在第一轮触及 token 上限，短题草稿已通过 3/3 项，但未送达。不同预算下的变化同时反映了预算和运行差异。
+
+严格得分同时要求答案与出处正确，未正式送达的轮次按零分计。每题每组各跑一次。估费计入有用量的失败调用，≥ 表示缺用量时的已知下界。LLSA 对照沿用 300,000 token 的旧工单上限，另按当前 20,000,000 token 的默认工单上限补跑。两次均限制在 42 次调用、25 分钟和 $2 估费以内。
+
+[复跑汇总、逐轮核验与用量](bench/readme-retest-20261206.json)
+
+### 历史基准 · 费用与正式交付
+
+[![两道短题同分时的估费差异](bench/readme-figures/native-short.zh.png)](bench/comparison.json)
+
+| 架构 | 两道短题严格得分 | 实测缓存估费 | 协作税 | 全未命中估费 |
 | --- | ---: | ---: | ---: | ---: |
-| 单 Agent（基准） | $0.03715 | 1.00× | $0.03715 | 65/72 |
-| 原版 SuperAgent | ≥$0.36238 | ≥9.75× | ≥$0.38297 | 8/72 |
-| DSH-LLSA（文件模式） | $0.13067 | 3.52× | $0.15973 | 32/72 |
+| 单 Agent | 6/6 | $0.03715 | 1.00× | $0.03715 |
+| 原版 SuperAgent | 6/6 | ≥$0.36238 | ≥9.75× | ≥$0.38297 |
+| DSH-LLSA | 6/6 | $0.13067 | 3.52× | $0.15973 |
 
-三组短题严格得分均为 6/6。原版短题缺 1 条用量回执。费用以美元按报告固定费率估算，全未命中列用同一批已知调用，把缓存输入全部按未命中计价。长题严格得分要求答案和出处同时通过。来源为 [2026-11-26](https://github.com/TaoruiLiu19/DSH-LLSA/blob/b0a854a12f8932b66944188f6df5bc7e1dd3a6b2/README.md#长短任务实测) 的运行记录，汇总见 [对照数据](bench/comparison.json)。
+协作税是同批任务的估费除以单 Agent 估费。原版短题缺一条用量回执。全未命中列用同一批调用，将缓存输入按未命中单价重算。
 
-### 编码压缩 · 同样内容的输入 token
+[![两道长题的严格得分和正式送达](bench/readme-figures/native-long.zh.png)](bench/comparison.json)
 
-分母为同一输入的普通 JSON token，紧凑表示包含解码指令 token。离线测试使用合成质量门控，展示编码潜力。最后一列是不提供质量证据时生产选择器的结果。
+| 架构 | 长题正式送达 | 长题严格得分 |
+| --- | ---: | ---: |
+| 单 Agent | 9/9 | 65/72 |
+| 原版 SuperAgent | 1/9 | 8/72 |
+| DSH-LLSA | 4/9 | 32/72 |
+
+当时的 LLSA 有 5 轮未正式送达，已送达的 32 项全部通过。原始记录来自 [2026-11-26](https://github.com/TaoruiLiu19/DSH-LLSA/blob/b0a854a12f8932b66944188f6df5bc7e1dd3a6b2/README.md#长短任务实测)，使用 a93207a 构建。
+
+### 接入其他框架 · 同题前后对照
+
+[![三个外部框架各两对长题的估费变化](bench/readme-figures/external-cost.zh.png)](bench/comparison.json)
+
+LangGraph、AutoGen 和 CrewAI 共 6 对历史长题。交接字节统计应用层传输，模型 token 和费用统计整组调用。实测与全未命中估费显示了缓存折扣的影响。
+
+| 指标 | 原样交接 | 引用交接 | 变化 |
+| --- | ---: | ---: | ---: |
+| 交接字节 | 205,706 | 2,808 | -98.63% |
+| 模型总 token | 884,995 | 885,589 | +0.07% |
+| 总估费（实测缓存） | $0.66321 | $0.51976 | -21.63% |
+| 总估费（全未命中） | $0.83888 | $0.82175 | -2.04% |
+
+严格得分 212/216 → 213/216，其中有单题增费。百分比以各自的原样交接组为分母。[逐框架数据](bench/comparison.json)
+
+[DSH 图表源码](bench/readme-native-figures.py) · [外部框架图表源码](bench/readme-external-figure.py)
 
 <details>
-<summary>查看全部 16 条可复跑测量</summary>
+<summary>离线编码测量 · 同样内容需要多少输入 token</summary>
+
+分母是相同内容的普通 JSON token。紧凑表示计入解码指令，合成质量门控用于测量编码潜力。最后一列给出生产选择器缺少质量证据时的结果。
 
 | 夹具 | 分词器 | 选中编码 | JSON token | 编码后 token | 降幅 | 无证据时 |
 | --- | --- | --- | ---: | ---: | ---: | --- |
@@ -68,39 +130,41 @@
 | tiny-records | cl100k_base | json | 18 | 18 | 0.00% | json |
 | tiny-text | cl100k_base | json | 3 | 3 | 0.00% | json |
 
+[离线编码数据](bench/results.json)
+
 </details>
-
-### 引用化交接 · 跨跳字节与总费用
-
-这组为 LangGraph、AutoGen 和 CrewAI 的 6 对长任务运行。每一行按原样交接组的对应合计作分母。交接字节仅统计应用层传输，费用列覆盖整组已计量模型调用。
-
-| 指标 | 原样交接 | 引用化交接 | 变化 |
-| --- | ---: | ---: | ---: |
-| 交接字节 | 205706 | 2808 | -98.63% |
-| 模型总 token | 884995 | 885589 | +0.07% |
-| 总估费（实测缓存） | $0.66321 | $0.51976 | -21.63% |
-| 总估费（全未命中） | $0.83888 | $0.82175 | -2.04% |
-
-严格得分为 212/216 → 213/216。费用是回执估算。原始汇总见 [实验记录](bench/comparison.json)，离线编码结果见 [bench/results.json](bench/results.json)。
 <!-- bench:end -->
+
+## 同一个工单，后续只发改动
+
+[![原线程只发变更与重发全文的对照。协调器估费下降 64.91%，三组严格得分均为 72/72。](bench/codex-continuation/codex-continuation.zh.png)](bench/codex-continuation/holdout.json)
+
+资料改了一处，Codex 续接适配器可以先核对工单和原线程，再发送改动。在四道模拟工单中，相比在原线程重发全文，只发改动的估费低了 **64.91%**。每轮新开线程、原线程重发全文和原线程只发改动三组的严格得分均为 **72/72**。
+
+这些费用只算 Codex 协调器。把所有输入按缓存未命中重算，只发改动比在原线程重发全文低 **54.99%**，比每轮新开线程高 **3.65%**。[逐任务数据](bench/codex-continuation/holdout.json) · [绘图脚本](bench/codex-continuation/figure.py)
+
+## 从哪类办公任务开始
+
+[![办公任务适配度雷达图。审阅核对 92 分，数据核算 89 分，制作表格 83 分，资料检索 77 分，制作演示文稿 68 分，内容写作 63 分。](bench/codex-continuation/office-work-fit.zh.png)](bench/codex-continuation/office-fit.json)
+
+可以先试审阅、核算和表格这类有资料可查、结果好核对的任务。例如，让几个 Agent 各自查一份材料，再汇总差异和出处。雷达图是按资料复用、结果可核对、分工空间和多轮修订打出的自制适配评分，统一折算到 **0–100 分**。[评分细项](bench/codex-continuation/office-fit.json) · [绘图脚本](bench/codex-continuation/radar.py)
 
 ## 适用边界
 
 - 只改一个文件，或任务无需查证据时，可以先用单 Agent。执行量相近、又没有可复用资料时，多一轮协调就多一笔费用。
 - 有几份资料需要交叉核对时，可以让 Agent 分开读，再把差异和出处放在一起核对。值得先用手头的小任务试一次，再看成品和总估费。
-- 需要反复改成品时，逐轮检查文件。上面的 DSH 长工单实验中，严格交付仍有限，缓存命中和重试也会改变最后的费用。
+- 需要反复改成品时，逐轮核对文件、评分和送达回执。缓存命中、重试和协作调用都会影响总费用。
 
 ## 选择安装方式
 
-三条发布通道共用一个版本号，装其中一条就够；WorkBuddy 走源码适配包。先按你的情况选：
+| 使用环境 | 下载 | 运行要求 |
+| --- | --- | --- |
+| 新装或固定版本的 Harness | [完整组合包](https://github.com/TaoruiLiu19/DSH-LLSA/releases/download/v0.4.2/dsh-llsa-0.4.2.tgz) | Node.js 24.11+、npm 11+ |
+| 已有 Harness Web | [Harness 插件包](https://github.com/TaoruiLiu19/DSH-LLSA/releases/download/v0.4.2/dsh-llsa-harness-bundle-0.4.2.tgz) | DSH 0.2.2 系列，宿主提供 `@deepseek-ai/*` |
+| Codex | [Codex 独立插件包](https://github.com/TaoruiLiu19/DSH-LLSA/releases/download/codex-v0.4.2/dsh-llsa-codex-0.4.2.tgz) | Node.js 24.11+、支持本地插件的 Codex |
+| WorkBuddy | [源码适配包](workbuddy/README.md) | 支持本机 MCP 的 WorkBuddy |
 
-| 你的情况 | 下载 | 装什么 | 前提 |
-| --- | ---: | --- | --- |
-| 还没装 DSH，或要固定版本 | 约 250 MB（归档 0.7 MB + 依赖） | 组合包 `dsh-llsa-<版本号>.tgz` | Node.js 24.11+、npm 11+ |
-| 已经有 DSH Web | 约 27 MB（归档 0.4 MB + 依赖） | 插件 `dsh-llsa-harness-bundle-<版本号>.tgz` | DSH 0.2.2 系列；配置里能解析 `@deepseek-ai/*` |
-| 只用 Codex | 73 KB（归档 23 KB，无依赖） | 插件 `dsh-llsa-codex-<版本号>.tgz` | Node.js；不需要 DSH |
-
-三个归档在同一个 [GitHub Releases](https://github.com/TaoruiLiu19/DSH-LLSA/releases) 版本下，旁边有 `SHA256SUMS` 可核对。`<版本号>` 换成 Release 上的数字，当前是 `0.4.2`。
+Harness 的 `v0.4.2` 存档附有 [SHA256SUMS](https://github.com/TaoruiLiu19/DSH-LLSA/releases/download/v0.4.2/SHA256SUMS)。[Codex 独立发布](https://github.com/TaoruiLiu19/DSH-LLSA/releases/tag/codex-v0.4.2)采用单独标签。需要主分支上的 [PR #2 工单交付与续修改动](https://github.com/TaoruiLiu19/DSH-LLSA/pull/2)时，从下方源码构建。
 
 ### A. 组合包：自带 Harness（约 250 MB）
 
@@ -129,9 +193,10 @@ npm start
 
 ### B. 已有 DSH：装成插件（约 27 MB，十秒级）
 
-复用你现有的 Harness，只把协作层装进去。宿主版本不符时，退回上面的组合包。
+用当前 Harness CLI 创建专用配置，再装协作插件。若已有 `llsa` 配置，可为这次安装另取一个名称。
 
 ```sh
+dsh --profile llsa --from-default-profile web --dump-config
 dsh plugin --profile llsa add "<绝对路径>/dsh-llsa-harness-bundle-0.4.2.tgz"
 dsh --profile llsa --host "127.0.0.1" --port "3095" --no-open
 ```
@@ -147,15 +212,16 @@ dsh --profile llsa --host "127.0.0.1" --port "3095" --no-open
 
 ### C. 只用 Codex：本地插件（73 KB）
 
-不装 DSH。这个包里只有 MCP 服务、技能和插件清单，没有 npm 依赖。
+归档包含 MCP 服务、技能、续接适配器和插件清单。服务通过本机标准输入输出与 Codex 通信。下载后在准备保留的目录解包并登记本机插件市场。
 
 ```sh
 tar -xzf dsh-llsa-codex-0.4.2.tgz
 codex plugin marketplace add ./package
 codex plugin add leanlink-codex@dsh-llsa-codex
+codex plugin list --marketplace dsh-llsa-codex --json
 ```
 
-DSH 和 Codex 都按 LeanLink 协议保存版本化工单、简短结果和原文引用，但由各自的宿主调度 Agent、保管状态、权限和用量。见 [LeanLink for Codex 安装与示例](packages/codex/README.md)。
+列表显示 `installed` 和 `enabled` 为 `true` 后，打开新的 Codex 会话，在 `$` 技能菜单选择 `leanlink-codex:leanlink`。归档文件默认保存在 `~/.leanlink-codex/`。源码安装和无需调用模型的自检见 [LeanLink for Codex 指南](packages/codex/README.md#本地验证)。
 
 ### D. WorkBuddy：一键接入（源码适配包）
 
