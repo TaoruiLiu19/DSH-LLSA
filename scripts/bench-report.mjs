@@ -26,6 +26,7 @@ function elapsed(seconds, zh) {
 }
 
 function gameSection(zh) {
+  const locale = zh ? 'zh' : 'en';
   const labels = zh ? ['单 Agent', '上游 SuperAgent（本地适配）', 'DSH-LLSA']
     : ['Single agent', 'Upstream SuperAgent (local adapter)', 'DSH-LLSA'];
   const rows = ['single', 'upstream', 'llsa'].map(arm => game.rows.find(row => row.arm === arm));
@@ -45,6 +46,8 @@ function gameSection(zh) {
     zh
       ? `三组各自从空目录制作《${task}》，然后增加关卡与触控，再修正失焦暂停和本地存档。单 Agent 和 LLSA 都交齐三轮，成品同为 **${llsa.score}/${llsa.possible}**。这一次 LLSA 估费低 **${observed}**，用时多 **${elapsed(llsa.elapsedSeconds - single.elapsedSeconds, zh)}**。`
       : `Each arm built ${task} from a clean workspace, added waves and touch controls, then revised focus handling and local score storage. The single agent and LLSA both delivered all three stages and scored **${llsa.score}/${llsa.possible}**. In this run, LLSA cost an estimated **${observed} less** and took **${elapsed(llsa.elapsedSeconds - single.elapsedSeconds, zh)} longer**.`,
+    '',
+    `[![${zh ? '网页游戏三组的成品分、正式交付、耗时与估费' : 'Web game scores, formal deliveries, elapsed time, and estimated cost'}](bench/readme-figures/current-game.${locale}.png)](bench/readme-figures/current-game.${locale}.pdf)`,
     '',
     zh ? '| 架构 | 成品分 | 正式交付 | 耗时 | 实测缓存估费 | 全未命中估费 |'
       : '| Architecture | Artifact score | Formal delivery | Elapsed | Observed estimate | All-miss estimate |',
@@ -88,6 +91,7 @@ function retestTable(zh, labels) {
 }
 
 for (const zh of [true, false]) {
+  const locale = zh ? 'zh' : 'en';
 
   const labels = zh ? ['单 Agent', '原版 SuperAgent', 'DSH-LLSA'] : ['Single agent', 'Upstream SuperAgent', 'DSH-LLSA'];
   const commit = retest.source.candidateCommit.slice(0, 7);
@@ -111,6 +115,8 @@ for (const zh of [true, false]) {
       ? `**短题同分，按现行默认工单预算运行的 LLSA 估费比原版 SuperAgent ${shortChange <= 0 ? '低' : '高'} ${pct(Math.abs(shortChange))}，用时 ${Math.round(shortDefault.elapsedSeconds)} 秒，原版用时 ${Math.round(shortStock.elapsedSeconds)} 秒。LLSA 的长题正式送达 ${longDefault.delivered}/${longDefault.plannedRounds} 轮，严格得分 ${score(longDefault)}。**`
       : `**At the same short-task score, the LLSA estimate under the current default ticket cap was ${pct(Math.abs(shortChange))} ${shortChange <= 0 ? 'lower' : 'higher'} than upstream SuperAgent. LLSA took ${Math.round(shortDefault.elapsedSeconds)} seconds, and upstream took ${Math.round(shortStock.elapsedSeconds)}. On the long task, LLSA formally delivered ${longDefault.delivered}/${longDefault.plannedRounds} stages and scored ${score(longDefault)}.**`,
     '',
+    `[![${zh ? '短题与四轮长题的严格得分、交付和估费' : 'Strict scores, deliveries, and estimated costs for the short and four-stage tasks'}](bench/readme-figures/current-rerun.${locale}.png)](bench/readme-figures/current-rerun.${locale}.pdf)`,
+    '',
     ...retestTable(zh, labels),
     '',
     zh
@@ -121,7 +127,8 @@ for (const zh of [true, false]) {
       ? `严格得分要求答案与出处均正确，未送达的轮次按零分计。每题每组各跑一次，统一上限为 ${retest.source.limits.calls} 次调用、${retest.source.limits.seconds / 60} 分钟和 $${retest.source.limits.estimatedUsd} 估费。LLSA 使用当前默认工单上限 ${integer(retest.source.currentDefaultWorkOrderTokens)} token。估费计入有用量的失败调用，≥ 表示已知费用下界。`
       : `Strict credit requires both a correct answer and its citation. Unsent stages earn zero credit. Each task ran once per arm with the same ${retest.source.limits.calls}-call, ${retest.source.limits.seconds / 60}-minute and $${retest.source.limits.estimatedUsd} estimate limits. LLSA used the current ${integer(retest.source.currentDefaultWorkOrderTokens)}-token ticket cap. Estimates include metered failed calls. The ≥ sign marks a lower bound.`,
     '',
-    zh ? '[复跑汇总、逐轮核验与用量](bench/readme-retest-20261206.json)' : '[Rerun data, stage grades, and measured usage](bench/readme-retest-20261206.json)',
+    zh ? '[复跑汇总、逐轮核验与用量](bench/readme-retest-20261206.json) · [绘图脚本](bench/readme-current-figures.py)'
+      : '[Rerun data, stage grades, and measured usage](bench/readme-retest-20261206.json) · [Figure script](bench/readme-current-figures.py)',
     '',
     '<details>',
     zh ? '<summary>离线编码测量 · 同样内容需要多少输入 token</summary>'

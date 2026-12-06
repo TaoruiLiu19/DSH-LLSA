@@ -26,6 +26,8 @@ In Harness, SuperAgent dispatches and reviews work while LeanLink hands off evid
 
 Each arm built Neon Relay from a clean workspace, added waves and touch controls, then revised focus handling and local score storage. The single agent and LLSA both delivered all three stages and scored **100/100**. In this run, LLSA cost an estimated **72.94% less** and took **6m 36s longer**.
 
+[![Web game scores, formal deliveries, elapsed time, and estimated cost](bench/readme-figures/current-game.en.png)](bench/readme-figures/current-game.en.pdf)
+
 | Architecture | Artifact score | Formal delivery | Elapsed | Observed estimate | All-miss estimate |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Single agent | 100/100 | 3/3 | 13m 32s | $1.31514 | $1.35624 |
@@ -42,6 +44,8 @@ The rerun uses one game-record task and one four-stage grant reconciliation task
 
 **At the same short-task score, the LLSA estimate under the current default ticket cap was 20.22% lower than upstream SuperAgent. LLSA took 214 seconds, and upstream took 121. On the long task, LLSA formally delivered 4/4 stages and scored 32/32.**
 
+[![Strict scores, deliveries, and estimated costs for the short and four-stage tasks](bench/readme-figures/current-rerun.en.png)](bench/readme-figures/current-rerun.en.pdf)
+
 | Task | Architecture | Delivered | Correct answers | Strict score | Calls / missing | Observed estimate | All-miss estimate |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
 | Short · game records | Single agent | 1/1 | 3/3 | 3/3 | 1 / 0 | $0.02002 | $0.02002 |
@@ -55,7 +59,7 @@ The single agent had the lowest estimate on both tasks. On the long task, LLSA p
 
 Strict credit requires both a correct answer and its citation. Unsent stages earn zero credit. Each task ran once per arm with the same 42-call, 25-minute and $2 estimate limits. LLSA used the current 20,000,000-token ticket cap. Estimates include metered failed calls. The ≥ sign marks a lower bound.
 
-[Rerun data, stage grades, and measured usage](bench/readme-retest-20261206.json)
+[Rerun data, stage grades, and measured usage](bench/readme-retest-20261206.json) · [Figure script](bench/readme-current-figures.py)
 
 <details>
 <summary>Offline encoding · input tokens for the same content</summary>
