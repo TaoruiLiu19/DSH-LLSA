@@ -112,6 +112,23 @@ All pairs completed the same scope. The pooled estimate fell from $1.14195 to $0
 
 [Fresh run and archived audit](bench/readme-interop-revisions-20261206.json)
 
+### Native long tasks · Slide creation and code repair
+
+The PPT task built a five-slide editable deck from scratch and revised it twice. The code task started from the same four-file repository and applied three signed policy releases. Each task ran once per architecture. Slide scores grade the final artifact, and code scores sum independent checks across the three stages.
+
+| Task | Architecture | Score | Formal stages | Elapsed | Calls | Observed estimate |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| PPT from scratch | Single agent | 111/114 | 3/3 | 8m 22s | 15 | $0.62518 |
+| PPT from scratch | Upstream SuperAgent | 0/114 | 2/3 | 25m 0s | 40 | $0.64974 |
+| PPT from scratch | DSH-LLSA | 82/114 | 0/3 | 16m 40s | 17 | $0.09036 |
+| Cross-file code repair | Single agent | 30/30 | 3/3 | 4m 14s | 10 | $0.30387 |
+| Cross-file code repair | Upstream SuperAgent | 30/30 | 3/3 | 19m 42s | 42 | $0.75464 |
+| Cross-file code repair | DSH-LLSA | 30/30 | 3/3 | 31m 19s | 46 | $1.38611 |
+
+The single agent delivered the highest-scoring PPT. The upstream final build produced no openable PPTX, and the LLSA arm stopped in the first stage. A diagnostic copy changed category labels only and rose from 80/85 to 85/85 with 0 model calls. In code repair, all arms delivered the same quality, and LLSA had the highest cost and longest time. Its first-stage artifact already passed 10/10 hidden checks before the same file was accepted.
+
+[Stage checks and per-model usage](bench/readme-long-production-20261206.json)
+
 <details>
 <summary>Offline encoding · input tokens for the same content</summary>
 

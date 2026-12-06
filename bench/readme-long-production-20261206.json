@@ -1,0 +1,467 @@
+{
+  "source": {
+    "date": "2026-12-06",
+    "runsPerArmPerTask": 1,
+    "candidateRuntimeCommit": "d1c028dd32fe7394c4e5e54233f53841c3b6a9f2",
+    "upstreamCommit": "8c32a9dc5d72c033816c6a8110b37f40cf94fba4",
+    "pricing": {
+      "gpt-6.2-sol": {
+        "inputPerMillion": 2,
+        "cachedPerMillion": 0.1,
+        "outputPerMillion": 10
+      },
+      "gpt-6-luna": {
+        "inputPerMillion": 0.1,
+        "cachedPerMillion": 0.01,
+        "outputPerMillion": 0.5
+      }
+    },
+    "tasks": {
+      "ppt": {
+        "limits": {
+          "maxCalls": 60,
+          "maxUsd": 2,
+          "deadlineMs": 1500000
+        },
+        "taskHashes": {
+          "prompts": [
+            "a9a061d68558648f73fff38e5a6d69b46246383f8807e747522537b433e48d29",
+            "a00a7dd0359b6e4a05695141f79ba230266d8b208990cbbf9259512f5c5390de",
+            "ebbbe6400fcdc2234884497fb6d78dd879adeb1fcf95a88edb25b8aa08ce5102"
+          ],
+          "manifest": "0d57d4fc0a2b7aebc227fd1225029afa04c557d337395f0a8013049f5a887077",
+          "inputs": [
+            {
+              "path": "input/DECK-SCHEMA.md",
+              "bytes": 3679,
+              "sha256": "8b05799ad2744d2aa0bf94be46bcb8213af2e278c06ed0376e55b07c58f0cb46"
+            },
+            {
+              "path": "input/Work Time Study - Source.xlsx",
+              "bytes": 329418,
+              "sha256": "bb09ca2a9999b404d7fced9202b42949cd9f142f39554e254bac77b3686dae9e"
+            },
+            {
+              "path": "input/source-lineage.json",
+              "bytes": 1091,
+              "sha256": "3802d357302294ba552019c35e80011e32f5703427c1e14ca4341ee77d80b5c1"
+            },
+            {
+              "path": "input/source-pivot.csv",
+              "bytes": 10115,
+              "sha256": "22874acc236df148a1fbb9ff81c69953c5fd43c00d33b5468506ed86f48d004d"
+            },
+            {
+              "path": "input/source-totals.csv",
+              "bytes": 1601,
+              "sha256": "56731b53473a0897601c18cbe0ee1a51b080c4ba2f2c94875566ca48f93d2a88"
+            }
+          ],
+          "starter": [],
+          "grader": "9811aa64dd58bf56ae0582bfee4b05d835a0c97fe4f32423f45c35806ff344e0",
+          "builder": "71467cb78fc2bedcb47e8d3ff43a0a5d33570c364b5d6a74ce309caad46ff944",
+          "publicCheck": "c0d102572bc434c2bebfe69b19732cafaeb944c0f65a838aa22f6a3ac7ffc8c9"
+        }
+      },
+      "code": {
+        "limits": {
+          "maxCalls": 60,
+          "maxUsd": 2,
+          "deadlineMs": 2100000
+        },
+        "taskHashes": {
+          "prompts": [
+            "cfc7fbaed2670cdcab78404472490a5958e357e1dc1d428001889db6036a8d88",
+            "f978d02ecb56a90be9ec6a81ed5fe5dbb713d4025ee7d99c0c93969f38d99f4e",
+            "2f0e4869e1ca3f5fb144a1424a606650f97daf31385a87838476cd92824fa1ce"
+          ],
+          "manifest": "498195970dae778368de1120c7b83821199ad1205dca8fda21f21624c40fb493",
+          "inputs": [
+            {
+              "path": "input/interface.json",
+              "bytes": 2855,
+              "sha256": "e7d2d6b1ef1945b5b8e6a8903aa509de55c9613e2d45799be4f22ede565e26d4"
+            },
+            {
+              "path": "input/signed-policy-v1.json",
+              "bytes": 485,
+              "sha256": "59d3723c6588aecab5d95b0a5e882958a9fc5db988bcc6820c035e2ff75fb3cf"
+            },
+            {
+              "path": "input/support-records.json",
+              "bytes": 9040,
+              "sha256": "7725610b805a14f78bca4d689fef15596864c134b80b7c9fc34b9720a18d3994"
+            }
+          ],
+          "starter": [
+            {
+              "path": "allocate-rooms.cjs",
+              "bytes": 773,
+              "sha256": "51fdcc69b4a9b77c06a9c12cf6958cbeab05f54e4ad48617404b974d4be49acb"
+            },
+            {
+              "path": "policy.cjs",
+              "bytes": 556,
+              "sha256": "066f9e5c8d764a8da8e3f8c47eeafc5a2cd189ec0d724a64db57e53973fcbcf9"
+            },
+            {
+              "path": "pricing.cjs",
+              "bytes": 147,
+              "sha256": "e4bbf5bbb65205e87b5aaf4057433c7e6103ae0885dbe71584c78fbb502403c6"
+            },
+            {
+              "path": "validate.cjs",
+              "bytes": 178,
+              "sha256": "fa6e2b1811302c22e8a259ba9b436f15393ad7ab8d894be203e866c7d9842014"
+            }
+          ],
+          "grader": "ad318810a870fb231003b24648a4aabd9ad13a1771d3c10094f536b3b87d65e7",
+          "builder": null,
+          "publicCheck": "c7eb3342fd1b74957678b19de73abb9f00cf4a969614cae03a6d848f8742fcda"
+        }
+      }
+    }
+  },
+  "rows": [
+    {
+      "task": "ppt",
+      "arm": "single",
+      "status": "passed",
+      "failure": null,
+      "acceptedStages": 3,
+      "plannedStages": 3,
+      "stages": [
+        {
+          "phase": 1,
+          "score": 85,
+          "possible": 85,
+          "formal": true
+        },
+        {
+          "phase": 2,
+          "score": 99,
+          "possible": 99,
+          "formal": true
+        },
+        {
+          "phase": 3,
+          "score": 111,
+          "possible": 114,
+          "formal": true
+        }
+      ],
+      "finalScore": 111,
+      "finalPossible": 114,
+      "scoreBasis": "native PPTX final grade",
+      "elapsedSeconds": 502.267,
+      "physicalCalls": 15,
+      "unmeteredCalls": 0,
+      "observedUsd": 0.625182,
+      "allMissUsd": 0.625182,
+      "byModel": {
+        "gpt-6.2-sol": {
+          "physicalCalls": 15,
+          "unmeteredCalls": 0,
+          "inputTokens": 258131,
+          "cachedInputTokens": 0,
+          "outputTokens": 10892,
+          "observedUsd": 0.625182,
+          "allMissUsd": 0.625182
+        },
+        "gpt-6-luna": {
+          "physicalCalls": 0,
+          "unmeteredCalls": 0,
+          "inputTokens": 0,
+          "cachedInputTokens": 0,
+          "outputTokens": 0,
+          "observedUsd": 0.0,
+          "allMissUsd": 0.0
+        }
+      }
+    },
+    {
+      "task": "ppt",
+      "arm": "upstream",
+      "status": "error",
+      "failure": "ARTIFACT_FORMAL_DELIVERY_TIMEOUT",
+      "acceptedStages": 2,
+      "plannedStages": 3,
+      "stages": [
+        {
+          "phase": 1,
+          "score": 65,
+          "possible": 85,
+          "formal": true
+        },
+        {
+          "phase": 2,
+          "score": 0,
+          "possible": 99,
+          "formal": true
+        },
+        {
+          "phase": 3,
+          "score": 0,
+          "possible": 114,
+          "formal": false
+        }
+      ],
+      "finalScore": 0,
+      "finalPossible": 114,
+      "scoreBasis": "native PPTX final grade",
+      "elapsedSeconds": 1500.108,
+      "physicalCalls": 40,
+      "unmeteredCalls": 0,
+      "observedUsd": 0.64973578,
+      "allMissUsd": 0.6946177,
+      "byModel": {
+        "gpt-6.2-sol": {
+          "physicalCalls": 12,
+          "unmeteredCalls": 0,
+          "inputTokens": 268851,
+          "cachedInputTokens": 0,
+          "outputTokens": 2370,
+          "observedUsd": 0.561402,
+          "allMissUsd": 0.561402
+        },
+        "gpt-6-luna": {
+          "physicalCalls": 28,
+          "unmeteredCalls": 0,
+          "inputTokens": 1156177,
+          "cachedInputTokens": 498688,
+          "outputTokens": 35196,
+          "observedUsd": 0.08833378,
+          "allMissUsd": 0.1332157
+        }
+      }
+    },
+    {
+      "task": "ppt",
+      "arm": "llsa",
+      "status": "error",
+      "failure": "ARTIFACT_FORMAL_DELIVERY_TIMEOUT",
+      "acceptedStages": 0,
+      "plannedStages": 3,
+      "stages": [
+        {
+          "phase": 1,
+          "score": 80,
+          "possible": 85,
+          "formal": false
+        }
+      ],
+      "finalScore": 82,
+      "finalPossible": 114,
+      "scoreBasis": "native PPTX final grade",
+      "elapsedSeconds": 1000.134,
+      "physicalCalls": 17,
+      "unmeteredCalls": 0,
+      "observedUsd": 0.09036122,
+      "allMissUsd": 0.1256585,
+      "byModel": {
+        "gpt-6.2-sol": {
+          "physicalCalls": 1,
+          "unmeteredCalls": 0,
+          "inputTokens": 12631,
+          "cachedInputTokens": 0,
+          "outputTokens": 163,
+          "observedUsd": 0.026892,
+          "allMissUsd": 0.026892
+        },
+        "gpt-6-luna": {
+          "physicalCalls": 16,
+          "unmeteredCalls": 0,
+          "inputTokens": 871650,
+          "cachedInputTokens": 392192,
+          "outputTokens": 23203,
+          "observedUsd": 0.06346922,
+          "allMissUsd": 0.0987665
+        }
+      }
+    },
+    {
+      "task": "code",
+      "arm": "single",
+      "status": "passed",
+      "failure": null,
+      "acceptedStages": 3,
+      "plannedStages": 3,
+      "stages": [
+        {
+          "phase": 1,
+          "score": 10,
+          "possible": 10,
+          "formal": true
+        },
+        {
+          "phase": 2,
+          "score": 10,
+          "possible": 10,
+          "formal": true
+        },
+        {
+          "phase": 3,
+          "score": 10,
+          "possible": 10,
+          "formal": true
+        }
+      ],
+      "finalScore": 10,
+      "finalPossible": 10,
+      "scoreBasis": "final policy grader",
+      "elapsedSeconds": 254.029,
+      "physicalCalls": 10,
+      "unmeteredCalls": 0,
+      "observedUsd": 0.303872,
+      "allMissUsd": 0.303872,
+      "byModel": {
+        "gpt-6.2-sol": {
+          "physicalCalls": 10,
+          "unmeteredCalls": 0,
+          "inputTokens": 140181,
+          "cachedInputTokens": 0,
+          "outputTokens": 2351,
+          "observedUsd": 0.303872,
+          "allMissUsd": 0.303872
+        },
+        "gpt-6-luna": {
+          "physicalCalls": 0,
+          "unmeteredCalls": 0,
+          "inputTokens": 0,
+          "cachedInputTokens": 0,
+          "outputTokens": 0,
+          "observedUsd": 0,
+          "allMissUsd": 0
+        }
+      }
+    },
+    {
+      "task": "code",
+      "arm": "upstream",
+      "status": "passed",
+      "failure": null,
+      "acceptedStages": 3,
+      "plannedStages": 3,
+      "stages": [
+        {
+          "phase": 1,
+          "score": 10,
+          "possible": 10,
+          "formal": true
+        },
+        {
+          "phase": 2,
+          "score": 10,
+          "possible": 10,
+          "formal": true
+        },
+        {
+          "phase": 3,
+          "score": 10,
+          "possible": 10,
+          "formal": true
+        }
+      ],
+      "finalScore": 10,
+      "finalPossible": 10,
+      "scoreBasis": "final policy grader",
+      "elapsedSeconds": 1182.182,
+      "physicalCalls": 42,
+      "unmeteredCalls": 0,
+      "observedUsd": 0.7546399999999998,
+      "allMissUsd": 0.8098591999999999,
+      "byModel": {
+        "gpt-6.2-sol": {
+          "physicalCalls": 14,
+          "unmeteredCalls": 0,
+          "inputTokens": 326272,
+          "cachedInputTokens": 7296,
+          "outputTokens": 3087,
+          "observedUsd": 0.6695515999999999,
+          "allMissUsd": 0.6834139999999999
+        },
+        "gpt-6-luna": {
+          "physicalCalls": 28,
+          "unmeteredCalls": 0,
+          "inputTokens": 1159752,
+          "cachedInputTokens": 459520,
+          "outputTokens": 20940,
+          "observedUsd": 0.08508840000000002,
+          "allMissUsd": 0.1264452
+        }
+      }
+    },
+    {
+      "task": "code",
+      "arm": "llsa",
+      "status": "passed",
+      "failure": null,
+      "acceptedStages": 3,
+      "plannedStages": 3,
+      "stages": [
+        {
+          "phase": 1,
+          "score": 10,
+          "possible": 10,
+          "formal": true
+        },
+        {
+          "phase": 2,
+          "score": 10,
+          "possible": 10,
+          "formal": true
+        },
+        {
+          "phase": 3,
+          "score": 10,
+          "possible": 10,
+          "formal": true
+        }
+      ],
+      "finalScore": 10,
+      "finalPossible": 10,
+      "scoreBasis": "final policy grader",
+      "elapsedSeconds": 1878.75,
+      "physicalCalls": 46,
+      "unmeteredCalls": 0,
+      "observedUsd": 1.3861112800000002,
+      "allMissUsd": 1.5185836,
+      "byModel": {
+        "gpt-6.2-sol": {
+          "physicalCalls": 23,
+          "unmeteredCalls": 0,
+          "inputTokens": 625487,
+          "cachedInputTokens": 29184,
+          "outputTokens": 8221,
+          "observedUsd": 1.2777344,
+          "allMissUsd": 1.3331840000000001
+        },
+        "gpt-6-luna": {
+          "physicalCalls": 23,
+          "unmeteredCalls": 0,
+          "inputTokens": 1706776,
+          "cachedInputTokens": 855808,
+          "outputTokens": 29444,
+          "observedUsd": 0.10837688000000001,
+          "allMissUsd": 0.18539960000000003
+        }
+      }
+    }
+  ],
+  "diagnostics": {
+    "pptLabelReplay": {
+      "beforeScore": 80,
+      "afterScore": 85,
+      "possible": 85,
+      "modelRequests": 0,
+      "testedChange": "Normalize only the Margin Impact categories to Cost and Investment in a copy."
+    },
+    "codeFirstPhase": {
+      "earlyArtifactAlreadyPassed": true,
+      "acceptedSameArtifact": true,
+      "score": 10,
+      "possible": 10,
+      "elapsedSeconds": 1118.969
+    }
+  }
+}

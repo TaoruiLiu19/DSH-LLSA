@@ -6,6 +6,7 @@ const { rows: encodings } = read('../bench/results.json');
 const retest = read('../bench/readme-retest-20261206.json');
 const game = read('../bench/readme-game-20261206.json');
 const interop = read('../bench/readme-interop-revisions-20261206.json');
+const nativeLong = read('../bench/readme-long-production-20261206.json');
 
 const money = value => '$' + value.toFixed(5);
 const pct = ratio => (ratio * 100).toFixed(2) + '%';
@@ -199,6 +200,41 @@ function freshInteropSection(zh, names) {
   ];
 }
 
+function nativeLongSection(zh) {
+  const architectures = zh ? { single: '单 Agent', upstream: '上游 SuperAgent', llsa: 'DSH-LLSA' }
+    : { single: 'Single agent', upstream: 'Upstream SuperAgent', llsa: 'DSH-LLSA' };
+  const task = zh ? { ppt: '从零制作 PPT', code: '跨文件代码修正' }
+    : { ppt: 'PPT from scratch', code: 'Cross-file code repair' };
+  const { pptLabelReplay, codeFirstPhase } = nativeLong.diagnostics;
+  const rows = nativeLong.rows.map(row => {
+    const grade = row.task === 'ppt' ? `${row.finalScore}/${row.finalPossible}`
+      : `${row.stages.reduce((sum, stage) => sum + stage.score, 0)}/${row.plannedStages * row.finalPossible}`;
+    const fee = row.physicalCalls > row.unmeteredCalls
+      ? `${row.unmeteredCalls ? '≥' : ''}${money(row.observedUsd)}` : '—';
+    return `| ${task[row.task]} | ${architectures[row.arm]} | ${grade} | ${row.acceptedStages}/${row.plannedStages} | ${elapsed(row.elapsedSeconds, zh)} | ${row.physicalCalls} | ${fee} |`;
+  });
+  return [
+    zh ? '### 原生长任务 · PPT 制作与代码修正' : '### Native long tasks · Slide creation and code repair',
+    '',
+    zh
+      ? 'PPT 从空目录制作五页可编辑演示文稿，再修订两次。代码任务从同一份四文件仓库起步，按三轮签署规则完成修复。两题各跑三组，每种架构一次。PPT 记最终产物分，代码记三轮独立检查累计分。'
+      : 'The PPT task built a five-slide editable deck from scratch and revised it twice. The code task started from the same four-file repository and applied three signed policy releases. Each task ran once per architecture. Slide scores grade the final artifact, and code scores sum independent checks across the three stages.',
+    '',
+    zh ? '| 任务 | 架构 | 得分 | 正式交付 | 耗时 | 调用数 | 实测估费 |'
+      : '| Task | Architecture | Score | Formal stages | Elapsed | Calls | Observed estimate |',
+    '| --- | --- | ---: | ---: | ---: | ---: | ---: |',
+    ...rows,
+    '',
+    zh
+      ? `PPT 的高分成品来自单 Agent，上游最后一版未生成可打开的 PPTX，LLSA 停在首轮。首轮诊断只改副本中的分类标签，评分由 ${pptLabelReplay.beforeScore}/${pptLabelReplay.possible} 升到 ${pptLabelReplay.afterScore}/${pptLabelReplay.possible}，用量为 ${pptLabelReplay.modelRequests} 次调用。代码三组交付质量相同，LLSA 本轮花费和耗时最高。其首轮早已通过 ${codeFirstPhase.score}/${codeFirstPhase.possible} 项隐藏检查，最终验收的是同一份文件。`
+      : `The single agent delivered the highest-scoring PPT. The upstream final build produced no openable PPTX, and the LLSA arm stopped in the first stage. A diagnostic copy changed category labels only and rose from ${pptLabelReplay.beforeScore}/${pptLabelReplay.possible} to ${pptLabelReplay.afterScore}/${pptLabelReplay.possible} with ${pptLabelReplay.modelRequests} model calls. In code repair, all arms delivered the same quality, and LLSA had the highest cost and longest time. Its first-stage artifact already passed ${codeFirstPhase.score}/${codeFirstPhase.possible} hidden checks before the same file was accepted.`,
+    '',
+    zh ? '[逐阶段验收与按模型计量](bench/readme-long-production-20261206.json)'
+      : '[Stage checks and per-model usage](bench/readme-long-production-20261206.json)',
+    '',
+  ];
+}
+
 for (const zh of [true, false]) {
   const locale = zh ? 'zh' : 'en';
 
@@ -240,6 +276,7 @@ for (const zh of [true, false]) {
       : '[Rerun data, stage grades, and measured usage](bench/readme-retest-20261206.json) · [Figure script](bench/readme-current-figures.py)',
     '',
     ...interopSection(zh, locale),
+    ...nativeLongSection(zh),
     '<details>',
     zh ? '<summary>离线编码测量 · 同样内容需要多少输入 token</summary>'
       : '<summary>Offline encoding · input tokens for the same content</summary>',
