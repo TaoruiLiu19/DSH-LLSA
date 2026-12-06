@@ -2,6 +2,7 @@ export const LOCAL_PANEL_SCRIPT = String.raw`
 const element = id => document.getElementById(id);
 const uploads = [];
 const drafts = new Map();
+const revisionOptions = new Map();
 const maxFiles = 12;
 const maxFileBytes = 180 * 1024;
 const maxTotalBytes = 512 * 1024;
@@ -67,6 +68,18 @@ function updateForm() {
   element('form-title').textContent = target ? '追加要求' : '新工单';
   element('prompt-label').textContent = target ? '工单 · ' + target.title : '任务要求';
   element('submit').textContent = target ? '追加到此工单' : '创建工单';
+  const paths = target?.outputPaths ?? [];
+  element('revision-files').hidden = !paths.length;
+  const list = element('revision-options');
+  list.replaceChildren();
+  revisionOptions.clear();
+  for (const path of paths) {
+    const label = line(list, 'label', '', 'check');
+    const input = line(label, 'input', '');
+    input.type = 'checkbox';
+    line(label, 'span', path);
+    revisionOptions.set(path, input);
+  }
 }
 
 function selectTicket(ticket) {
@@ -256,7 +269,7 @@ function renderTicket(list, row, latestReply) {
   }
   if ((!recovery && !ticket.ended) || (ticket.ended?.outcome === 'completed' && row.issuedReplyId)) {
     button(actions, '追加要求', () => selectTicket({ id: ticket.id, title: ticket.title,
-      ...(ticket.ended ? { afterReplyId: row.issuedReplyId } : {}) }));
+      ...(ticket.ended ? { afterReplyId: row.issuedReplyId } : { outputPaths: row.artifactWorkspace?.files }) }));
   }
   if (!ticket.ended) {
     button(actions, '停止', () => taskAction(async () => {
@@ -314,7 +327,9 @@ async function submit() {
   if (!prompt) { element('error').textContent = '请先填写任务要求。'; return; }
   const path = target ? taskPath(target.id) + '/followups' : 'local/tasks';
   try {
-    const fields = target ? { prompt, ...(target.afterReplyId ? { afterReplyId: target.afterReplyId } : {}) } :
+    const outputPaths = [...revisionOptions].filter(([, input]) => input.checked).map(([path]) => path);
+    const fields = target ? { prompt, ...(target.afterReplyId ? { afterReplyId: target.afterReplyId } : {}),
+      ...(outputPaths.length ? { outputPaths } : {}) } :
       { prompt, outputFormat: mode === 'text' && element('json-output').checked ? 'json' : 'text', directRoute: true,
         ...(mode === 'files' ? artifactFields() : {}) };
     const signature = JSON.stringify(fields);

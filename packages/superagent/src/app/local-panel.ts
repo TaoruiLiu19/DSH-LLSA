@@ -34,6 +34,11 @@ export const LOCAL_PANEL = `<!doctype html>
       </div>
       <label id="prompt-label" class="field-label" for="prompt">任务要求</label>
       <textarea id="prompt" maxlength="20000" placeholder="说明目标、希望收到的结果和验收条件。"></textarea>
+      <fieldset id="revision-files" class="options" hidden>
+        <legend>只修改指定文件</legend>
+        <div id="revision-options"></div>
+        <small>勾选本次需要修改的文件。全部留空时，按整个工单重新核对。</small>
+      </fieldset>
       <div id="file-fields" class="file-fields" hidden>
         <label class="field-label" for="artifact-files">新建文件</label>
         <input id="artifact-files" type="text" maxlength="1600" placeholder="例如 index.html, styles.css" aria-describedby="output-help">

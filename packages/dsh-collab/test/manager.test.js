@@ -41,6 +41,313 @@ function fixture(t,options={}){
 }
 const result={execution_status:'completed',outcome:'failed',facts:{passed:18,failed:1,exit_code:1},summary:'到期边界测试失败，尚未验证修复。',constraints:['不得部署'],evidence_refs:[]};
 
+function artifactFixture(t, validate = () => [], workspaceInputs = ['notes.md']) {
+  const context = fixture(t, { groupSectionResults: true, maxActiveChildren: 2 });
+  const { manager } = context;
+  const files = ['day1.md', 'day2.md'];
+  const written = new Map();
+  const commits = [];
+  const hash = text => createHash('sha256').update(text).digest('hex');
+  const receipt = (path, content) => ({ path, sha256: hash(content), bytes: Buffer.byteLength(content) });
+  manager.attachBridge({
+    snapshot: id => ({ tickets: id === 't1' ? [{ ticket: {}, assignmentId: 'a1', workerSessionId: 'root' }] : [] }),
+    localArtifactWorkspace: id => id === 't1' ? { files, inputs: workspaceInputs } : undefined,
+    localArtifactEvidence: () => ({ files: [...written].map(([path, content]) => receipt(path, content)) }),
+    validateDelegatedArtifact(request) {
+      assert.deepEqual([request.ticketId, request.assignmentId, request.workerSessionId], ['t1', 'a1', 'root']);
+      assert.equal(request.inputVersion, manager.nativeInputs.current('r1').version);
+      return validate(request);
+    },
+    writeDelegatedArtifact(request) {
+      assert.deepEqual([request.ticketId, request.assignmentId, request.workerSessionId], ['t1', 'a1', 'root']);
+      assert.equal(request.inputVersion, manager.nativeInputs.current('r1').version);
+      assert.equal(request.expectedSha256, hash(request.content));
+      const current = written.has(request.path) ? hash(written.get(request.path)) : null;
+      if (current === request.expectedSha256) return receipt(request.path, request.content);
+      if (current !== request.priorSha256) {
+        throw Object.assign(new Error('Workspace file changed'), { code: 'ARTIFACT_CONFLICT' });
+      }
+      commits.push(request);
+      written.set(request.path, request.content);
+      return receipt(request.path, request.content);
+    },
+    readDelegatedArtifactRevision(request) {
+      assert.deepEqual([request.ticketId, request.assignmentId, request.workerSessionId], ['t1', 'a1', 'root']);
+      assert.equal(request.inputVersion, manager.nativeInputs.current('r1').version);
+      const content = written.get(request.path);
+      if (!content || hash(content) !== request.expectedSha256) {
+        throw Object.assign(new Error('Workspace revision changed'), { code: 'ARTIFACT_REVISION_CHANGED' });
+      }
+      return { ...receipt(request.path, content), content };
+    },
+  });
+  const setInput = text => manager.syncNativeInput('r1', { text, version: hash(text) });
+  const input = setInput('A task with two declared outputs').handle;
+  const outputs = files.map(path => ({ path, objective: `Draft ${path}` }));
+  return { ...context, written, commits, setInput, input, outputs };
+}
+
+test('a scoped owner revision regenerates only the changed output and preserves the original approval history', async t => {
+  const { manager, root, backend, store, outputs, setInput, written, commits } = artifactFixture(t, undefined, []);
+  const origin = { id: 'original', text: 'Draft two independent files.' };
+  const initial = { schema: 1, ticketId: 't1', assignmentId: 'a1', sources: [origin], inputs: [] };
+  const first = setInput(JSON.stringify(initial));
+  const batch = await manager.delegateArtifacts(root, { input: first.handle, outputs });
+  const settleDraft = async (child, content) => {
+    const published = manager.publish(child.childId, { final: true, result: { content } });
+    assert.equal(published.submitted, true);
+    await backend.complete(child.childId);
+  };
+  await settleDraft(backend.started[0], 'First draft');
+  await settleDraft(backend.started[1], 'Approved second draft');
+  const decision = section => ({ section, accepted: true, reason: 'Matches the declared work' });
+  manager.acceptSections(root.id, { batchId: batch.batchId, reviews: [decision('s1'), decision('s2')] });
+  const [revised, kept] = store.getWorkItems('r1');
+
+  const followup = { id: 'followup', source: 'local', text: 'Update the first draft only.' };
+  const revisedInput = { ...initial, sources: [...initial.sources, followup],
+    inputs: [{ kind: 'trigger', triggerId: followup.id, human: true }],
+    scopedOutputRevisions: [{ triggerId: followup.id, outputPaths: ['day1.md'] }] };
+  const second = setInput(JSON.stringify(revisedInput));
+  assert.equal(store.getWorkItems('r1')[0].staleInput, true);
+  const current = store.getWorkItems('r1')[1];
+  assert.deepEqual([current.inputVersion, current.state, current.resultEventId], [second.version, 'succeeded', kept.resultEventId]);
+  const revalidation = store.getEvent(current.verificationEventId);
+  assert.deepEqual(revalidation.parents, [kept.resultEventId, kept.verificationEventId]);
+  assert.equal(revalidation.payload.provenance, 'host_revalidation');
+  assert.equal(store.getEvent(kept.verificationEventId).payload.provenance, 'coordinator_assessment');
+  setInput(JSON.stringify(revisedInput));
+  assert.equal(store.eventsByKind('r1', 'result_assessment').filter(event => event.payload.provenance === 'host_revalidation').length, 1);
+
+  const change = await manager.delegateArtifacts(root, { input: second.handle, outputs: [{ ...outputs[0], retryOf: revised.id }] });
+  await settleDraft(backend.started[2], 'Updated first draft');
+  manager.acceptSections(root.id, { batchId: change.batchId, reviews: [decision('s1')] });
+  assert.equal(backend.started.length, 3);
+  assert.deepEqual([...written.entries()], [['day1.md', 'Updated first draft'], ['day2.md', 'Approved second draft']]);
+  assert.deepEqual(commits.map(commit => commit.path), ['day1.md', 'day2.md', 'day1.md']);
+
+  const unscoped = { id: 'global', source: 'local', text: 'Rewrite both files for the new audience.' };
+  setInput(JSON.stringify({ ...revisedInput, sources: [...revisedInput.sources, unscoped],
+    inputs: [...revisedInput.inputs, { kind: 'trigger', triggerId: unscoped.id, human: true }] }));
+  assert.ok(store.getWorkItems('r1').every(item => item.staleInput && item.state === 'rejected'));
+});
+
+test('declared outputs stage in parallel and only batch acceptance writes each exact file once', async t => {
+  const { manager, root, backend, store, input, outputs, written, commits } = artifactFixture(t);
+  assert.equal(manager.isToolAvailable(root.id, 'collab_delegate_sections'), true);
+  await assert.rejects(manager.delegateArtifacts(root, { input, outputs: [outputs[0], outputs[0]] }), { code: 'INVALID_ARTIFACT_OUTPUT' });
+  await assert.rejects(manager.delegateArtifacts(root, { input, outputs: [{ path: 'notes.md', objective: 'Modify input' }] }), { code: 'INVALID_ARTIFACT_OUTPUT' });
+  await assert.rejects(manager.delegateArtifacts(root, { input, outputs: [{ path: '../outside.md', objective: 'Write outside scope' }] }), { code: 'INVALID_ARTIFACT_OUTPUT' });
+  assert.equal(backend.started.length, 0);
+  const batch = await manager.delegateArtifacts(root, { input, outputs });
+  assert.equal(backend.started.length, 2);
+  assert.equal((await manager.delegateArtifacts(root, { input, outputs })).batchId, batch.batchId);
+  await assert.rejects(manager.delegateArtifacts(root, { input, outputs: [{ ...outputs[0], objective: 'A conflicting writer' }] }), { code: 'DUPLICATE_ARTIFACT_OUTPUT' });
+  const [first, second] = backend.started;
+  assert.match(first.prompt, /Draft only "day1.md"/);
+  assert.match(manager.canUseTool(first.childId, 'write_file'), /assigned evidence/);
+  assert.equal(manager.isToolAvailable(first.childId, 'collab_delegate_sections'), false);
+  const invalid = manager.publish(first.childId, { final: true, result: { path: 'day2.md', content: 'cross-write' } });
+  assert.equal(invalid.submitted, false);
+  assert.deepEqual(invalid.issues.map(issue => [issue.path, issue.code]), [['day1.md', 'invalid_text_result']]);
+  const evidence = manager.publish(first.childId, { final: true, result: { content: 'First draft α', summary: 'A first draft' } });
+  await backend.complete(first.childId);
+  assert.equal(backend.deliveries.length, 0);
+  manager.publish(second.childId, { final: true, result: { content: 'Second draft β' } });
+  await backend.complete(second.childId);
+  assert.equal(backend.deliveries.length, 1);
+  assert.equal(written.size, 0);
+  const message = store.getMessage(`${batch.batchId}-results`);
+  const rows = store.getEvent(message.eventId).payload.result.results;
+  assert.deepEqual(rows.map(row => [row.section, row.path, row.state]), [['s1', 'day1.md', 'submitted'], ['s2', 'day2.md', 'submitted']]);
+  assert.equal(manager.readArtifact('r1', evidence.artifactRef).data.toString(), 'First draft α');
+  assert.doesNotMatch(backend.deliveries[0].text, /First draft α|Second draft β/);
+  const review = rows.map(row => ({ section: row.section, accepted: true, reason: 'Verified against the assigned brief' }));
+  assert.throws(() => manager.accept(root.id, { workItemId: rows[0].workItemId, accepted: true, reason: 'Bypass batch' }), { code: 'ARTIFACT_BATCH_REVIEW_REQUIRED' });
+  assert.throws(() => manager.acceptSections(root.id, { batchId: batch.batchId, reviews: [review[0], { ...review[1], eventId: evidence.eventId }] }), { code: 'INVALID_ARGUMENT' });
+  assert.equal(written.size, 0);
+  const accepted = manager.acceptSections(root.id, { batchId: batch.batchId, reviews: review }).assessments;
+  assert.deepEqual(accepted.map(row => row.workspaceArtifact.path), ['day1.md', 'day2.md']);
+  assert.deepEqual([...written.values()], ['First draft α', 'Second draft β']);
+  manager.acceptSections(root.id, { batchId: batch.batchId, reviews: review });
+  assert.equal(commits.length, 2);
+});
+
+test('artifact checks allow one in-place correction and send only the surviving draft and diagnostics to the parent', async t => {
+  const { manager, root, backend, store, input, outputs, written } = artifactFixture(t, ({ path, content }) =>
+    content.startsWith('## Topic\n') ? [] : [{ path, code: 'missing_heading', heading: 'Topic' }]);
+  const batch = await manager.delegateArtifacts(root, { input, outputs });
+  const [first, second] = backend.started;
+  const bad = { final: true, result: { content: 'Draft without the heading' } };
+  const good = { final: true, result: { content: '## Topic\nChecked text.' } };
+  const rejection = manager.publish(first.childId, bad, 'first-draft');
+  assert.equal(rejection.submitted, false);
+  assert.equal(rejection.retry, true);
+  assert.deepEqual(manager.publish(first.childId, bad, 'first-draft'), rejection);
+  assert.equal(manager.publish(first.childId, good, 'first-correction').submitted, true);
+  await backend.complete(first.childId);
+  assert.equal(backend.deliveries.length, 0);
+  assert.equal(written.size, 0);
+
+  assert.equal(manager.publish(second.childId, bad, 'second-draft').retry, true);
+  const exhausted = manager.publish(second.childId, bad, 'second-correction');
+  assert.equal(exhausted.retry, false);
+  assert.equal(exhausted.submitted, false);
+  assert.deepEqual(manager.publish(second.childId, good, 'unexpected-third-call'), exhausted);
+  await backend.complete(second.childId);
+  assert.equal(backend.deliveries.length, 1);
+  const notice = store.getMessage(`${batch.batchId}-results`);
+  const rows = store.getEvent(notice.eventId).payload.result.results;
+  assert.equal(rows.find(row => row.path === 'day1.md').state, 'submitted');
+  assert.deepEqual(rows.find(row => row.path === 'day2.md').result,
+    { execution_status: 'artifact_checks_failed', issues: [{ path: 'day2.md', code: 'missing_heading', heading: 'Topic' }] });
+  assert.ok(!JSON.stringify(rows).includes('Draft without the heading'));
+  assert.equal(written.size, 0);
+  assert.equal(store.eventsByKind('r1', 'validation_failed').length, 3);
+});
+
+test('a saved workspace revision can be accepted without replacing it or misattributing it to the child', async t => {
+  const { manager, root, backend, store, input, outputs, written, commits } = artifactFixture(t);
+  const batch = await manager.delegateArtifacts(root, { input, outputs });
+  for (const [index, child] of backend.started.entries()) {
+    manager.publish(child.childId, { final: true, result: { content: `Child draft ${index + 1}` } });
+    await backend.complete(child.childId);
+  }
+  const approve = (section, workspaceSha256) => ({ section, accepted: true, reason: 'Checked the final file', workspaceSha256 });
+  const assess = (...reviews) => manager.acceptSections(root.id, { batchId: batch.batchId, reviews }).assessments;
+  const revised = '\ufeff## Result\r\nReviewed by the parent.\r\n';
+  const digest = createHash('sha256').update(revised).digest('hex');
+  written.set('day1.md', revised);
+
+  const [blocked, second] = assess(approve('s1'), approve('s2'));
+  assert.equal(blocked.error.code, 'ARTIFACT_CONFLICT');
+  assert.match(blocked.error.message, /workspaceSha256.*retryOf/);
+  assert.equal(blocked.state, 'submitted');
+  assert.equal(second.state, 'succeeded');
+  assert.equal(written.get('day1.md'), revised);
+  assert.equal(assess(approve('s1', '0'.repeat(64)))[0].error.code, 'ARTIFACT_REVISION_CHANGED');
+  assert.match(manager.workStatus(store.getWorkItems('r1')[0]).nextAction, /collab_accept_sections/);
+  assert.throws(() => assess({ ...approve('s1', digest), accepted: false }), { code: 'INVALID_ARGUMENT' });
+
+  const [approved] = assess(approve('s1', digest));
+  assert.equal(approved.state, 'succeeded');
+  assert.equal(approved.workspaceArtifact.sha256, digest);
+  assert.equal(written.get('day1.md'), revised);
+  assert.deepEqual(commits.map(commit => commit.path), ['day2.md']);
+  const [item] = store.getWorkItems('r1');
+  const event = store.getEvent(item.verificationEventId);
+  const child = store.getEvent(item.resultEventId);
+  assert.equal(event.payload.stagedArtifactRef, child.payload.artifactRef);
+  assert.equal(event.payload.artifactRef, `sha256:${digest}`);
+  assert.equal(event.payload.actorId, root.id);
+  assert.equal(manager.readArtifact('r1', event.payload.artifactRef).data.toString(), revised);
+  assert.equal(manager.readArtifact('r1', event.payload.stagedArtifactRef).data.toString(), 'Child draft 1');
+  assert.deepEqual(assess(approve('s1', digest))[0].workspaceArtifact, approved.workspaceArtifact);
+  assert.equal(assess(approve('s1', '0'.repeat(64)))[0].error.code, 'IMMUTABLE_ASSESSMENT');
+  assert.equal(store.eventsByKind('r1', 'result_assessment').length, 2);
+});
+
+test('an interrupt prevents a managed child from staging its artifact afterward', async t => {
+  const { manager, root, backend, store, input, outputs, written } = artifactFixture(t);
+  await manager.delegateArtifacts(root, { input, outputs });
+  const [first, second] = backend.started;
+  const interrupted = manager.interrupt('r1', first.childId);
+  assert.throws(() => manager.publish(first.childId, { final: true, result: { content: 'Late draft' } }),
+    { code: 'INVALID_ARTIFACT_OUTPUT' });
+  await interrupted;
+  manager.publish(second.childId, { final: true, result: { content: 'Remaining draft' } });
+  await backend.complete(second.childId);
+  assert.equal(store.eventsByKind('r1', 'final_result').length, 1);
+  assert.equal(written.size, 0);
+});
+
+test('declared output planning is atomic across the group and overlapping calls share one plan', async t => {
+  const { manager, root, backend, input, outputs, store } = artifactFixture(t);
+  const save = store.saveWorkItem.bind(store);
+  store.saveWorkItem = item => {
+    if (item.artifactDispatch.path === 'day2.md') throw new Error('Could not save second item');
+    return save(item);
+  };
+  await assert.rejects(manager.delegateArtifacts(root, { input, outputs }), /Could not save second item/);
+  assert.equal(store.getWorkItems('r1').length, 0);
+  assert.equal(store.eventsByKind('r1', 'work_planned').length, 0);
+  assert.equal(store.eventsByKind('r1', 'section_batch_planned').length, 0);
+  assert.equal(store.getAgents('r1').length, 1);
+  assert.equal(backend.started.length, 0);
+  store.saveWorkItem = save;
+  const request = { input, outputs };
+  const [first, second] = await Promise.all([manager.delegateArtifacts(root, request), manager.delegateArtifacts(root, request)]);
+  assert.equal(first.batchId, second.batchId);
+  assert.equal(store.eventsByKind('r1', 'section_batch_planned').length, 1);
+  assert.equal(backend.started.length, 2);
+});
+
+test('declared batches preserve failures, only retry the failed path and reject stale approvals', async t => {
+  const { manager, root, backend, store, input, outputs, written, setInput } = artifactFixture(t);
+  const batch = await manager.delegateArtifacts(root, { input, outputs });
+  const [first, second] = backend.started;
+  await backend.complete(first.childId, { stopReason: 'error', diagnostic: 'fixture stop', output: [] });
+  assert.equal(backend.deliveries.length, 0);
+  manager.publish(second.childId, { final: true, result: { content: 'Second draft' } });
+  await backend.complete(second.childId);
+  assert.equal(backend.deliveries.length, 1);
+  const message = store.getMessage(`${batch.batchId}-results`);
+  const rows = store.getEvent(message.eventId).payload.result.results;
+  const failed = rows.find(row => row.path === 'day1.md');
+  assert.equal(failed.state, 'failed');
+  assert.equal(failed.result.diagnostic, 'fixture stop');
+  await assert.rejects(manager.delegate(root, { objective: 'Bypass output retry', retryOf: failed.workItemId }), { code: 'INVALID_ARTIFACT_RETRY' });
+  await assert.rejects(manager.delegateArtifacts(root, { input, outputs: [{ ...outputs[1], retryOf: failed.workItemId }] }), { code: 'INVALID_ARTIFACT_RETRY' });
+  manager.acceptSections(root.id, { batchId: batch.batchId, reviews: [{ section: 's2', accepted: true, reason: 'Verified' }] });
+  const retry = await manager.delegateArtifacts(root, { input, outputs: [{ ...outputs[0], objective: 'Retry the first and only failed file', retryOf: failed.workItemId }] });
+  assert.equal(backend.started.length, 3);
+  manager.publish(backend.started[2].childId, { final: true, result: { content: 'First draft, retried' } });
+  await backend.complete(backend.started[2].childId);
+  setInput('A corrected task');
+  assert.throws(() => manager.acceptSections(root.id, { batchId: retry.batchId,
+    reviews: [{ section: 's1', accepted: true, reason: 'An obsolete draft' }] }), { code: 'STALE_INPUT' });
+  assert.deepEqual([...written.keys()], ['day2.md']);
+});
+
+test('workspace digest conflict leaves a staged output unapplied while other approved outputs are durable', async t => {
+  const { manager, root, backend, input, outputs, written, commits } = artifactFixture(t);
+  const batch = await manager.delegateArtifacts(root, { input, outputs });
+  for (const [index, child] of backend.started.entries()) {
+    manager.publish(child.childId, { final: true, result: { content: `Draft ${index + 1}` } });
+    await backend.complete(child.childId);
+  }
+  written.set('day2.md', 'External edit');
+  const reviews = ['s1', 's2'].map(section => ({ section, accepted: true, reason: 'Verified in scope' }));
+  const result = manager.acceptSections(root.id, { batchId: batch.batchId, reviews });
+  assert.equal(result.assessments[0].state, 'succeeded');
+  assert.equal(result.assessments[1].error.code, 'ARTIFACT_CONFLICT');
+  assert.equal(result.assessments[1].state, 'submitted');
+  assert.equal(written.get('day2.md'), 'External edit');
+  manager.acceptSections(root.id, { batchId: batch.batchId, reviews });
+  assert.equal(commits.length, 1);
+});
+
+test('retry completes an artifact assessment after the file write wins before the database commit', async t => {
+  const { manager, root, backend, store, input, outputs, commits } = artifactFixture(t);
+  const batch = await manager.delegateArtifacts(root, { input, outputs: [outputs[0]] });
+  const [child] = backend.started;
+  manager.publish(child.childId, { final: true, result: { content: 'Verified draft' } });
+  await backend.complete(child.childId);
+  const save = store.saveWorkItem.bind(store);
+  store.saveWorkItem = item => {
+    if (item.state === 'succeeded') throw new Error('Lost work item projection before committing assessment');
+    return save(item);
+  };
+  const review = [{ section: 's1', accepted: true, reason: 'Verified output' }];
+  assert.equal(manager.acceptSections(root.id, { batchId: batch.batchId, reviews: review }).assessments[0].state, 'submitted');
+  assert.equal(commits.length, 1);
+  assert.equal(store.eventsByKind('r1', 'result_assessment').length, 0);
+  store.saveWorkItem = save;
+  assert.equal(manager.acceptSections(root.id, { batchId: batch.batchId, reviews: review }).assessments[0].state, 'succeeded');
+  assert.equal(commits.length, 1);
+  assert.equal(store.eventsByKind('r1', 'result_assessment').length, 1);
+});
+
 test('native workers cannot close their task with an archival final; children retain final completion', async t => {
   const { manager, root, backend, store } = fixture(t);
   const child = await manager.delegate(root, { objective: 'Review the result' });

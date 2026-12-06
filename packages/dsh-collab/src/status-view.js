@@ -35,14 +35,17 @@ export function statusView(manager, sessionId, runId, { ticketId, ifRevision } =
     const { workItemId, eventId, evidenceRefs, nextAction } = manager.workStatus(w);
     return { workItemId, eventId, evidenceRefs, action: nextAction };
   });
-  const workItems = items.map(w => ({
-    id: w.id, state: w.state, dependsOn: w.dependsOn ?? [],
-    ...(w.discarded ? { discarded: true } : {}),
-    ...(w.staleInput ? { staleInput: true } : {}),
-  }));
+  const workItems = items.map(w => {
+    const blockedBy = w.parentId === sessionId && w.state === 'ready' && w.dependsOn?.length
+      ? manager.workStatus(w, items).blockedBy : undefined;
+    return { id: w.id, state: w.state, dependsOn: w.dependsOn ?? [],
+      ...(w.discarded ? { discarded: true } : {}),
+      ...(w.staleInput ? { staleInput: true } : {}),
+      ...(blockedBy ? { blockedBy } : {}) };
+  });
   const agents = store.getAgents(runId).map(a => ({ id: a.id, role: a.role, state: a.state }));
   const needsAction = requiredAssessments.length > 0 ||
-    workItems.some(w => !w.discarded && (w.staleInput || attentionStates.has(w.state)));
+    workItems.some(w => !w.discarded && (w.staleInput || attentionStates.has(w.state) || w.blockedBy?.some(blocker => blocker.reason)));
   const status = versioned({ runId, agents, workItems, requiredAssessments, history: 'Use collab_history for a specific step.' },
     ifRevision, needsAction, [sessionId, runId, manager.nativeInputs.current(runId)?.version]);
   if ('unchanged' in status) return status;

@@ -50,7 +50,9 @@ function reported(row) {
 }
 
 function recordDrop(store, previous, current, beforeUsage, row) {
-  if (!reported(beforeUsage) || !reported(row) || !(beforeUsage.cachedInputTokens > 0) || row.cachedInputTokens !== 0 ||
+  if (!reported(beforeUsage) || !reported(row) || !Number.isSafeInteger(beforeUsage.cachedInputTokens) ||
+      !Number.isSafeInteger(row.cachedInputTokens) || row.cachedInputTokens < 0 ||
+      beforeUsage.cachedInputTokens <= row.cachedInputTokens ||
       !(row.inputTokens > 0) || previous.provider !== current.provider || previous.model !== current.model ||
       beforeUsage.account !== row.account) return;
   const id = `cache-read-drop:${row.callId}`;
@@ -66,6 +68,9 @@ function recordDrop(store, previous, current, beforeUsage, row) {
     stepId: row.workItemId ?? 'model-calls', attemptId: row.attemptId ?? 'root', kind: 'cache_read_drop',
     payload: { callId: row.callId, previousCallId: previous.callId, agentId: row.agentId,
       provider: row.provider, model: row.model, previousCachedInputTokens: beforeUsage.cachedInputTokens,
+      reductionKind: row.cachedInputTokens === 0 ? 'to_zero' : 'partial',
+      cacheReadTokensLost: beforeUsage.cachedInputTokens - row.cachedInputTokens,
+      previousInputTokens: beforeUsage.inputTokens,
       cachedInputTokens: row.cachedInputTokens, inputTokens: row.inputTokens, hostComparison,
       usageObservationBoundary: 'normalized_host_usage',
       comparisonBoundary: current.observableScope ?? null,
@@ -75,11 +80,11 @@ function recordDrop(store, previous, current, beforeUsage, row) {
 /** Reconcile both receipt orders while keeping adjacency in actual dispatch order. */
 export function observeCacheReadDrop(store, row) {
   if (!reported(row) || row.purpose !== 'agent' || !row.agentId || !row.provider || !row.model) return;
-  if (row.cachedInputTokens === 0) {
-    const pair = store.previousAgentRequest(row.runId, row.callId, row.agentId, row.attemptId);
-    if (pair) recordDrop(store, pair.previous, pair.current, pair.usage, row);
-  } else if (row.cachedInputTokens > 0) {
-    const pair = store.nextAgentRequest(row.runId, row.callId, row.agentId, row.attemptId);
-    if (pair) recordDrop(store, pair.current, pair.next, row, pair.usage);
+  if (!Number.isSafeInteger(row.cachedInputTokens) || row.cachedInputTokens < 0) return;
+  const previous = store.previousAgentRequest(row.runId, row.callId, row.agentId, row.attemptId);
+  if (previous) recordDrop(store, previous.previous, previous.current, previous.usage, row);
+  if (row.cachedInputTokens > 0) {
+    const next = store.nextAgentRequest(row.runId, row.callId, row.agentId, row.attemptId);
+    if (next) recordDrop(store, next.current, next.next, row, next.usage);
   }
 }

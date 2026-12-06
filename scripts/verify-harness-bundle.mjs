@@ -3,21 +3,25 @@ import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdir, mkdtempDisposable, readFile, stat } from 'node:fs/promises';
+import { mkdir, mkdtempDisposable, readFile, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { parseArgs } from 'node:util';
 import { PANEL_HTML } from '../packages/dsh-collab/src/text-assets.js';
 import { readReleaseInfo } from './release-info.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
-const cli = fileURLToPath(new URL('../node_modules/@deepseek-ai/dsh/lib/bin.js', import.meta.url));
+const { values, positionals } = parseArgs({ options: { 'dsh-cli': { type: 'string' } }, allowPositionals: true });
+assert.ok(positionals.length <= 1, 'Usage: verify-harness-bundle.mjs [archive] [--dsh-cli path/to/dsh/lib/bin.js]');
+const cli = values['dsh-cli'] ? resolve(values['dsh-cli']) : join(root, 'node_modules/@deepseek-ai/dsh/lib/bin.js');
+assert.ok((await stat(cli)).isFile(), 'Expected a Harness CLI JavaScript entry');
 const bundleName = '@dsh-llsa/harness-bundle';
 const profile = 'llsa-verify';
 const release = await readReleaseInfo();
-const archive = process.argv[2] ? resolve(process.argv[2]) : join(root, 'artifacts', release.harnessBundleFilename);
+const archive = positionals[0] ? resolve(positionals[0]) : join(root, 'artifacts', release.harnessBundleFilename);
 assert.ok((await stat(archive)).isFile(), 'Expected a built Harness bundle archive');
 
 await using fixture = await mkdtempDisposable(join(tmpdir(), 'dsh-llsa-harness-bundle-'));
@@ -50,12 +54,43 @@ runCli(['plugin', '--profile', profile, 'add', archive, '--store-dir', join(fixt
 assert.deepEqual((await profileManifest()).dsh.profile.bundles, [...existingBundles, bundleName]);
 assert.deepEqual(await readFile(join(profileDir, 'cordis.patch.yml')), patchBefore);
 
+// The stock web profile loads the same localOnly tools as Desktop. Ask the real registry to
+// project both schemas without sending a model request. Checking panels alone misses this.
+const toolProbeMarker = 'LLSA bundled desktop tool schemas verified';
+const toolProbePatch = join(fixture.path, 'tool-probe.yml');
+await writeFile(toolProbePatch, '- insert:\n    - id: llsa-tool-probe\n      name: ./tool-probe.mjs\n');
+await writeFile(join(fixture.path, 'tool-probe.mjs'), `
+export const inject = ['tools'];
+export function apply(ctx) {
+  let lastError;
+  ctx.effect(() => {
+    const probe = setInterval(() => {
+      try {
+        const schemas = ctx.tools.schemas();
+        if (!schemas.some(tool => tool.name === 'llsa_start_ticket' &&
+          tool.parameters.properties.artifactChecks.type === 'array')) return;
+        if (!schemas.some(tool => tool.name === 'llsa_ticket_status' &&
+          tool.parameters.properties.mode.enum.includes('inbox'))) return;
+        clearInterval(probe);
+        console.log(${JSON.stringify(toolProbeMarker)});
+      } catch (error) {
+        const message = String(error);
+        if (message !== lastError) console.error('LLSA tool projection probe: ' + message);
+        lastError = message;
+      }
+    }, 100);
+    return () => clearInterval(probe);
+  });
+}
+`);
+
 const reservation = createServer().listen(0, '127.0.0.1');
 await once(reservation, 'listening');
 const { port } = reservation.address();
 await new Promise((accept, reject) => reservation.close(error => error ? reject(error) : accept()));
 const origin = 'http://127.0.0.1:' + port;
-const child = spawn(process.execPath, [cli, '--profile', profile, '--host', '127.0.0.1', '--port', String(port), '--no-open'], {
+const child = spawn(process.execPath, [cli, '--profile', profile, '--patch', toolProbePatch,
+  '--host', '127.0.0.1', '--port', String(port), '--no-open'], {
   cwd, env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'],
 });
 let output = '';
@@ -75,10 +110,11 @@ try {
     if (launchError) throw launchError;
     if (child.exitCode !== null || child.signalCode !== null) throw new Error('Harness exited before announcing its URL');
     auth = output.match(/dsh web: (http:\/\/[^\s]+\?token=[^\s]+)/)?.[1];
-    if (auth) break;
+    if (auth && output.includes(toolProbeMarker)) break;
     await delay(200);
   }
   assert.ok(auth, 'Harness did not announce its authentication URL');
+  assert.ok(output.includes(toolProbeMarker), 'Harness did not register and project both bundled desktop tool schemas');
   assert.equal(new URL(auth).origin, origin);
 
   const guarded = ['/orchestrator/local', '/orchestrator/api/local/tasks', '/collab', '/collab/api/status'];
@@ -163,6 +199,7 @@ try {
     'The saved result lost the verified total');
 
   console.log('PASS: dsh plugin add installed LeanLink and Super-agent in an existing Web profile');
+  console.log('PASS: llsa_start_ticket and llsa_ticket_status registered with model-facing schemas');
   console.log('PASS: authenticated pages, management bridge, disabled Web Collab, and a saved zero-model calculation');
 } catch (error) {
   console.error(sanitize(output).slice(-7000));

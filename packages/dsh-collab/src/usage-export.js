@@ -8,7 +8,7 @@ const pick = (row, fields) => Object.fromEntries(fields.map(key => [key, row?.[k
 export function exportRunUsage(store, runId) {
   const requests = store.listRequests(runId);
   const receipts = store.usageSummary(runId).usage;
-  const prices = new Map(store.eventsByKind(runId, 'money_reserved').map(({ payload }) => [payload.callId, payload.price]));
+  const reservedPrices = new Map(store.eventsByKind(runId, 'money_reserved').map(({ payload }) => [payload.callId, payload.price]));
   const calls = new Map(requests.map(row => [row.callId, { request: row, receipt: null }]));
   for (const receipt of receipts) calls.set(receipt.callId, { request: calls.get(receipt.callId)?.request, receipt });
 
@@ -19,7 +19,8 @@ export function exportRunUsage(store, runId) {
     calls: [...calls].map(([callId, { request, receipt }]) => {
       const { provider, model } = pick({ ...request, ...receipt }, ['provider', 'model']);
       const usage = pick(receipt, tokenFields);
-      const price = prices.get(callId);
+      const price = request?.usagePricing?.price ?? reservedPrices.get(callId);
+      const pricingBasis = request?.usagePricing?.basis ?? (price ? 'money_reservation' : null);
       const priceSnapshot = price ? {
         ...pick(price, ['id', 'currency', 'provider', 'model', 'source']),
         perMillion: pick(price.perMillion, rateFields),
@@ -46,7 +47,7 @@ export function exportRunUsage(store, runId) {
         usageReceipt: receipt ? {
           ...usage, ...pick(receipt, ['cost', 'currency', 'providerRequestId']),
         } : null,
-        priceSnapshot, estimate,
+        priceSnapshot, pricingBasis, estimate,
       };
     }),
   };

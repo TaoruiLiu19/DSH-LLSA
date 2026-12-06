@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { closeSync, constants, fstatSync, fsyncSync, lstatSync, mkdirSync, openSync, readSync, realpathSync, renameSync, unlinkSync, writeFileSync } from 'node:fs'
 import type { Stats } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
+import { checkArtifactStructure, type ArtifactCheckIssue, type ArtifactCheckRule } from './artifact-rules.ts'
 
 const maxPaths = 12
 export const MAX_LOCAL_WORKSPACE_FILE_BYTES = 180 * 1024
@@ -128,16 +129,21 @@ export function readLocalArtifactBytes(directory: string, path: string) {
   return { ...receipt(path, content), content }
 }
 
+export function readLocalArtifactText(directory: string, path: string) {
+  const file = readLocalArtifactBytes(directory, path)
+  return file && { ...file, content: decodeText(file.content) }
+}
+
 export function readLocalArtifact(directory: string, path: string, offset = 0, limit = pageCharacters) {
   if (!Number.isSafeInteger(offset) || offset < 0) throw new Error('Expected a nonnegative artifact read offset')
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > pageCharacters) throw new Error('Expected a bounded artifact read size')
-  const bytes = load(workspaceRoot(directory), path)
-  if (!bytes) return { path, exists: false as const }
-  const text = decodeText(bytes)
+  const file = readLocalArtifactText(directory, path)
+  if (!file) return { path, exists: false as const }
+  const { content: text, ...metadata } = file
   if (offset > 0 && offset < text.length && /[\uDC00-\uDFFF]/u.test(text[offset]!)) throw new Error('Offset splits an artifact character')
   let end = Math.min(offset + limit, text.length)
   if (end < text.length && /[\uDC00-\uDFFF]/u.test(text[end]!)) end += end - offset === 1 ? 1 : -1
-  return { ...receipt(path, bytes), exists: true as const, content: text.slice(offset, end), next_offset: end < text.length ? end : null }
+  return { ...metadata, exists: true as const, content: text.slice(offset, end), next_offset: end < text.length ? end : null }
 }
 
 function textBytes(content: unknown): number {
@@ -193,6 +199,23 @@ export function writeLocalArtifact(directory: string, path: string, mutation: Lo
   return saveArtifact(root, path, before, text)
 }
 
+/** Commit a verified child result without overwriting an intervening edit. */
+export function replaceDelegatedArtifact(directory: string, path: string, text: string,
+  priorSha256: string | null, expectedSha256: string): LocalArtifactReceipt {
+  if (textBytes(text) > maxEditBytes) throw new Error('Delegated artifact exceeds the 20 KiB edit limit')
+  const desired = receipt(path, Buffer.from(text))
+  if (!desired.bytes || desired.sha256 !== expectedSha256) throw new Error('Delegated artifact does not match its validated content')
+  const root = workspaceRoot(directory)
+  const before = locate(root, path)
+  const previous = load(root, path)
+  const currentSha256 = previous ? receipt(path, previous).sha256 : null
+  // A retry may see the exact file written before its acceptance record committed.
+  if (currentSha256 === desired.sha256) return desired
+  if (currentSha256 !== priorSha256)
+    throw Object.assign(new Error('Delegated artifact changed since dispatch'), { code: 'ARTIFACT_CONFLICT' })
+  return saveArtifact(root, path, before, text)
+}
+
 /** Staging after a partial restart may reuse identical files and cannot overwrite any existing bytes. */
 export function stageLocalArtifact(directory: string, path: string, text: string): void {
   if (textBytes(text) > MAX_LOCAL_WORKSPACE_FILE_BYTES) throw new Error('Artifact exceeds the 180 KiB file limit')
@@ -238,11 +261,32 @@ function saveArtifact(root: string, path: string, before: ReturnType<typeof loca
 }
 
 export function localArtifactReceipts(directory: string, paths: readonly string[]): LocalArtifactReceipt[] {
-  if (Array.isArray(paths) && !paths.length) return []
+  return inspectLocalArtifacts(directory, paths).files
+}
+
+export function inspectLocalArtifacts(directory: string, paths: readonly string[], rules: readonly ArtifactCheckRule[] = []) {
+  const files: LocalArtifactReceipt[] = []
+  const issues: ArtifactCheckIssue[] = []
+  if (Array.isArray(paths) && !paths.length) return { files, issues }
   if (!validateArtifactPaths(paths)) throw new Error('Expected one to twelve unique relative artifact paths')
   const root = workspaceRoot(directory)
-  return paths.flatMap(path => {
+  const byPath = new Map(rules.map(rule => [rule.path, rule]))
+  for (const path of paths) {
     const bytes = load(root, path)
-    return bytes ? [receipt(path, bytes)] : []
-  })
+    const rule = byPath.get(path)
+    if (!bytes) {
+      if (rule) issues.push({ path, code: 'missing_file' })
+      continue
+    }
+    files.push(receipt(path, bytes))
+    if (rule) {
+      let text: string
+      try { text = decodeText(bytes) } catch {
+        issues.push({ path, code: 'invalid_text' })
+        continue
+      }
+      issues.push(...checkArtifactStructure(text, rule))
+    }
+  }
+  return { files, issues }
 }

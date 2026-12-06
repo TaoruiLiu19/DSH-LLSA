@@ -20,6 +20,12 @@ export interface WorkerReport {
   /** The person's question this report answers, which the worker thereby takes up; authorizes the main Session to send an answer reply. */
   answers?: string
 }
+
+export interface WorkerReportOptions {
+  /** Trusted submission paths can hold this ready report for review. Workers cannot set this option. */
+  deferReadyCompletion?: true
+}
+
 const RECOVERY_NOTE = 'The host restarted during this ticket. Inspect the current worktree, git history and GitHub state before continuing. Do not repeat an already completed external operation. Finish the original assignment and report its status.'
 
 /**
@@ -98,7 +104,7 @@ export class Assignments extends EnginePart {
    * @throws UserError for an unknown or ended ticket, an ended assignment, a question combined with a ready result or answer,
    * or a question/answer referencing a non-human or unreached trigger.
    */
-  report(ticketId: string, report: WorkerReport): Ticket {
+  report(ticketId: string, report: WorkerReport, options?: WorkerReportOptions): Ticket {
     const ticket = this.require(ticketId)
     if (!liveTicket(ticket)) throw new UserError('ticketEnded')
     if (report.question && (report.state === 'ready' || report.answers)) throw new UserError('questionWithResult')
@@ -132,7 +138,8 @@ export class Assignments extends EnginePart {
     const ready = !ticket.follows?.length ? 'completed' : this.tickets.followsDone(ticket)?.outcome
     // A dropped report after a close the ticket deferred ends it as the close did, which its final notice tells.
     const outcome = report.state === 'dropped' ? this.tickets.followsDone(ticket)?.outcome ?? 'dropped' : report.state === 'ready' ? ready : undefined
-    if (outcome && !(report.state === 'ready' && this.options.deferReadyCompletion?.(ticket))) this.tickets.end(ticketId, 'executor', outcome, at)
+    if (outcome && !(report.state === 'ready' && (options?.deferReadyCompletion || this.options.deferReadyCompletion?.(ticket))))
+      this.tickets.end(ticketId, 'executor', outcome, at)
     return this.require(ticketId)
   }
   /** Called only by the trusted main-report assessment bridge, never a worker tool. */

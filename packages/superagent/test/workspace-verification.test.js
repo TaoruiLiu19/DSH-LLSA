@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { mkdtempDisposableSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -10,6 +11,7 @@ import { Store } from '../src/app/store.ts'
 import { executorTools } from '../src/app/tools/executor.ts'
 import { downloadLocalArtifact, localArtifactDownloadView } from '../src/app/local-artifact-download.ts'
 import { localArtifactTools } from '../src/app/tools/artifacts.ts'
+import { defersReadyCompletion } from '../src/app/runtime.ts'
 import { artifactQuietDraft } from '../src/executor/draft-submission.ts'
 import { mainTools } from '../src/app/tools/main.ts'
 import { artifactRecovery } from '../src/app/artifact-recovery.ts'
@@ -21,7 +23,7 @@ const ticketId = 'workspace-task'
 const sessionId = `worker-${ticketId}`
 const now = '2026-11-24T02:00:00Z'
 
-function workspace(t) {
+function workspace(t, { requireCollaboration = true } = {}) {
   const directory = mkdtempDisposableSync(join(tmpdir(), 'llsa-workspace-verification-'))
   const database = join(directory.path, 'state.sqlite')
   const relays = []
@@ -35,11 +37,12 @@ function workspace(t) {
     source = installLocalSource(store)
     sourceRegistry.register(source)
     engine = new Engine({ repo: store, scope: sourceRegistry, policy: () => settingsPolicy(store.settings(), sourceRegistry),
-      assessor: {}, executor: { deliver() {}, start() {}, stop() {} }, deferReadyCompletion: () => true, now: () => now,
+      assessor: {}, executor: { deliver() {}, start() {}, stop() {} },
+      deferReadyCompletion: () => defersReadyCompletion(requireCollaboration), now: () => now,
       outbox: { send: message => store.receipts.add(message), withdraw: id => store.receipts.withdraw(id), status: id => store.replyStatus(id) } })
-    bridge = new CollabBridge(new Context(), { store, masterId: 'coordinator', workerHistory: () => history, sessions: {
+    bridge = new CollabBridge(new Context(), { store, requireCollaboration, masterId: 'coordinator', workerHistory: () => history, sessions: {
       relay: (id, text) => store.afterCommit(() => relays.push({ id, payload: JSON.parse(text) })),
-    }, engine: { report: (id, report) => engine.report(id, report),
+    }, engine: { report: (...args) => engine.report(...args),
       acceptReadyReport: (id, assignment) => engine.acceptReadyReport(id, assignment), note(...args) {
       engine.note(...args)
       if (failNote) throw new Error('Injected repair enqueue failure')
@@ -101,6 +104,16 @@ function workspace(t) {
       const message = { id, channel: origin.channel, text: 'Verified workspace output.', ticketId, kind: 'reply' }
       assert.equal(bridge.queueResult(ticketId, () => { store.receipts.add(message); return id }).id, id)
       return async () => { await source.channel.send(undefined, message); store.receipts.settle(message, 'sent') }
+    },
+    finish(report_id) {
+      const tool = mainTools({ store, engine, collabBridge: bridge, resources: {},
+        quietly: run => run(), requestPass() {}, async sendReplies() {
+          for (const message of store.receipts.waiting()) {
+            const status = await source.channel.send(undefined, message)
+            store.receipts.settle(message, status)
+          }
+        } }, {}).find(entry => entry.name === 'orchestrator_collab_finish')
+      return tool.execute(tool.schema.parse({ report_id, accepted: true, reason: 'Checked the submitted files.', use_report: true }))
     },
   }
 }
@@ -268,6 +281,78 @@ test('declared local files must be handed in by the assigned worker and stay unc
   assert.equal(f.bridge.isCurrentIssuedLocalReply(f.ticket(), 'native-artifacts-result'), false)
 })
 
+test('an artifact write submits once after the owner-defined structure passes', async t => {
+  const f = workspace(t)
+  const directory = f.enableArtifacts({
+    artifactFiles: ['day.md'],
+    artifactChecks: [{
+      path: 'day.md', requiredHeadings: ['概念', '来源'], sectionLimits: [{ heading: '概念', maxChars: 3 }], minHttpLinks: 2,
+    }],
+  })
+  const write = localArtifactTools(f.bridge, ticketId).find(item => item.name === 'artifact_write')
+  const signal = new AbortController().signal
+  let concluded = 0
+  const run = content => write.execute(write.schema.parse({ path: 'day.md', content, submit_for_review: true }), signal, {
+    name: 'artifact_write', agent: { id: sessionId }, signal, callId: 'write', rootCallId: 'write', concludeTurn() { concluded++ },
+  })
+  const bogus = '## 概念\n四个字符\n' + '```md\n## 来源\nhttps://an.example/hidden\n```\nhttps://an.example/one'
+  const draft = await run(bogus)
+  assert.equal(draft.written, true)
+  assert.equal(draft.ready_submitted, false)
+  assert.equal(concluded, 0)
+  assert.equal(readFileSync(join(directory, 'day.md'), 'utf8'), bogus)
+  assert.deepEqual(draft.structuralChecks.issues.map(issue => issue.code), ['missing_heading', 'section_too_long', 'too_few_links'])
+  const valid = '\ufeff## 概念\n三字😀\n## 来源\nhttps://an.example/one\nhttps://an.example/two'
+  f.check(true)
+  const report = await run(valid)
+  assert.equal(report.ready_submitted, true, JSON.stringify(report))
+  assert.equal(concluded, 1)
+  assert.deepEqual(f.bridge.readReport(report.report_id).reviewContext.readyEvidence.data.structuralChecks, { passed: true, issues: [] })
+  await assert.rejects(run(valid), /Wait for review/)
+})
+
+test('delegated output commits are assignment-bound and preserve a concurrent edit', t => {
+  const f = workspace(t)
+  const directory = f.enableArtifacts({ artifactFiles: ['day.md'], artifactInputs: ['notes.md'] })
+  const hash = text => createHash('sha256').update(text).digest('hex')
+  const input = { ticketId, workerSessionId: sessionId, ...f.currentScope(), path: 'day.md',
+    content: 'accepted', priorSha256: null, expectedSha256: hash('accepted') }
+  const commit = (changes = {}) => f.bridge.writeDelegatedArtifact({ ...input, ...changes })
+  assert.throws(() => commit({ path: 'notes.md' }), /unauthorized/)
+  assert.throws(() => commit({ inputVersion: 'stale' }), /stale/)
+  assert.throws(() => commit({ expectedSha256: hash('different result') }), /does not match/)
+  const receipt = commit()
+  assert.deepEqual(commit(), receipt)
+  writeFileSync(join(directory, 'day.md'), 'owner edit')
+  assert.throws(() => commit(), /changed since dispatch/)
+  assert.equal(readFileSync(join(directory, 'day.md'), 'utf8'), 'owner edit')
+  assert.equal(commit({ priorSha256: hash('owner edit') }).sha256, input.expectedSha256)
+  f.replaceAssignment()
+  assert.throws(() => commit(), /stale/)
+})
+
+test('saved revision review verifies the expected bytes and structure under the current assignment', t => {
+  const f = workspace(t)
+  const path = 'day.md'
+  const directory = f.enableArtifacts({ artifactFiles: [path], artifactChecks: [{ path, requiredHeadings: ['Result'] }] })
+  const location = join(directory, path)
+  const hash = content => createHash('sha256').update(content).digest('hex')
+  const read = (expectedSha256, changes = {}) => f.bridge.readDelegatedArtifactRevision({
+    ticketId, workerSessionId: sessionId, ...f.currentScope(), path, expectedSha256, ...changes,
+  })
+  const invalid = 'Missing required heading'
+  writeFileSync(location, invalid)
+  assert.throws(() => read(hash(invalid)), { code: 'ARTIFACT_REVISION_CHECK_FAILED' })
+
+  const content = '\ufeff## Result\r\n' + '文'.repeat(9000) + '\r\n'
+  writeFileSync(location, content)
+  assert.throws(() => read(hash(invalid)), { code: 'ARTIFACT_REVISION_CHANGED' })
+  assert.throws(() => read(hash(content), { inputVersion: 'stale' }), /stale or unauthorized/)
+  assert.throws(() => read(hash(content), { workerSessionId: 'other-worker' }), /stale or unauthorized/)
+  assert.deepEqual(read(hash(content)), { path, bytes: Buffer.byteLength(content), sha256: hash(content), content })
+  assert.equal(readFileSync(location, 'utf8'), content)
+})
+
 test('owner downloads distinguish current sent files from saved drafts and pin the exact bytes', async t => {
   const f = workspace(t)
   const path = '交付.html'
@@ -316,6 +401,57 @@ test('owner downloads distinguish current sent files from saved drafts and pin t
   f.store.triggers.save({ ...origin, actor: { source: 'local', id: 'other-actor' } })
   assert.equal(view(), undefined)
   assert.throws(() => download(true), { status: 404 })
+})
+
+test('an ordinary ready report still completes without deployment-wide review', async t => {
+  const f = workspace(t, { requireCollaboration: false })
+  f.check(true)
+  await f.report()
+  assert.deepEqual(f.ticket().ended, { at: now, by: 'executor', outcome: 'completed' })
+})
+
+test('declared outputs can finish and deliver with requireCollaboration disabled', async t => {
+  const f = workspace(t, { requireCollaboration: false })
+  const paths = ['a.md', 'b.md', 'c.md']
+  f.enableArtifacts({ artifactFiles: paths, artifactChecks: paths.map(path => ({ path, requiredHeadings: ['Result'] })) })
+  const check = localArtifactTools(f.bridge, ticketId).find(tool => tool.name === 'artifact_check')
+  const signal = new AbortController().signal
+  let concluded = 0
+  const submit = () => check.execute(check.schema.parse({ submit_for_review: true }), signal, {
+    name: check.name, agent: { id: sessionId }, signal, callId: 'check', rootCallId: 'check', concludeTurn() { concluded++ },
+  })
+  const write = path => {
+    const content = `## Result\nCompleted ${path}\n`
+    const sha256 = createHash('sha256').update(content).digest('hex')
+    return f.bridge.writeDelegatedArtifact({ ticketId, ...f.currentScope(), workerSessionId: sessionId,
+      path, content, expectedSha256: sha256, priorSha256: null })
+  }
+  const files = paths.slice(0, 2).map(write)
+  assert.equal((await submit()).ready_submitted, false)
+  assert.equal(concluded, 0)
+  assert.equal(f.assignment().report, undefined)
+  files.push(write(paths[2]))
+  f.check(true)
+
+  const report = await submit()
+  assert.equal(report.ready_submitted, true)
+  assert.equal(concluded, 1)
+  assert.equal(f.assignment().report.state, 'ready')
+  assert.equal(f.ticket().ended, undefined)
+  assert.deepEqual(f.relays.map(relay => relay.payload.report_id), [report.report_id])
+  f.restart()
+  assert.deepEqual(f.bridge.pendingLocalReview(ticketId)?.reviewContext.readyEvidence.data.files, files)
+  assert.equal(localArtifactDownloadView(f.bridge, ticketId).issuedReplyId, undefined)
+
+  const delivery = await f.finish(report.report_id)
+  assert.equal(delivery.status, 'sent')
+  assert.deepEqual(f.ticket().ended, { at: now, by: 'executor', outcome: 'completed' })
+  assert.equal(f.assignment().state, 'ended')
+  assert.equal((await f.finish(report.report_id)).replyId, delivery.replyId)
+  f.restart()
+  const view = localArtifactDownloadView(f.bridge, ticketId)
+  assert.equal(view.issuedReplyId, delivery.replyId)
+  assert.deepEqual(view.artifactWorkspace.outputs, files.map(file => ({ ...file, status: 'delivered' })))
 })
 
 test('a quiet declared file task receives one native reminder even on its normal model route', t => {

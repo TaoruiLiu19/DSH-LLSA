@@ -99,3 +99,31 @@ test('a delivered ticket reports the files the status read lists', t => {
   // A different ticket has its own delivery, not this one's.
   assert.equal(deliveredFiles(f.root, 'ticket-2'), undefined)
 })
+
+test('a retry reconstructs the hash manifest after every file moved but before commit', t => {
+  const f = fixture(t)
+  mkdirSync(f.target, { recursive: true })
+  writeFileSync(join(f.target, 'plan.md'), 'original\n')
+  const archived = archiveWorkspace(f.shared, f.target, 'ticket-1', 'a')
+  assert.equal(archived.files[0].sha256.length, 64)
+  assert.deepEqual(f.manifest().files, archived.files)
+  writeFileSync(join(f.target, 'plan.md'), 'tampered\n')
+  assert.equal(deliveredFiles(f.root, 'ticket-1'), undefined)
+})
+
+test('a retry discovers entries moved after the previous manifest was committed', t => {
+  const f = fixture(t)
+  writeFileSync(join(f.shared, 'prior.md'), 'prior')
+  archiveWorkspace(f.shared, f.target, 'ticket-1', 'a')
+  writeFileSync(join(f.target, 'late.md'), 'moved before interruption')
+  assert.deepEqual(archiveWorkspace(f.shared, f.target, 'ticket-1', 'b').files.map(file => file.path), ['late.md', 'prior.md'])
+  assert.deepEqual(deliveredFiles(f.root, 'ticket-1').files.map(file => file.path), ['late.md', 'prior.md'])
+})
+
+test('an output called manifest.json is preserved beside the archive manifest', t => {
+  const f = fixture(t)
+  writeFileSync(join(f.shared, 'manifest.json'), 'user output')
+  const archived = archiveWorkspace(f.shared, f.target, 'ticket-1', 'a')
+  assert.deepEqual(archived.files.map(file => file.path), ['manifest.json.2'])
+  assert.equal(readFileSync(join(f.target, 'manifest.json.2'), 'utf8'), 'user output')
+})

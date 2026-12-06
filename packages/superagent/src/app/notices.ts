@@ -1,6 +1,6 @@
 /** Formats background notices and steering relays delivered to the main Session via the effect queue. */
 import { randomUUID } from 'node:crypto'
-import { followupOwners, key, liveTicket, type DomainEvent, type EngineForExecutor, type Ticket, type WorkerReport } from '../core/index.ts'
+import { followupOwners, key, liveTicket, type DomainEvent, type EngineForExecutor, type Ticket, type WorkerReport, type WorkerReportOptions } from '../core/index.ts'
 import { triggerMessage } from '../executor/dsh.ts'
 import type { SourceRegistry } from '../sources/registry.ts'
 import { repliedTo } from './links.ts'
@@ -133,7 +133,7 @@ export function reportRelay(ticket: Ticket, report: Pick<WorkerReport, 'state' |
 }
 
 /** Persist a worker report through the ordinary engine and derive its native relay. */
-export function applyWorkerReport(engine: Pick<EngineForExecutor, 'report'>, ticketId: string, report: WorkerReport) {
-  const ticket = engine.report(ticketId, report)
+export function applyWorkerReport(engine: Pick<EngineForExecutor, 'report'>, ticketId: string, report: WorkerReport, options?: WorkerReportOptions) {
+  const ticket = engine.report(ticketId, report, options)
   return { ticket, relay: reportRelay(ticket, report) }
 }

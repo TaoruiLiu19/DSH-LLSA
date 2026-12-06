@@ -47,7 +47,7 @@ test('child starts use registered local route and fail closed without it', async
   assert.equal(requests[0].agentPreset, 'standard');
   assert.deepEqual(requests[0].prompt, [{ type: 'text', text: 'test' }]);
   assert.equal(requests[0].request, undefined);
-  assert.equal(requests[0].agentOptions, undefined);
+  assert.deepEqual(requests[0].agentOptions, { maxTokens: 64 });
   const backend = createDshBackend(context, {}, { localChildModel: { baseURL: 'http://127.0.0.1:48825/v1', model } });
   assert.equal(backend.canStartFree(), true);
   assert.equal(backend.isFreeRoute(LOCAL_CHILD_PROVIDER, model), true);
@@ -55,7 +55,13 @@ test('child starts use registered local route and fail closed without it', async
   await backend.start(start);
   assert.deepEqual(registered[0][0], [LOCAL_CHILD_PROVIDER]);
   assert.equal(requests[1].provider, 'spawn');
-  assert.deepEqual(requests[1].agentOptions, { provider: LOCAL_CHILD_PROVIDER, model, temperature: 0, reasoningEffort: 'off' });
+  assert.deepEqual(requests[1].agentOptions, { provider: LOCAL_CHILD_PROVIDER, model, temperature: 0, reasoningEffort: 'off', maxTokens: 64 });
+  context.subagents.waitForChildren = () => {};
+  await unconfigured.start({ ...start, paid: true });
+  assert.equal(requests[2].childId, start.childId);
+  assert.equal(requests[2].parent, undefined);
+  assert.equal(requests[2].request.parent, start.parent);
+  assert.deepEqual(requests[2].request.agentOptions, { maxTokens: 64 });
 });
 
 test('local model translates an exact publication and local provider usage', async t => {
