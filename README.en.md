@@ -61,6 +61,57 @@ Strict credit requires both a correct answer and its citation. Unsent stages ear
 
 [Rerun data, stage grades, and measured usage](bench/readme-retest-20261206.json) · [Figure script](bench/readme-current-figures.py)
 
+### Framework integrations · Six revisions from the same draft
+
+LangGraph, CrewAI, and AutoGen each ran one matched interactive web revision. Both arms started from the same accepted draft and completed 6 revisions in separate sessions. The figures cover the revisions, with estimates calculated from usage receipts.
+
+[![Sol and Luna estimated cost and submitted bytes before and after integration](bench/readme-figures/interop-web-revisions.en.png)](bench/readme-figures/interop-web-revisions.en.pdf)
+
+| Framework | Accepted revisions | Observed estimate | Submitted text bytes |
+| --- | ---: | ---: | ---: |
+| LangGraph 1.2.24 | 6/6 → 6/6 | $0.38305 → $0.10465 (−72.68%) | 259,612 → 108,192 (−58.33%) |
+| CrewAI 1.15.44 | 6/6 → 6/6 | $0.37542 → $0.14419 (−61.59%) | 259,092 → 108,757 (−58.02%) |
+| AutoGen 0.7.5 | 6/6 → 6/6 | $0.37502 → $0.10083 (−73.11%) | 259,495 → 107,783 (−58.46%) |
+
+**The common input template explains the matching byte counts.** Luna received identical user-text hashes across the three frameworks in each round for a given handoff mode. Its submitted text fell from 93,372 to 17,961 bytes. The web audit verified 72 turns across 12 separate model threads. UTF-8 bytes cover submitted text, while provider input tokens come from usage receipts.
+
+The shared first revision also produced 11,011 Luna input tokens in each framework. The complete input, cached-input, and output usage tuples differ across frameworks in every round.
+
+The 6 final artifacts shared one file hash. An independent browser replay passed 8/8 checks on that HTML. This comparison measures integration within a shared coordinator-and-worker workflow.
+
+<details>
+<summary>All nine slide, code, and web revision pairs</summary>
+
+| Task | Framework | Accepted revisions | Observed estimate | Both arms repriced as cache misses |
+| --- | --- | ---: | ---: | ---: |
+| Interactive web | LangGraph | 6/6 → 6/6 | $0.38305 → $0.10465 (−72.68%) | $0.73944 → $0.32896 (−55.51%) |
+| Interactive web | CrewAI | 6/6 → 6/6 | $0.37542 → $0.14419 (−61.59%) | $0.73010 → $0.33117 (−54.64%) |
+| Interactive web | AutoGen | 6/6 → 6/6 | $0.37502 → $0.10083 (−73.11%) | $0.73100 → $0.33050 (−54.79%) |
+| Slides | LangGraph | 6/6 → 6/6 | $0.20704 → $0.09904 (−52.16%) | $0.55335 → $0.29866 (−46.03%) |
+| Slides | CrewAI | 6/6 → 6/6 | $0.18918 → $0.13492 (−28.68%) | $0.54831 → $0.29758 (−45.73%) |
+| Slides | AutoGen | 6/6 → 6/6 | $0.20203 → $0.09822 (−51.38%) | $0.54555 → $0.29686 (−45.58%) |
+| Code repair | LangGraph | 6/6 → 6/6 | $0.21112 → $0.07275 (−65.54%) | $0.52559 → $0.25835 (−50.84%) |
+| Code repair | CrewAI | 6/6 → 6/6 | $0.20264 → $0.11356 (−43.96%) | $0.52268 → $0.26270 (−49.74%) |
+| Code repair | AutoGen | 6/6 → 6/6 | $0.20396 → $0.07314 (−64.14%) | $0.52075 → $0.25874 (−50.31%) |
+
+Prices per million tokens are uncached input, cached input, and output. Sol uses $2 / $0.10 / $10 and Luna uses $0.4 / $0.04 / $2. This pricing applies to this experiment. First-draft costs are recorded separately. [Per-model data and audit](bench/readme-interop-revisions-20261206.json) · [Figure script](bench/readme-interop-figure.py)
+
+</details>
+
+#### 2026-12-06 · Fresh-session rerun of the same web task
+
+The rerun used the same accepted draft and verified 72 calls across 12 fresh model threads. The audit found 0 shared threads and 0 shared turns with the archive.
+
+| Framework | Accepted revisions | Observed estimate | Submitted text bytes | Luna provider input tokens |
+| --- | ---: | ---: | ---: | ---: |
+| LangGraph | 6/6 → 6/6 | $0.37599 → $0.10026 | 258,844 → 107,979 | 118,911 → 73,365 |
+| CrewAI | 6/6 → 6/6 | $0.38023 → $0.15817 | 258,777 → 107,992 | 140,462 → 77,415 |
+| AutoGen | 6/6 → 6/6 | $0.38573 → $0.10255 | 259,004 → 107,928 | 140,480 → 73,468 |
+
+All pairs completed the same scope. The pooled estimate fell from $1.14195 to $0.36098, down **68.39%**. Repricing both arms as cache misses gives **55.16%** lower cost. Submitted bytes fell **58.29%**, and provider input tokens fell **40.62%**.
+
+[Fresh run and archived audit](bench/readme-interop-revisions-20261206.json)
+
 <details>
 <summary>Offline encoding · input tokens for the same content</summary>
 

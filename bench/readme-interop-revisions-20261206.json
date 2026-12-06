@@ -1,0 +1,1448 @@
+{
+  "source": {
+    "scope": "Archived paired artifact revision benchmark. Both arms start from a common independently accepted draft. Costs and submitted user text UTF-8 bytes cover only the six revisions in each arm.",
+    "limits": {
+      "pairsPerTaskPerFramework": 1,
+      "revisionRounds": 6,
+      "maxRepairCallsPerRound": 1
+    },
+    "rates": {
+      "sol": {
+        "input": 2.0,
+        "cachedInput": 0.1,
+        "output": 10.0
+      },
+      "luna": {
+        "input": 0.4,
+        "cachedInput": 0.04,
+        "output": 2.0
+      }
+    },
+    "models": {
+      "sol": {
+        "model": "gpt-6.2-sol",
+        "effort": "high"
+      },
+      "luna": {
+        "model": "gpt-6-luna",
+        "effort": "xhigh"
+      }
+    },
+    "archiveDate": "2026-12-04",
+    "comparisonKind": "controlled framework execution with a shared host-side worker prompt template"
+  },
+  "acceptedCommonDrafts": {
+    "web": {
+      "sha256": "b7b943f3762843387444dc4da92fb10d1ec87ae149bfd7928d3aa6b5023436a1",
+      "estimatedUsd": 0.06683
+    },
+    "ppt": {
+      "sha256": "5cbdb71c11d5a910f03514fdf89d7b304751d9a0d3c6550e3f443577eb4ea0fa",
+      "estimatedUsd": 0.036718
+    },
+    "code": {
+      "sha256": "8dfaa9835b60a0deffabce69aeb41d8d1eb8876cce492fd52dc85e4ca28fb055",
+      "estimatedUsd": 0.040542
+    }
+  },
+  "auditedPhysicalThreads": 36,
+  "auditedPhysicalTurns": 216,
+  "workerRequestEquality": {
+    "web": {
+      "native": {
+        "matchedWorkerInputsAcrossFrameworks": true,
+        "workerReplyHashesDistinctByRound": [
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "workerSubmittedTextBytesByRound": [
+          15742,
+          15527,
+          15491,
+          15538,
+          15513,
+          15561
+        ]
+      },
+      "leanlink": {
+        "matchedWorkerInputsAcrossFrameworks": true,
+        "workerReplyHashesDistinctByRound": [
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "workerSubmittedTextBytesByRound": [
+          15742,
+          370,
+          344,
+          769,
+          335,
+          401
+        ]
+      }
+    },
+    "ppt": {
+      "native": {
+        "matchedWorkerInputsAcrossFrameworks": true,
+        "workerReplyHashesDistinctByRound": [
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "workerSubmittedTextBytesByRound": [
+          24764,
+          24470,
+          24587,
+          24573,
+          24559,
+          24615
+        ]
+      },
+      "leanlink": {
+        "matchedWorkerInputsAcrossFrameworks": true,
+        "workerReplyHashesDistinctByRound": [
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "workerSubmittedTextBytesByRound": [
+          24764,
+          639,
+          850,
+          1447,
+          652,
+          488
+        ]
+      }
+    },
+    "code": {
+      "native": {
+        "matchedWorkerInputsAcrossFrameworks": true,
+        "workerReplyHashesDistinctByRound": [
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "workerSubmittedTextBytesByRound": [
+          20868,
+          20605,
+          20605,
+          20763,
+          20637,
+          20699
+        ]
+      },
+      "leanlink": {
+        "matchedWorkerInputsAcrossFrameworks": true,
+        "workerReplyHashesDistinctByRound": [
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "workerSubmittedTextBytesByRound": [
+          20868,
+          362,
+          377,
+          815,
+          395,
+          456
+        ]
+      }
+    }
+  },
+  "webUniqueness": {
+    "modelThreads": 12,
+    "physicalTurns": 72,
+    "native": {
+      "matchedWorkerInputsAcrossFrameworks": true,
+      "workerReplyHashesDistinctByRound": [
+        3,
+        3,
+        3,
+        3,
+        3,
+        3
+      ],
+      "workerSubmittedTextBytesByRound": [
+        15742,
+        15527,
+        15491,
+        15538,
+        15513,
+        15561
+      ],
+      "equalProviderInputByRevision": [
+        {
+          "revision": 1,
+          "inputTokens": 11011
+        }
+      ],
+      "usageTripletsDistinctAcrossFrameworks": true
+    },
+    "leanlink": {
+      "matchedWorkerInputsAcrossFrameworks": true,
+      "workerReplyHashesDistinctByRound": [
+        3,
+        3,
+        3,
+        3,
+        3,
+        3
+      ],
+      "workerSubmittedTextBytesByRound": [
+        15742,
+        370,
+        344,
+        769,
+        335,
+        401
+      ],
+      "equalProviderInputByRevision": [
+        {
+          "revision": 1,
+          "inputTokens": 11011
+        }
+      ],
+      "usageTripletsDistinctAcrossFrameworks": true
+    },
+    "offlineFinalBrowserReplay": {
+      "verifiedArms": 6,
+      "distinctArtifacts": 1,
+      "checksPassed": 8,
+      "checksTotal": 8,
+      "finalArtifactSha256": "7e192a01a6ebfc0700c6248387b43593e12dc72b4d9dc5894ac397d6b87db316"
+    }
+  },
+  "rows": [
+    {
+      "task": "web",
+      "framework": "langgraph",
+      "version": "1.2.24",
+      "native": {
+        "passedRounds": 6,
+        "plannedRounds": 6,
+        "strictChecksPassed": 48,
+        "strictChecksTotal": 48,
+        "sol": {
+          "started": 6,
+          "metered": 6,
+          "input": 234306,
+          "cached": 170112,
+          "output": 20456,
+          "wireBytes": 166240,
+          "usd": 0.3499592,
+          "allMissUsd": 0.673172
+        },
+        "luna": {
+          "started": 6,
+          "metered": 6,
+          "input": 123744,
+          "cached": 92160,
+          "output": 8386,
+          "wireBytes": 93372,
+          "usd": 0.033092,
+          "allMissUsd": 0.0662696
+        },
+        "repairs": 0
+      },
+      "leanlink": {
+        "passedRounds": 6,
+        "plannedRounds": 6,
+        "strictChecksPassed": 48,
+        "strictChecksTotal": 48,
+        "sol": {
+          "started": 6,
+          "metered": 6,
+          "input": 143056,
+          "cached": 109184,
+          "output": 871,
+          "wireBytes": 90231,
+          "usd": 0.0873724,
+          "allMissUsd": 0.294822
+        },
+        "luna": {
+          "started": 6,
+          "metered": 6,
+          "input": 73588,
+          "cached": 46848,
+          "output": 2352,
+          "wireBytes": 17961,
+          "usd": 0.01727392,
+          "allMissUsd": 0.0341392
+        },
+        "repairs": 0
+      }
+    },
+    {
+      "task": "web",
+      "framework": "crewai",
+      "version": "1.15.44",
+      "native": {
+        "passedRounds": 6,
+        "plannedRounds": 6,
+        "strictChecksPassed": 48,
+        "strictChecksTotal": 48,
+        "sol": {
+          "started": 6,
+          "metered": 6,
+          "input": 233924,
+          "cached": 169600,
+          "output": 20428,
+          "wireBytes": 165720,
+          "usd": 0.349888,
+          "allMissUsd": 0.672128
+        },
+        "luna": {
+          "started": 6,
+          "metered": 6,
+          "input": 119718,
+          "cached": 90112,
+          "output": 5044,
+          "wireBytes": 93372,
+          "usd": 0.02553488,
+          "allMissUsd": 0.0579752
+        },
+        "repairs": 0
+      },
+      "leanlink": {
+        "passedRounds": 6,
+        "plannedRounds": 6,
+        "strictChecksPassed": 48,
+        "strictChecksTotal": 48,
+        "sol": {
+          "started": 6,
+          "metered": 6,
+          "input": 143579,
+          "cached": 87424,
+          "output": 907,
+          "wireBytes": 90796,
+          "usd": 0.1301224,
+          "allMissUsd": 0.296228
+        },
+        "luna": {
+          "started": 6,
+          "metered": 6,
+          "input": 74237,
+          "cached": 57984,
+          "output": 2622,
+          "wireBytes": 17961,
+          "usd": 0.01406456,
+          "allMissUsd": 0.0349388
+        },
+        "repairs": 0
+      }
+    },
+    {
+      "task": "web",
+      "framework": "autogen",
+      "version": "0.7.5",
+      "native": {
+        "passedRounds": 6,
+        "plannedRounds": 6,
+        "strictChecksPassed": 48,
+        "strictChecksTotal": 48,
+        "sol": {
+          "started": 6,
+          "metered": 6,
+          "input": 234120,
+          "cached": 170112,
+          "output": 20411,
+          "wireBytes": 166123,
+          "usd": 0.3491372,
+          "allMissUsd": 0.67235
+        },
+        "luna": {
+          "started": 6,
+          "metered": 6,
+          "input": 121093,
+          "cached": 91008,
+          "output": 5104,
+          "wireBytes": 93372,
+          "usd": 0.02588232,
+          "allMissUsd": 0.0586452
+        },
+        "repairs": 0
+      },
+      "leanlink": {
+        "passedRounds": 6,
+        "plannedRounds": 6,
+        "strictChecksPassed": 48,
+        "strictChecksTotal": 48,
+        "sol": {
+          "started": 6,
+          "metered": 6,
+          "input": 142871,
+          "cached": 109312,
+          "output": 935,
+          "wireBytes": 89822,
+          "usd": 0.0873992,
+          "allMissUsd": 0.295092
+        },
+        "luna": {
+          "started": 6,
+          "metered": 6,
+          "input": 75143,
+          "cached": 61056,
+          "output": 2675,
+          "wireBytes": 17961,
+          "usd": 0.01342704,
+          "allMissUsd": 0.0354072
+        },
+        "repairs": 0
+      }
+    },
+    {
+      "task": "ppt",
+      "framework": "langgraph",
+      "version": "1.2.24",
+      "native": {
+        "passedRounds": 6,
+        "plannedRounds": 6,
+        "strictChecksPassed": 96,
+        "strictChecksTotal": 96,
+        "sol": {
+          "started": 6,
+          "metered": 6,
+          "input": 208120,
+          "cached": 153216,
+          "output": 3965,
+          "wireBytes": 160268,
+          "usd": 0.1647796,
+          "allMissUsd": 0.45589
+        },
+        "luna": {
+          "started": 6,
+          "metered": 6,
+          "input": 207130,
+          "cached": 153344,
+          "output": 7306,
+          "wireBytes": 147568,
+          "usd": 0.04226016,
+          "allMissUsd": 0.097464
+        },
+        "repairs": 0
+      },
+      "leanlink": {
+        "passedRounds": 6,
+        "plannedRounds": 6,
+        "strictChecksPassed": 96,
+        "strictChecksTotal": 96,
+        "sol": {
+          "started": 6,
+          "metered": 6,
+          "input": 111903,
+          "cached": 88960,
+          "output": 2291,
+          "wireBytes": 42898,
+          "usd": 0.077692,
+          "allMissUsd": 0.246716
+        },
+        "luna": {
+          "started": 6,
+          "metered": 6,
+          "input": 105484,
+          "cached": 84992,
+          "output": 4876,
+          "wireBytes": 28840,
+          "usd": 0.02134848,
+          "allMissUsd": 0.0519456
+        },
+        "repairs": 0
+      }
+    },
+    {
+      "task": "ppt",
+      "framework": "crewai",
+      "version": "1.15.44",
+      "native": {
+        "passedRounds": 6,
+        "plannedRounds": 6,
+        "strictChecksPassed": 96,
+        "strictChecksTotal": 96,
+        "sol": {
+          "started": 6,
+          "metered": 6,
+          "input": 208141,
+          "cached": 159744,
+          "output": 3918,
+          "wireBytes": 160796,
+          "usd": 0.1519484,
+          "allMissUsd": 0.455462
+        },
+        "luna": {
+          "started": 6,
+          "metered": 6,
+          "input": 200799,
+          "cached": 154496,
+          "output": 6265,
+          "wireBytes": 147568,
+          "usd": 0.03723104,
+          "allMissUsd": 0.0928496
+        },
+        "repairs": 0
+      },
+      "leanlink": {
+        "passedRounds": 6,
+        "plannedRounds": 6,
+        "strictChecksPassed": 96,
+        "strictChecksTotal": 96,
+        "sol": {
+          "started": 6,
+          "metered": 6,
+          "input": 110700,
+          "cached": 67712,
+          "output": 2183,
+          "wireBytes": 42650,
+          "usd": 0.1145772,
+          "allMissUsd": 0.24323
+        },
+        "luna": {
+          "started": 6,
+          "metered": 6,
+          "input": 109468,
+          "cached": 94464,
+          "output": 5282,
+          "wireBytes": 28840,
+          "usd": 0.02034416,
+          "allMissUsd": 0.0543512
+        },
+        "repairs": 0
+      }
+    },
+    {
+      "task": "ppt",
+      "framework": "autogen",
+      "version": "0.7.5",
+      "native": {
+        "passedRounds": 6,
+        "plannedRounds": 6,
+        "strictChecksPassed": 96,
+        "strictChecksTotal": 96,
+        "sol": {
+          "started": 6,
+          "metered": 6,
+          "input": 207744,
+          "cached": 152960,
+          "output": 3942,
+          "wireBytes": 160373,
+          "usd": 0.164284,
+          "allMissUsd": 0.454908
+        },
+        "luna": {
+          "started": 6,
+          "metered": 6,
+          "input": 198461,
+          "cached": 146944,
+          "output": 5630,
+          "wireBytes": 147568,
+          "usd": 0.03774456,
+          "allMissUsd": 0.0906444
+        },
+        "repairs": 0
+      },
+      "leanlink": {
+        "passedRounds": 6,
+        "plannedRounds": 6,
+        "strictChecksPassed": 96,
+        "strictChecksTotal": 96,
+        "sol": {
+          "started": 6,
+          "metered": 6,
+          "input": 110632,
+          "cached": 87936,
+          "output": 2050,
+          "wireBytes": 42634,
+          "usd": 0.0746856,
+          "allMissUsd": 0.241764
+        },
+        "luna": {
+          "started": 6,
+          "metered": 6,
+          "input": 108932,
+          "cached": 87680,
+          "output": 5763,
+          "wireBytes": 28840,
+          "usd": 0.023534,
+          "allMissUsd": 0.0550988
+        },
+        "repairs": 0
+      }
+    },
+    {
+      "task": "code",
+      "framework": "langgraph",
+      "version": "1.2.24",
+      "native": {
+        "passedRounds": 6,
+        "plannedRounds": 6,
+        "strictChecksPassed": 60,
+        "strictChecksTotal": 60,
+        "sol": {
+          "started": 6,
+          "metered": 6,
+          "input": 194829,
+          "cached": 143488,
+          "output": 5599,
+          "wireBytes": 148338,
+          "usd": 0.1730208,
+          "allMissUsd": 0.445648
+        },
+        "luna": {
+          "started": 6,
+          "metered": 6,
+          "input": 174024,
+          "cached": 116224,
+          "output": 5167,
+          "wireBytes": 124177,
+          "usd": 0.03810296,
+          "allMissUsd": 0.0799436
+        },
+        "repairs": 0
+      },
+      "leanlink": {
+        "passedRounds": 6,
+        "plannedRounds": 6,
+        "strictChecksPassed": 60,
+        "strictChecksTotal": 60,
+        "sol": {
+          "started": 6,
+          "metered": 6,
+          "input": 105029,
+          "cached": 83840,
+          "output": 787,
+          "wireBytes": 45501,
+          "usd": 0.058632,
+          "allMissUsd": 0.217928
+        },
+        "luna": {
+          "started": 6,
+          "metered": 6,
+          "input": 89782,
+          "cached": 73088,
+          "output": 2257,
+          "wireBytes": 23273,
+          "usd": 0.01411512,
+          "allMissUsd": 0.0404268
+        },
+        "repairs": 0
+      }
+    },
+    {
+      "task": "code",
+      "framework": "crewai",
+      "version": "1.15.44",
+      "native": {
+        "passedRounds": 6,
+        "plannedRounds": 6,
+        "strictChecksPassed": 60,
+        "strictChecksTotal": 60,
+        "sol": {
+          "started": 6,
+          "metered": 6,
+          "input": 194121,
+          "cached": 142976,
+          "output": 5611,
+          "wireBytes": 147531,
+          "usd": 0.1726976,
+          "allMissUsd": 0.444352
+        },
+        "luna": {
+          "started": 6,
+          "metered": 6,
+          "input": 172758,
+          "cached": 134400,
+          "output": 4610,
+          "wireBytes": 124177,
+          "usd": 0.0299392,
+          "allMissUsd": 0.0783232
+        },
+        "repairs": 0
+      },
+      "leanlink": {
+        "passedRounds": 6,
+        "plannedRounds": 6,
+        "strictChecksPassed": 60,
+        "strictChecksTotal": 60,
+        "sol": {
+          "started": 6,
+          "metered": 6,
+          "input": 105488,
+          "cached": 64768,
+          "output": 782,
+          "wireBytes": 46033,
+          "usd": 0.0957368,
+          "allMissUsd": 0.218796
+        },
+        "luna": {
+          "started": 6,
+          "metered": 6,
+          "input": 92940,
+          "cached": 72448,
+          "output": 3364,
+          "wireBytes": 23273,
+          "usd": 0.01782272,
+          "allMissUsd": 0.043904
+        },
+        "repairs": 0
+      }
+    },
+    {
+      "task": "code",
+      "framework": "autogen",
+      "version": "0.7.5",
+      "native": {
+        "passedRounds": 6,
+        "plannedRounds": 6,
+        "strictChecksPassed": 60,
+        "strictChecksTotal": 60,
+        "sol": {
+          "started": 6,
+          "metered": 6,
+          "input": 194023,
+          "cached": 142720,
+          "output": 5634,
+          "wireBytes": 147364,
+          "usd": 0.173218,
+          "allMissUsd": 0.444386
+        },
+        "luna": {
+          "started": 6,
+          "metered": 6,
+          "input": 170649,
+          "cached": 126720,
+          "output": 4052,
+          "wireBytes": 124177,
+          "usd": 0.0307444,
+          "allMissUsd": 0.0763636
+        },
+        "repairs": 0
+      },
+      "leanlink": {
+        "passedRounds": 6,
+        "plannedRounds": 6,
+        "strictChecksPassed": 60,
+        "strictChecksTotal": 60,
+        "sol": {
+          "started": 6,
+          "metered": 6,
+          "input": 105003,
+          "cached": 83840,
+          "output": 792,
+          "wireBytes": 45780,
+          "usd": 0.05863,
+          "allMissUsd": 0.217926
+        },
+        "luna": {
+          "started": 6,
+          "metered": 6,
+          "input": 89794,
+          "cached": 73088,
+          "output": 2450,
+          "wireBytes": 23273,
+          "usd": 0.01450592,
+          "allMissUsd": 0.0408176
+        },
+        "repairs": 0
+      }
+    }
+  ],
+  "freshWeb": {
+    "source": {
+      "scope": "Paired revisions from the same accepted draft. Costs and user text exclude draft creation.",
+      "complete": true,
+      "task": "web",
+      "fixtureSha256": "4761ae7b539fa9ebccfe08e7fccbb88e681480cac367ab598bf6720321c78295",
+      "commonDraftSha256": "b7b943f3762843387444dc4da92fb10d1ec87ae149bfd7928d3aa6b5023436a1",
+      "sourceCommit": "45ce826fd3fbc9f83a402632134b62b44ff53ba7",
+      "models": {
+        "sol": {
+          "model": "gpt-6.2-sol",
+          "effort": "high"
+        },
+        "luna": {
+          "model": "gpt-6-luna",
+          "effort": "xhigh"
+        }
+      },
+      "rates": {
+        "sol": {
+          "input": 2,
+          "cachedInput": 0.1,
+          "output": 10
+        },
+        "luna": {
+          "input": 0.4,
+          "cachedInput": 0.04,
+          "output": 2
+        }
+      },
+      "limits": {
+        "revisionRounds": 6,
+        "maxRepairCallsPerRound": 1
+      },
+      "date": "2026-12-06"
+    },
+    "auditedPhysicalThreads": 12,
+    "auditedPhysicalTurns": 72,
+    "workerRequestEquality": {
+      "native": {
+        "auditedFrameworks": 3,
+        "matchedWorkerInputsAcrossFrameworks": true,
+        "workerReplyHashesDistinctByRound": [
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "workerSubmittedTextBytesByRound": [
+          15742,
+          15527,
+          15491,
+          15538,
+          15513,
+          15561
+        ],
+        "providerInputTuplesDistinctByRound": [
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ]
+      },
+      "leanlink": {
+        "auditedFrameworks": 3,
+        "matchedWorkerInputsAcrossFrameworks": true,
+        "workerReplyHashesDistinctByRound": [
+          3,
+          3,
+          3,
+          3,
+          3,
+          3
+        ],
+        "workerSubmittedTextBytesByRound": [
+          15742,
+          370,
+          344,
+          769,
+          335,
+          401
+        ],
+        "providerInputTuplesDistinctByRound": [
+          2,
+          3,
+          3,
+          3,
+          3,
+          3
+        ]
+      }
+    },
+    "providerInputTupleOrder": [
+      "inputTokens",
+      "cachedInputTokens"
+    ],
+    "providerInputTuplesByArmAndRole": {
+      "native": {
+        "sol": {
+          "autogen": [
+            [
+              14814,
+              0
+            ],
+            [
+              24494,
+              14720
+            ],
+            [
+              34099,
+              24320
+            ],
+            [
+              43778,
+              33792
+            ],
+            [
+              53390,
+              43520
+            ],
+            [
+              63169,
+              53248
+            ]
+          ],
+          "langgraph": [
+            [
+              14808,
+              0
+            ],
+            [
+              24479,
+              14720
+            ],
+            [
+              34099,
+              24320
+            ],
+            [
+              43775,
+              33792
+            ],
+            [
+              53363,
+              43520
+            ],
+            [
+              63136,
+              53248
+            ]
+          ],
+          "crewai": [
+            [
+              14816,
+              0
+            ],
+            [
+              24491,
+              14720
+            ],
+            [
+              34137,
+              24320
+            ],
+            [
+              43840,
+              33792
+            ],
+            [
+              53428,
+              43520
+            ],
+            [
+              63187,
+              53248
+            ]
+          ]
+        },
+        "luna": {
+          "autogen": [
+            [
+              10900,
+              0
+            ],
+            [
+              17672,
+              10752
+            ],
+            [
+              21061,
+              17536
+            ],
+            [
+              26252,
+              20864
+            ],
+            [
+              30669,
+              26112
+            ],
+            [
+              33926,
+              30592
+            ]
+          ],
+          "langgraph": [
+            [
+              11012,
+              0
+            ],
+            [
+              14711,
+              10880
+            ],
+            [
+              18017,
+              14592
+            ],
+            [
+              21423,
+              17920
+            ],
+            [
+              25201,
+              21248
+            ],
+            [
+              28547,
+              25088
+            ]
+          ],
+          "crewai": [
+            [
+              11132,
+              0
+            ],
+            [
+              18527,
+              11008
+            ],
+            [
+              21795,
+              18432
+            ],
+            [
+              25528,
+              21632
+            ],
+            [
+              30127,
+              25344
+            ],
+            [
+              33353,
+              29952
+            ]
+          ]
+        }
+      },
+      "leanlink": {
+        "sol": {
+          "autogen": [
+            [
+              14905,
+              0
+            ],
+            [
+              18408,
+              14848
+            ],
+            [
+              21866,
+              18176
+            ],
+            [
+              25499,
+              21760
+            ],
+            [
+              29543,
+              25344
+            ],
+            [
+              33125,
+              29440
+            ]
+          ],
+          "langgraph": [
+            [
+              14898,
+              0
+            ],
+            [
+              18420,
+              14848
+            ],
+            [
+              21889,
+              18176
+            ],
+            [
+              25536,
+              21760
+            ],
+            [
+              29358,
+              25344
+            ],
+            [
+              32933,
+              29184
+            ]
+          ],
+          "crewai": [
+            [
+              14928,
+              0
+            ],
+            [
+              18454,
+              14848
+            ],
+            [
+              21902,
+              18176
+            ],
+            [
+              25538,
+              21760
+            ],
+            [
+              29399,
+              25344
+            ],
+            [
+              32983,
+              0
+            ]
+          ]
+        },
+        "luna": {
+          "autogen": [
+            [
+              11012,
+              0
+            ],
+            [
+              11630,
+              10880
+            ],
+            [
+              11928,
+              11520
+            ],
+            [
+              12561,
+              11776
+            ],
+            [
+              13090,
+              12416
+            ],
+            [
+              13247,
+              12928
+            ]
+          ],
+          "langgraph": [
+            [
+              11012,
+              0
+            ],
+            [
+              11645,
+              10880
+            ],
+            [
+              12021,
+              11520
+            ],
+            [
+              12503,
+              11904
+            ],
+            [
+              13012,
+              12416
+            ],
+            [
+              13172,
+              12928
+            ]
+          ],
+          "crewai": [
+            [
+              10970,
+              0
+            ],
+            [
+              11840,
+              10752
+            ],
+            [
+              12218,
+              11648
+            ],
+            [
+              13599,
+              12032
+            ],
+            [
+              14308,
+              13440
+            ],
+            [
+              14480,
+              14208
+            ]
+          ]
+        }
+      }
+    },
+    "rows": [
+      {
+        "framework": "autogen",
+        "task": "web",
+        "version": "0.7.5",
+        "native": {
+          "passedRounds": 6,
+          "recordedRounds": 6,
+          "plannedRounds": 6,
+          "strictChecksPassed": 48,
+          "recordedStrictChecksTotal": 48,
+          "repairs": 0,
+          "strictChecksTotal": 48,
+          "sol": {
+            "started": 6,
+            "metered": 6,
+            "input": 233744,
+            "cached": 169600,
+            "output": 20445,
+            "wireBytes": 165632,
+            "usd": 0.349698,
+            "allMissUsd": 0.671938,
+            "unmeteredCalls": 0,
+            "notStarted": 0
+          },
+          "luna": {
+            "started": 6,
+            "metered": 6,
+            "input": 140480,
+            "cached": 105856,
+            "output": 8972,
+            "wireBytes": 93372,
+            "usd": 0.03602784,
+            "allMissUsd": 0.074136,
+            "unmeteredCalls": 0,
+            "notStarted": 0
+          },
+          "strict": true
+        },
+        "leanlink": {
+          "passedRounds": 6,
+          "recordedRounds": 6,
+          "plannedRounds": 6,
+          "strictChecksPassed": 48,
+          "recordedStrictChecksTotal": 48,
+          "repairs": 0,
+          "strictChecksTotal": 48,
+          "sol": {
+            "started": 6,
+            "metered": 6,
+            "input": 143346,
+            "cached": 109568,
+            "output": 1116,
+            "wireBytes": 89967,
+            "usd": 0.0896728,
+            "allMissUsd": 0.297852,
+            "unmeteredCalls": 0,
+            "notStarted": 0
+          },
+          "luna": {
+            "started": 6,
+            "metered": 6,
+            "input": 73468,
+            "cached": 59520,
+            "output": 2460,
+            "wireBytes": 17961,
+            "usd": 0.01288,
+            "allMissUsd": 0.0343072,
+            "unmeteredCalls": 0,
+            "notStarted": 0
+          },
+          "strict": true
+        },
+        "runSummaryComplete": true,
+        "frameworkInitializationFailed": false
+      },
+      {
+        "framework": "langgraph",
+        "task": "web",
+        "version": "1.2.24",
+        "native": {
+          "passedRounds": 6,
+          "recordedRounds": 6,
+          "plannedRounds": 6,
+          "strictChecksPassed": 48,
+          "recordedStrictChecksTotal": 48,
+          "repairs": 0,
+          "strictChecksTotal": 48,
+          "sol": {
+            "started": 6,
+            "metered": 6,
+            "input": 233660,
+            "cached": 169600,
+            "output": 20409,
+            "wireBytes": 165472,
+            "usd": 0.34917,
+            "allMissUsd": 0.67141,
+            "unmeteredCalls": 0,
+            "notStarted": 0
+          },
+          "luna": {
+            "started": 6,
+            "metered": 6,
+            "input": 118911,
+            "cached": 89728,
+            "output": 5781,
+            "wireBytes": 93372,
+            "usd": 0.02682432,
+            "allMissUsd": 0.0591264,
+            "unmeteredCalls": 0,
+            "notStarted": 0
+          },
+          "strict": true
+        },
+        "leanlink": {
+          "passedRounds": 6,
+          "recordedRounds": 6,
+          "plannedRounds": 6,
+          "strictChecksPassed": 48,
+          "recordedStrictChecksTotal": 48,
+          "repairs": 0,
+          "strictChecksTotal": 48,
+          "sol": {
+            "started": 6,
+            "metered": 6,
+            "input": 143034,
+            "cached": 109312,
+            "output": 931,
+            "wireBytes": 90018,
+            "usd": 0.0876852,
+            "allMissUsd": 0.295378,
+            "unmeteredCalls": 0,
+            "notStarted": 0
+          },
+          "luna": {
+            "started": 6,
+            "metered": 6,
+            "input": 73365,
+            "cached": 59648,
+            "output": 2351,
+            "wireBytes": 17961,
+            "usd": 0.01257472,
+            "allMissUsd": 0.034048,
+            "unmeteredCalls": 0,
+            "notStarted": 0
+          },
+          "strict": true
+        },
+        "runSummaryComplete": true,
+        "frameworkInitializationFailed": false
+      },
+      {
+        "framework": "crewai",
+        "task": "web",
+        "version": "1.15.44",
+        "native": {
+          "passedRounds": 6,
+          "recordedRounds": 6,
+          "plannedRounds": 6,
+          "strictChecksPassed": 48,
+          "recordedStrictChecksTotal": 48,
+          "repairs": 0,
+          "strictChecksTotal": 48,
+          "sol": {
+            "started": 6,
+            "metered": 6,
+            "input": 233899,
+            "cached": 169600,
+            "output": 20458,
+            "wireBytes": 165405,
+            "usd": 0.350138,
+            "allMissUsd": 0.672378,
+            "unmeteredCalls": 0,
+            "notStarted": 0
+          },
+          "luna": {
+            "started": 6,
+            "metered": 6,
+            "input": 140462,
+            "cached": 106368,
+            "output": 6100,
+            "wireBytes": 93372,
+            "usd": 0.03009232,
+            "allMissUsd": 0.0683848,
+            "unmeteredCalls": 0,
+            "notStarted": 0
+          },
+          "strict": true
+        },
+        "leanlink": {
+          "passedRounds": 6,
+          "recordedRounds": 6,
+          "plannedRounds": 6,
+          "strictChecksPassed": 48,
+          "recordedStrictChecksTotal": 48,
+          "repairs": 0,
+          "strictChecksTotal": 48,
+          "sol": {
+            "started": 6,
+            "metered": 6,
+            "input": 143204,
+            "cached": 80128,
+            "output": 938,
+            "wireBytes": 90031,
+            "usd": 0.1435448,
+            "allMissUsd": 0.295788,
+            "unmeteredCalls": 0,
+            "notStarted": 0
+          },
+          "luna": {
+            "started": 6,
+            "metered": 6,
+            "input": 77415,
+            "cached": 62080,
+            "output": 3004,
+            "wireBytes": 17961,
+            "usd": 0.0146252,
+            "allMissUsd": 0.036974,
+            "unmeteredCalls": 0,
+            "notStarted": 0
+          },
+          "strict": true
+        },
+        "runSummaryComplete": true,
+        "frameworkInitializationFailed": false
+      }
+    ],
+    "independenceFromArchive": {
+      "sameAcceptedDraft": true,
+      "archivedModelThreads": 12,
+      "archivedPhysicalTurns": 72,
+      "sharedThreads": 0,
+      "sharedTurns": 0,
+      "matchedWorkerBodyRoundsByFramework": {
+        "native": {
+          "autogen": 6,
+          "langgraph": 6,
+          "crewai": 6
+        },
+        "leanlink": {
+          "autogen": 6,
+          "langgraph": 6,
+          "crewai": 6
+        }
+      }
+    },
+    "offlineFinalBrowserReplay": {
+      "verifiedArms": 6,
+      "distinctArtifacts": 1,
+      "checksPassed": 8,
+      "checksTotal": 8,
+      "finalArtifactSha256": "7e192a01a6ebfc0700c6248387b43593e12dc72b4d9dc5894ac397d6b87db316"
+    }
+  }
+}

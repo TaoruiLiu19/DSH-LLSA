@@ -5,6 +5,7 @@ const { rows: encodings } = read('../bench/results.json');
 
 const retest = read('../bench/readme-retest-20261206.json');
 const game = read('../bench/readme-game-20261206.json');
+const interop = read('../bench/readme-interop-revisions-20261206.json');
 
 const money = value => '$' + value.toFixed(5);
 const pct = ratio => (ratio * 100).toFixed(2) + '%';
@@ -90,6 +91,114 @@ function retestTable(zh, labels) {
   ];
 }
 
+function interopSection(zh, locale) {
+  const names = { langgraph: 'LangGraph', crewai: 'CrewAI', autogen: 'AutoGen' };
+  const tasks = zh ? { ppt: 'PPT 修订', code: '代码修复', web: '互动网页修订' }
+    : { ppt: 'Slides', code: 'Code repair', web: 'Interactive web' };
+  const rows = Object.keys(names).map(framework => interop.rows.find(row => row.task === 'web' && row.framework === framework));
+  const total = (arm, field) => arm.sol[field] + arm.luna[field];
+  const change = (before, after) => pct(after / before - 1).replace('-', '−');
+  const compare = (row, field, format) => {
+    const before = total(row.native, field);
+    const after = total(row.leanlink, field);
+    return `${format(before)} → ${format(after)} (${change(before, after)})`;
+  };
+  const grades = (row, arm) => `${row[arm].passedRounds}/${row[arm].plannedRounds}`;
+  const audited = interop.webUniqueness;
+  const replay = audited.offlineFinalBrowserReplay;
+  const sharedFirstInput = audited.native.equalProviderInputByRevision.find(row => row.revision === 1).inputTokens;
+  const workerBytes = arm => audited[arm].workerSubmittedTextBytesByRound.reduce((sum, bytes) => sum + bytes, 0);
+  const rounds = interop.source.limits.revisionRounds;
+  const pricing = role => {
+    const rate = interop.source.rates[role];
+    return `$${rate.input} / $${rate.cachedInput.toFixed(2)} / $${rate.output}`;
+  };
+  return [
+    zh ? '### 外部框架接入 · 同一首稿的六轮修订' : '### Framework integrations · Six revisions from the same draft',
+    '',
+    zh
+      ? `LangGraph、CrewAI 和 AutoGen 各做一对互动网页修订。每对从同一份已验收的首稿开始，原生与 LeanLink 两组分别在独立会话完成 ${rounds} 轮。图表统计修订阶段，估费按模型用量回执计算。`
+      : `LangGraph, CrewAI, and AutoGen each ran one matched interactive web revision. Both arms started from the same accepted draft and completed ${rounds} revisions in separate sessions. The figures cover the revisions, with estimates calculated from usage receipts.`,
+    '',
+    `[![${zh ? '三个框架接入前后的 Sol 与 Luna 估费和提交字节' : 'Sol and Luna estimated cost and submitted bytes before and after integration'}](bench/readme-figures/interop-web-revisions.${locale}.png)](bench/readme-figures/interop-web-revisions.${locale}.pdf)`,
+    '',
+    zh ? '| 框架 | 修订验收 | 实测缓存估费 | 提交正文字节 |'
+      : '| Framework | Accepted revisions | Observed estimate | Submitted text bytes |',
+    '| --- | ---: | ---: | ---: |',
+    ...rows.map(row => `| ${names[row.framework]} ${row.version} | ${grades(row, 'native')} → ${grades(row, 'leanlink')} | ${compare(row, 'usd', money)} | ${compare(row, 'wireBytes', integer)} |`),
+    '',
+    zh
+      ? `**相同字节来自共用输入模板。** 同一交接方案下，Luna 每轮正文哈希在三个框架中一致，累计提交字节由 ${integer(workerBytes('native'))} 降为 ${integer(workerBytes('leanlink'))}。网页部分核对了 ${audited.modelThreads} 个独立线程的 ${audited.physicalTurns} 次调用，每轮的 Luna 回复均独立生成。正文按 UTF-8 计量，模型输入 token 以供应商回执为准。`
+      : `**The common input template explains the matching byte counts.** Luna received identical user-text hashes across the three frameworks in each round for a given handoff mode. Its submitted text fell from ${integer(workerBytes('native'))} to ${integer(workerBytes('leanlink'))} bytes. The web audit verified ${audited.physicalTurns} turns across ${audited.modelThreads} separate model threads. UTF-8 bytes cover submitted text, while provider input tokens come from usage receipts.`,
+    '',
+    zh
+      ? `首轮共用输入时，三个框架的 Luna 均计入 ${integer(sharedFirstInput)} 个输入 token。核对后续各轮的输入、缓存与输出三项，三框架的完整用量组合逐轮可区分。`
+      : `The shared first revision also produced ${integer(sharedFirstInput)} Luna input tokens in each framework. The complete input, cached-input, and output usage tuples differ across frameworks in every round.`,
+    '',
+    zh
+      ? `浏览器独立复验中，${replay.verifiedArms} 个最终产物的文件哈希一致，去重后的 HTML 通过 ${replay.checksPassed}/${replay.checksTotal} 项检查。此对照衡量统一一主一子流程中的接入效果。`
+      : `The ${replay.verifiedArms} final artifacts shared one file hash. An independent browser replay passed ${replay.checksPassed}/${replay.checksTotal} checks on that HTML. This comparison measures integration within a shared coordinator-and-worker workflow.`,
+    '',
+    '<details>',
+    zh ? '<summary>PPT、代码和网页的九对修订记录</summary>' : '<summary>All nine slide, code, and web revision pairs</summary>',
+    '',
+    zh ? '| 任务 | 框架 | 修订验收 | 实测缓存估费 | 全未命中估费 |'
+      : '| Task | Framework | Accepted revisions | Observed estimate | Both arms repriced as cache misses |',
+    '| --- | --- | ---: | ---: | ---: |',
+    ...interop.rows.map(row => `| ${tasks[row.task]} | ${names[row.framework]} | ${grades(row, 'native')} → ${grades(row, 'leanlink')} | ${compare(row, 'usd', money)} | ${compare(row, 'allMissUsd', money)} |`),
+    '',
+    zh
+      ? `每百万 token 按未命中输入、缓存输入、输出依次估价。Sol 为 ${pricing('sol')}，Luna 为 ${pricing('luna')}。这是本组统一费率，首稿制作成本单独记录。[逐模型计量与核对记录](bench/readme-interop-revisions-20261206.json) · [绘图脚本](bench/readme-interop-figure.py)`
+      : `Prices per million tokens are uncached input, cached input, and output. Sol uses ${pricing('sol')} and Luna uses ${pricing('luna')}. This pricing applies to this experiment. First-draft costs are recorded separately. [Per-model data and audit](bench/readme-interop-revisions-20261206.json) · [Figure script](bench/readme-interop-figure.py)`,
+    '',
+    '</details>',
+    '',
+    ...freshInteropSection(zh, names),
+  ];
+}
+
+function freshInteropSection(zh, names) {
+  const rerun = interop.freshWeb;
+  if (!rerun) return [];
+  const roleTotal = (arm, field) => arm.sol[field] + arm.luna[field];
+  const estimate = arm => {
+    if (!roleTotal(arm, 'metered')) return '—';
+    const cost = (arm.sol.usd ?? arm.sol.knownUsd) + (arm.luna.usd ?? arm.luna.knownUsd);
+    return (roleTotal(arm, 'unmeteredCalls') ? '≥' : '') + money(cost);
+  };
+  const checks = arm => `${arm.passedRounds}/${arm.plannedRounds}`;
+  const wire = arm => roleTotal(arm, 'started') ? integer(roleTotal(arm, 'wireBytes')) : '—';
+  const field = (row, extract) => `${extract(row.native)} → ${extract(row.leanlink)}`;
+  const matched = rerun.rows.every(row => row.native.strict && row.leanlink.strict);
+  const combined = (arm, key) => rerun.rows.reduce((sum, row) => sum + roleTotal(row[arm], key), 0);
+  const reduction = key => pct(1 - combined('leanlink', key) / combined('native', key));
+  return [
+    zh ? `#### ${rerun.source.date} · 同一网页的新会话复跑` : `#### ${rerun.source.date} · Fresh-session rerun of the same web task`,
+    '',
+    zh
+      ? `本次沿用同一份验收首稿，重新创建 ${rerun.auditedPhysicalThreads} 个独立模型线程，并核对 ${rerun.auditedPhysicalTurns} 次调用。与归档重叠的线程为 ${rerun.independenceFromArchive.sharedThreads} 个，重叠的调用为 ${rerun.independenceFromArchive.sharedTurns} 次。`
+      : `The rerun used the same accepted draft and verified ${rerun.auditedPhysicalTurns} calls across ${rerun.auditedPhysicalThreads} fresh model threads. The audit found ${rerun.independenceFromArchive.sharedThreads} shared threads and ${rerun.independenceFromArchive.sharedTurns} shared turns with the archive.`,
+    '',
+    zh ? '| 框架 | 修订验收 | 实测缓存估费 | 提交正文字节 | Luna 模型输入 token |'
+      : '| Framework | Accepted revisions | Observed estimate | Submitted text bytes | Luna provider input tokens |',
+    '| --- | ---: | ---: | ---: | ---: |',
+    ...Object.keys(names).map(framework => {
+      const row = rerun.rows.find(entry => entry.framework === framework);
+      return `| ${names[framework]} | ${field(row, checks)} | ${field(row, estimate)} | ${field(row, wire)} | ${field(row, arm => arm.luna.metered ? integer(arm.luna.input) : '—')} |`;
+    }),
+    ...(matched ? [
+      '',
+      zh
+        ? `三组均达到同等交付。合计估费 ${money(combined('native', 'usd'))} → ${money(combined('leanlink', 'usd'))}，低 **${reduction('usd')}**。两组均按全未命中重算时低 **${reduction('allMissUsd')}**。提交正文字节减少 **${reduction('wireBytes')}**，供应商输入 token 减少 **${reduction('input')}**。`
+        : `All pairs completed the same scope. The pooled estimate fell from ${money(combined('native', 'usd'))} to ${money(combined('leanlink', 'usd'))}, down **${reduction('usd')}**. Repricing both arms as cache misses gives **${reduction('allMissUsd')}** lower cost. Submitted bytes fell **${reduction('wireBytes')}**, and provider input tokens fell **${reduction('input')}**.`,
+    ] : []),
+    '',
+    zh ? '[最新复跑与归档审计](bench/readme-interop-revisions-20261206.json)'
+      : '[Fresh run and archived audit](bench/readme-interop-revisions-20261206.json)',
+    '',
+  ];
+}
+
 for (const zh of [true, false]) {
   const locale = zh ? 'zh' : 'en';
 
@@ -130,6 +239,7 @@ for (const zh of [true, false]) {
     zh ? '[复跑汇总、逐轮核验与用量](bench/readme-retest-20261206.json) · [绘图脚本](bench/readme-current-figures.py)'
       : '[Rerun data, stage grades, and measured usage](bench/readme-retest-20261206.json) · [Figure script](bench/readme-current-figures.py)',
     '',
+    ...interopSection(zh, locale),
     '<details>',
     zh ? '<summary>离线编码测量 · 同样内容需要多少输入 token</summary>'
       : '<summary>Offline encoding · input tokens for the same content</summary>',
