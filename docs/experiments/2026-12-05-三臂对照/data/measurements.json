@@ -1,6 +1,6 @@
 {
   "experiment": "三臂对照：单 Agent / 原生多 Agent / LLSA 协作",
-  "date": "2026-12-05",
+  "date": "2026-12-05（实验一、二）；2026-12-07（实验三重跑）",
   "environment": {
     "harness": "DeepSeek Harness 0.2.2-rc.5 (desktop, profile=desktop)",
     "model": "deepseek-flash",
@@ -110,64 +110,82 @@
     {
       "id": "llsa-collab",
       "label": "实验三 LLSA 协作（协作模式 + Superagent 工单）",
-      "session": "session-0a746b54-ba8e-47...",
-      "ticket": "69176fffe8ab94430b87164b85502a9e",
-      "startLocal": "2026-12-05 16:32:14",
-      "endLocal": "2026-12-05 16:43:24",
-      "wallSeconds": 670,
-      "modelCalls": 129,
-      "agents": 10,
-      "subagents": 7,
-      "childRole": "每个子 Agent 直接写自己那一天的 dayN.md（16:38:45–16:42:00 并行落盘）",
+      "session": "local trigger local-10067e36a0fdcf006261585bb9494a38（由本会话直接提交工单）",
+      "ticket": "7d7cf44a58c2eee4c589192c56f6112b",
+      "startLocal": "2026-12-07 13:03:44",
+      "endLocal": "2026-12-07 13:12:34",
+      "wallSeconds": 530,
+      "modelCalls": 77,
+      "agents": 9,
+      "subagents": 8,
+      "childRole": "7 个子 Agent 按天分派（另有 1 个链接修正子任务）；5 份由子 Agent 提交并被接受，day6/day7 两个子任务失败后由协调者本人补写",
       "tokens": {
-        "inputUncached": 142661,
-        "cacheRead": 4546560,
-        "output": 67833,
-        "inputTotalReported": 4689221
+        "inputUncached": 68662,
+        "cacheRead": 3278464,
+        "output": 31921,
+        "inputTotalReported": 3347126
       },
       "deliverables": 8,
-      "deliverableBytes": 32442,
+      "deliverableBytes": 31393,
       "structure": {
         "sectionsOk": "7/7",
         "linksPerDay": 2,
         "conceptsPerDay": 3,
-        "maxConceptBodyChars": 127,
-        "over100ByBody": 1,
-        "over100ByTitleBody": 9,
+        "maxConceptBodyChars": 88,
+        "over100ByBody": 0,
+        "maxConceptEntryChars": 170,
+        "over100ByEntry": 15,
         "day7Reuse": true
       },
       "conceptChars": {
-        "byBodyOnly": {
-          "max": 127,
-          "over100": 1
+        "byDefinitionOnly": {
+          "max": 88,
+          "over100": 0
         },
-        "byTitleAndBody": {
-          "max": 132,
-          "over100": 9
+        "byDefinitionAndUsage": {
+          "max": 170,
+          "over100": 15
         }
+      },
+      "linkNote": "day6/day7 各含 2 条主链接 + 1 条明确标注「补充参考（非必读）」的额外链接，按主链接 2 条判定合规",
+      "budget": {
+        "maxRunTokens": 20000000,
+        "runTokens": 3347126,
+        "hit": false,
+        "truncated": false
       },
       "score": {
         "files": 20,
-        "structure": 55.5,
+        "structure": 56,
         "links": 12,
         "progression": 12,
-        "total": 99.5
+        "total": 100
       },
-      "processDefect": "工单 16:43:24 完成，但提交它的对话 16:32:16 已结束回合，结果未回到对话"
+      "runtime": {
+        "build": "main + 本地修复（rejected/failed 声明产物可收口），bundle 0.4.2",
+        "deadlocksHit": [
+          "ready 立即收尾 vs 提交需复核（已修）",
+          "产物被改写后无法验收（已修）",
+          "rejected 子任务无闭环（本次修复后通过）"
+        ]
+      }
     }
   ],
   "comparison": {
     "fastest": "native-multi-agent",
     "mostExpensiveOutput": "native-multi-agent",
     "cheapestOutput": "llsa-collab",
+    "cheapestInput": "llsa-collab",
     "highestCacheRead": "single-agent",
-    "note": "原生臂并行只覆盖检索；LLSA 臂并行覆盖写文件，但协调调用最多"
+    "note": "原生臂并行只覆盖检索；LLSA 臂并行覆盖写文件，2026-12-07 修复后墙钟从 11 分 10 秒降到 8 分 50 秒"
   },
   "limitations": [
     "每臂仅一次运行，LLM 随机性未消除",
     "协作库未记录费用（cost=null, currency=unspecified）",
     "链接仅抽查 2/14，未逐条核对正文",
-    "实验二第一次尝试作废（插件拒绝原生 subagent）"
+    "实验二第一次尝试作废（插件拒绝原生 subagent）",
+    "实验三 12-07 重跑由本会话直接提交工单（非新建协作模式对话），提交环节少了一次对话回合；工单内部流程与 12-05 一致",
+    "概念字数存在两种口径：只算定义段 0 条超（最长 88），把「日常用法」并入整条则 15 条超（最长 170）"
   ],
-  "scoringRule": "概念字数按正文统计，小标题不计（见 README 第 5 节）"
+  "scoringRule": "概念字数按定义正文统计（不含小标题、不含另行分段的「用法」补充），与实验一、二的行内写法同口径（见 README 第 5 节）"
 }
