@@ -40,6 +40,14 @@
         "links": 12,
         "progression": 12,
         "total": 100
+      },
+      "networkExcluded": {
+        "wallSeconds": 478,
+        "ownNetworkSeconds": 253,
+        "ownNetworkCalls": 27,
+        "childNetworkWindowSeconds": 0,
+        "networkExposureSeconds": 253,
+        "effectiveSeconds": 225
       }
     },
     {
@@ -105,6 +113,15 @@
         "reason": "7 次原生 subagent 全部被 LLSA 插件拒绝（Use collab_delegate/collab_send…），实际退化为协作跑",
         "wallSeconds": 263,
         "excluded": true
+      },
+      "networkExcluded": {
+        "wallSeconds": 236,
+        "ownNetworkSeconds": 45,
+        "ownNetworkCalls": 20,
+        "childNetworkWindowSeconds": 93,
+        "childNetworkTotalSeconds": 362,
+        "networkExposureSeconds": 138,
+        "effectiveSeconds": 98
       }
     },
     {
@@ -168,6 +185,14 @@
           "产物被改写后无法验收（已修）",
           "rejected 子任务无闭环（本次修复后通过）"
         ]
+      },
+      "networkExcluded": {
+        "wallSeconds": 530,
+        "ownNetworkSeconds": 327,
+        "ownNetworkCalls": 7,
+        "childNetworkWindowSeconds": 21,
+        "networkExposureSeconds": 327,
+        "effectiveSeconds": 203
       }
     }
   ],
@@ -187,5 +212,6 @@
     "实验三 12-07 重跑由本会话直接提交工单（非新建协作模式对话），提交环节少了一次对话回合；工单内部流程与 12-05 一致",
     "概念字数存在两种口径：只算定义段 0 条超（最长 88），把「日常用法」并入整条则 15 条超（最长 170）"
   ],
-  "scoringRule": "概念字数按定义正文统计（不含小标题、不含另行分段的「用法」补充），与实验一、二的行内写法同口径（见 README 第 5 节）"
+  "scoringRule": "概念字数按定义正文统计（不含小标题、不含另行分段的「用法」补充），与实验一、二的行内写法同口径（见 README 第 5 节）",
+  "networkRule": "网络等待 = web_search / web_fetch / 含 HTTP 的 pwsh 的工具耗时；子 Agent 窗口按其首末事件跨度计"
 }

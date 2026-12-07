@@ -1,0 +1,4 @@
+arm,wall_seconds,own_network_seconds,network_exposure_seconds,effective_seconds_wo_network
+single-agent,478,253,253,225
+native-multi-agent,236,45,138,98
+llsa-collab,530,327,327,203
