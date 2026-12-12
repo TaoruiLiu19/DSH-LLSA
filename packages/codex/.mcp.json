@@ -3,6 +3,7 @@
     "leanlink": {
       "command": "node",
       "cwd": ".",
+      "tool_timeout_sec": 230,
       "args": ["./leanlink/server.mjs"]
     }
   }

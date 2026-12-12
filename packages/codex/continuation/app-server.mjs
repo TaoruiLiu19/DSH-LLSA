@@ -7,6 +7,7 @@ import { createInterface } from 'node:readline';
 
 const instructions = resolve(import.meta.dirname, 'model-instructions.txt');
 const quietItem = new Set(['userMessage', 'agentMessage', 'reasoning', 'plan']);
+const outputDeltas = new Set(['item/agentMessage/delta', 'item/reasoning/textDelta', 'item/reasoning/summaryTextDelta']);
 const sha256 = text => createHash('sha256').update(text).digest('hex');
 export const isTerminalFailure = status => status === 'failed' || status === 'interrupted';
 const safeConfig = {
@@ -65,7 +66,7 @@ function messageText({ mode, prefix, suffix }) {
 export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTimeout = 180_000,
   developerInstructions = 'Use the supplied work order and sources. Never call tools. Return the requested JSON.',
   modelInstructionsFile = safeConfig.model_instructions_file,
-  persistent = false,
+  persistent = false, reviewOnly = false, signal, refreshOnProgress = false,
 } = {}) {
   const config = Object.entries({ ...safeConfig, model_instructions_file: modelInstructionsFile })
     .flatMap(([key, value]) => ['-c', `${key}=${JSON.stringify(value)}`]);
@@ -81,6 +82,7 @@ export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTi
   const pending = new Map();
   let nextId = 0;
   let brokerError;
+  let closing;
   const exited = new Promise(done => child.once('close', done));
 
   function abort(problem) {
@@ -125,6 +127,11 @@ export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTi
   child.on('error', abort);
   child.stdin.on('error', abort);
   child.on('exit', (code, signal) => abort(new Error(`Codex app-server exited (${code ?? signal})`)));
+  // Process termination can be asynchronous. Stop accepting work immediately,
+  // including the gap between a successful preflight and turn submission.
+  const stop = () => abort(new Error('Codex app-server stopped'));
+  if (signal?.aborted) stop();
+  else signal?.addEventListener('abort', stop, { once: true });
 
   function write(payload) {
     child.stdin.write(JSON.stringify({ jsonrpc: '2.0', ...payload }) + '\n');
@@ -136,7 +143,7 @@ export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTi
       const id = ++nextId;
       const timeout = setTimeout(() => {
         pending.delete(id);
-        reject(new Error(`Timed out waiting for ${method}`));
+        reject(Object.assign(new Error(`Timed out waiting for ${method}`), { code: 'CODEX_RPC_TIMEOUT' }));
       }, rpcTimeout);
       pending.set(id, { method, resolve: resolveResult, reject, timeout });
       write({ id, method, params });
@@ -152,22 +159,48 @@ export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTi
         threadId, previous: previous.id, previousTurnId: previous.turnId,
       } });
     } else {
-      const { thread } = await rpc('thread/start', {
+      const { thread, model: effectiveModel, sandbox, approvalPolicy, modelProvider } = await rpc('thread/start', {
         ephemeral: !persistent, model, cwd, approvalPolicy: 'never', sandbox: 'read-only', environments: [],
         developerInstructions, historyMode: 'legacy',
       });
       if (!thread?.id || thread.ephemeral !== !persistent) throw new Error('Unexpected continuation thread persistence');
       threadId = thread.id;
       events.push({ method: 'thread/start', params: { threadId, model, ephemeral: !persistent } });
+      if (reviewOnly) {
+        if (effectiveModel !== model || modelProvider !== safeConfig.model_provider ||
+            sandbox?.type !== 'readOnly' || approvalPolicy !== 'never')
+          throw new Error('Unexpected review model or permissions');
+        // A read-only filesystem does not restrict external MCP tools.
+        const servers = await rpc('mcpServerStatus/list', { threadId, detail: 'toolsAndAuthOnly' });
+        // Disabled entries remain visible in the status response on Codex Desktop.
+        if (!Array.isArray(servers.data) || servers.nextCursor != null || servers.data.some(server =>
+          server.runtimeStatus !== 'disabled' || server.toolsError || !server.tools ||
+          Object.keys(server.tools).length || server.resources?.length || server.resourceTemplates?.length))
+          throw new Error('Review thread has external tools');
+      }
     }
+    if (brokerError) throw brokerError;
     const observed = new Map();
     let boundary, accepted, failure, usageTimer, recoveryTimer, recovery, closed = false, startedRequest = false;
     let finish, rejectWait;
     const completed = new Promise((resolveTurn, rejectTurn) => { finish = resolveTurn; rejectWait = rejectTurn; });
     // The listener attaches before turn/start, so it also catches fast or mocked servers.
     completed.catch(() => {});
-    const deadline = new Error('Timed out waiting for a complete Codex turn and usage');
-    const timer = setTimeout(() => rejectWait(deadline), turnTimeout);
+    const deadline = Object.assign(new Error('Timed out waiting for a complete Codex turn and usage'),
+      { code: 'CODEX_TURN_TIMEOUT' });
+    // One-shot review has a separate end-to-end cap in reviewOnce. A slow
+    // startup/ack should not consume the accepted turn's entire waiting time.
+    const armTimeout = () => setTimeout(() => rejectWait(deadline), turnTimeout);
+    let timer = reviewOnly ? undefined : armTimeout();
+    function progress(turnId,state) {
+      // Never use status chatter, unrelated turns or a pre-admission event as a
+      // heartbeat. The caller owns a separate, non-renewable absolute deadline.
+      if (reviewOnly && refreshOnProgress && signal && boundary === turnId &&
+          !state.terminal && !state.message && !failure && !signal.aborted) {
+        clearTimeout(timer);
+        timer = armTimeout();
+      }
+    }
     let recoveryBlocked = false;
     const abortWait = (problem) => { failure = problem; rejectWait(problem); };
     function rejectConflictingObservation(message) {
@@ -227,7 +260,10 @@ export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTi
       if (!turnId) return;
       const state = observed.get(turnId) ?? {};
       observed.set(turnId, state);
-      if (method === 'thread/tokenUsage/updated') {
+      if (reviewOnly && outputDeltas.has(method) && typeof params.delta === 'string' && params.delta.length) {
+        state.progress = true;
+        progress(turnId,state);
+      } else if (method === 'thread/tokenUsage/updated') {
         events.push(event);
         state.usage = params.tokenUsage;
       } else if (method === 'turn/completed') {
@@ -240,6 +276,7 @@ export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTi
           rejectConflictingObservation(`Unexpected Codex continuation item: ${item.type}`);
           child.kill();
         } else if (method === 'item/completed' && item.type === 'agentMessage') {
+          if (typeof item.text === 'string' && item.text.length) progress(turnId,state);
           events.push({ method, params: { threadId, turnId, item } });
           if (state.recovered && state.message !== item.text) {
             rejectConflictingObservation('Stored and streamed coordinator answers differ');
@@ -260,6 +297,10 @@ export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTi
         input: [{ type: 'text', text: messageText(request) }],
       });
       boundary = started.turn.id;
+      if (reviewOnly) {
+        if (typeof boundary !== 'string' || !boundary) throw new Error('Missing review turn ID');
+        timer = armTimeout();
+      }
       accepted = { threadId, turnId: boundary, model, effort, inputSha256: sha256(messageText(request)) };
       if (onAccepted) await onAccepted(accepted);
       if (failure) throw failure;
@@ -268,7 +309,8 @@ export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTi
       catch (error) {
         if (error !== deadline || !(await recover()) || failure) throw error;
       }
-      const { terminal, usage, message, recovered } = observed.get(boundary);
+      if (reviewOnly && failure) throw failure;
+      const { terminal, usage, message, recovered, progress: streamed } = observed.get(boundary);
       if (terminal.id !== boundary) throw new Error('Mismatched Codex completed turn');
       const counters = turnCounters(usage?.last) ?? null;
       if (!counters && !allowUnmeteredCompletion) throw new Error('Invalid Codex turn token counters');
@@ -278,12 +320,16 @@ export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTi
         count === null || lastTotal[key] === null || total[key] === null ||
         total[key] - lastTotal[key] === count) : undefined;
       return { threadId, turnId: boundary, usage: counters, message, thread_total_usage: total,
+        ...(streamed ? { streamed:true } : {}),
         total_delta_matches: deltaCheck, ...(recovered ? { completion_source: 'stored_turn' } : {}) };
     } catch (error) {
       // A failed follow-up can emit the previous call's `last`, with unchanged thread totals.
       error.usage = previous && !previous.thread_total_usage ? undefined
         : failedTurnUsage(observed.get(boundary)?.usage, previous?.thread_total_usage);
-      const { terminal, message } = observed.get(boundary) ?? {};
+      const { terminal, message, progress } = observed.get(boundary) ?? {};
+      if (reviewOnly) error.observed = {
+        progress: !!progress, answer: typeof message === 'string' && !!message, terminal: !!terminal,
+      };
       error.terminalStatus = terminal?.status;
       error.recoveryBlocked = recoveryBlocked;
       error.seenAnswerSha256 = typeof message === 'string' && message ? sha256(message) : undefined;
@@ -364,6 +410,36 @@ export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTi
     return { ...proof, message, status: 'completed' };
   }
 
+  async function shutdown() {
+    signal?.removeEventListener('abort', stop);
+    child.stdin.end();
+    // Descendants can keep a pipe open after the server exits. Bound both
+    // graceful shutdown and the wait for the final stdio close notification.
+    const kill = () => {
+      try { child.kill(); } catch { /* fall through to the bounded detach */ }
+    };
+    const timer = setTimeout(kill, 3000);
+    let detach;
+    try {
+      await Promise.race([exited, new Promise((_, reject) => {
+        detach = setTimeout(() => {
+          if (!child.killed) kill();
+          const error = Object.assign(new Error('Timed out closing Codex app-server'), { code:'CODEX_CLOSE_TIMEOUT' });
+          abort(error);
+          child.stdin.destroy();
+          child.stdout.destroy();
+          child.stderr.destroy();
+          child.unref?.();
+          reject(error);
+        },4000);
+      })]);
+    } finally {
+      clearTimeout(timer);
+      clearTimeout(detach);
+      reader.close();
+    }
+  }
+
   return {
     get usable() { return !brokerError && !child.killed; },
     async initialize() {
@@ -387,6 +463,12 @@ export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTi
       const proof = await verifyStoredCheckpoint(checkpoint, { readInputs });
       return { ...proof, model: response.model };
     },
+    async verifyActiveCheckpoint(checkpoint, { readInputs = false } = {}) {
+      if (!persistent || !checkpoint?.threadId || !checkpoint.turnId || !checkpoint.inputSha256 ||
+          !checkpoint.outputSha256 || !checkpoint.model) throw new Error('A complete durable checkpoint is required');
+      const proof = await verifyStoredCheckpoint(checkpoint, { readInputs });
+      return { ...proof, model: checkpoint.model };
+    },
     async inspectAcceptedTurn(accepted, { includeFailure = false } = {}) {
       if (!persistent || !accepted?.threadId || !accepted.turnId || !accepted.model || !accepted.inputSha256) return;
       const { thread, model } = await rpc('thread/resume', { threadId: accepted.threadId, excludeTurns: true,
@@ -395,12 +477,6 @@ export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTi
       // This is stored turn history. Effective model and metering need independent evidence.
       return readAcceptedTurn(accepted, { includeFailure });
     },
-    async close() {
-      child.stdin.end();
-      const timer = setTimeout(() => child.kill(), 3000);
-      await exited;
-      clearTimeout(timer);
-      reader.close();
-    },
+    close() { return closing ??= shutdown(); },
   };
 }

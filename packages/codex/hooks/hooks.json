@@ -1,0 +1,22 @@
+{
+  "description": "Remember the two LeanLink models selected in each Codex conversation.",
+  "hooks": {
+    "UserPromptSubmit": [{
+      "hooks": [{
+        "type": "command",
+        "command": "node \"${PLUGIN_ROOT}/hooks/conversation.mjs\"",
+        "commandWindows": "node --input-type=module -e \"import { pathToFileURL } from 'node:url'; if (process.env.PLUGIN_ROOT) await import(pathToFileURL(process.env.PLUGIN_ROOT + '/hooks/conversation.mjs'))\"",
+        "timeout": 3
+      }]
+    }],
+    "PostToolUse": [{
+      "matcher": "^mcp__(?:plugin_.*_)?leanlink__leanlink_choose_team$",
+      "hooks": [{
+        "type": "command",
+        "command": "node \"${PLUGIN_ROOT}/hooks/conversation.mjs\"",
+        "commandWindows": "node --input-type=module -e \"import { pathToFileURL } from 'node:url'; if (process.env.PLUGIN_ROOT) await import(pathToFileURL(process.env.PLUGIN_ROOT + '/hooks/conversation.mjs'))\"",
+        "timeout": 3
+      }]
+    }]
+  }
+}

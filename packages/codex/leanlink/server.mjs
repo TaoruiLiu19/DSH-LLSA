@@ -1,8 +1,13 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import manifest from '../.codex-plugin/plugin.json' with { type: 'json' };
+import { ArtifactFileError } from './artifact-files.mjs';
+import { ArtifactPatchError } from './artifact-patch.mjs';
 import { Archive, ToolError } from './store.mjs';
-import { findTool, invoke, tools } from './tools.mjs';
+import { teamForm, teamFormSelection, teamTool, teamToolName } from './team.mjs';
+import { consultTool, consultationArgs, findTool, invoke, listTools } from './tools.mjs';
+import { consult } from './consult.mjs';
+import { chatReceipt } from './chat-receipt.mjs';
 
 const PROTOCOL_VERSIONS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const MAX_FRAME_BYTES = 8 * 1024 * 1024;
@@ -34,10 +39,22 @@ async function* frames(input) {
   }
 }
 
+const allowConsult = process.env.CODEX_LEANLINK_DISABLE_CONSULT !== '1';
+const pending = new Map();
+const send = reply => process.stdout.write(JSON.stringify(reply) + '\n');
 function protocolHandler(archive) {
   let phase = 'initial';
+  let formMode = null;
+  let activeForm = null;
+  let formSequence = 0;
   return message => {
     const id = message?.id;
+    if (activeForm && id === activeForm.id && message?.jsonrpc === '2.0' && !Object.hasOwn(message, 'method')) {
+      const { toolCall, form } = activeForm;
+      activeForm = null;
+      const selection = message.error ? { status: 'unavailable' } : teamFormSelection(message.result, form);
+      return result(toolCall, { ...content(selection), structuredContent: selection });
+    }
     const isRequest = Object.hasOwn(message ?? {}, 'id');
     const validId = Number.isSafeInteger(id) || typeof id === 'string';
     if (!isObject(message) || message.jsonrpc !== '2.0' || typeof message.method !== 'string' || (isRequest && !validId)) {
@@ -45,7 +62,13 @@ function protocolHandler(archive) {
     }
     const { method, params } = message;
     if (!isRequest) {
+      if (method === 'notifications/cancelled') pending.get(params?.requestId)?.controller.abort();
       if (method === 'notifications/initialized' && phase === 'initializing') phase = 'ready';
+      if (method === 'notifications/cancelled' && activeForm && params?.requestId === activeForm.toolCall) {
+        const requestId = activeForm.id;
+        activeForm = null;
+        return { jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId } };
+      }
       return undefined;
     }
     if (params !== undefined && !isObject(params)) return rpcError(id, -32602, 'Params must be an object');
@@ -58,30 +81,58 @@ function protocolHandler(archive) {
       }
       phase = 'initializing';
       const protocolVersion = PROTOCOL_VERSIONS.includes(params.protocolVersion) ? params.protocolVersion : PROTOCOL_VERSIONS[0];
-      return result(id, { protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'leanlink', version: manifest.version } });
+      const elicitation = params.capabilities.elicitation;
+      if (protocolVersion !== '2024-11-05' && isObject(elicitation) &&
+          (isObject(elicitation.form) || Object.keys(elicitation).length === 0)) formMode = protocolVersion === '2025-11-25' ? 'form' : 'legacy';
+      return result(id, { protocolVersion, capabilities: { tools: {} }, serverInfo: { name: 'leanlink', version: manifest.version },
+        instructions: 'Default solo. History: lookup. Verified inline: review_results with newRun. Explicit text pair: consult once with compact=true, then verify by ref. Native workers for tools. Never duplicate delegation.' });
     }
     if (phase !== 'ready') return rpcError(id, -32000, 'Complete initialization first');
     if (method === 'tools/list') {
       if (params?.cursor !== undefined) return rpcError(id, -32602, 'Invalid tools cursor');
-      return result(id, { tools });
+      return result(id, { tools: [...listTools(archive), teamTool, ...(allowConsult ? [consultTool] : [])] });
     }
     if (method !== 'tools/call') return rpcError(id, -32601, 'Method not found');
     if (typeof params?.name !== 'string' || (params.arguments !== undefined && !isObject(params.arguments))) {
       return rpcError(id, -32602, 'Invalid tool call parameters');
     }
+    if (params.name === teamToolName) {
+      if (!formMode) return result(id, content({ status: 'unavailable' }));
+      if (activeForm) return result(id, content({ status: 'pending' }));
+      const form = teamForm(params.arguments ?? {});
+      if (!form) return result(id, content({ code: 'INVALID_ARGUMENT', message: 'Invalid form defaults' }, true));
+      if (formMode === 'legacy') delete form.mode;
+      activeForm = { toolCall: id, id: `leanlink-form-${++formSequence}`, form };
+      return { jsonrpc: '2.0', id: activeForm.id, method: 'elicitation/create', params: form };
+    }
     const tool = findTool(params.name);
-    if (!tool) return rpcError(id, -32602, 'Unknown tool');
     try {
+      if (allowConsult && params.name === consultTool.name) {
+        const args = consultationArgs(params.arguments ?? {});
+        if (pending.size) return result(id, content({ code: 'CONSULT_BUSY', message: 'A review is already pending on this connection' }, true));
+        const controller = new AbortController();
+        const work = consult(archive, args, { signal: controller.signal, parallel: !args.serial }).then(
+          data => result(id, content(args.compact ? chatReceipt(data) : data)),
+          error => error instanceof ToolError ? result(id, content({ code: error.code, message: error.message, ...error.details }, true))
+            : rpcError(id, -32603, 'Consultation failed. Check run state before retrying.'),
+        ).then(reply => { if (!controller.signal.aborted) send(reply); }).finally(() => pending.delete(id));
+        pending.set(id, { controller, work });
+        return;
+      }
+      if (!tool) return rpcError(id, -32602, 'Unknown tool');
       return result(id, content(invoke(archive, tool, params.arguments ?? {})));
     } catch (error) {
-      if (error instanceof ToolError) return result(id, content({ code: error.code, message: error.message, ...error.details }, true));
+      if (error instanceof ToolError || error instanceof ArtifactFileError || error instanceof ArtifactPatchError) {
+        return result(id, content({ code: error.code, message: error.message, ...error.details }, true));
+      }
       if (error.errcode === 5) return result(id, content({ code: 'ARCHIVE_BUSY', message: 'Retry with the same opId' }, true));
       return rpcError(id, -32603, 'Archive operation failed');
     }
   };
 }
 
-const archive = new Archive(process.env.CODEX_LEANLINK_HOME || join(homedir(), '.leanlink-codex'), process.env.CODEX_LEANLINK_WORKSPACE);
+const archive = new Archive(process.env.CODEX_LEANLINK_HOME || join(homedir(), '.leanlink-codex'),
+  process.env.CODEX_LEANLINK_WORKSPACE, process.env.CODEX_LEANLINK_ARTIFACT_ROOT);
 try {
   const handle = protocolHandler(archive);
   for await (const frame of frames(process.stdin)) {
@@ -101,5 +152,7 @@ try {
     });
   }
 } finally {
+  for (const task of pending.values()) task.controller.abort();
+  await Promise.allSettled([...pending.values()].map(task => task.work));
   archive.close();
 }

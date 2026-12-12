@@ -1,16 +1,18 @@
 ---
 name: leanlink
-description: Coordinate Codex subagents with versioned work records, concise result handoffs, and exact step retrieval. Use when a delegated task needs durable results, acceptance records, or follow-up on a specific earlier step.
+description: LeanLink 单人复核、双人分审、验收和工单查询。Default solo. MCP schemas work without this skill.
 ---
 
 # LeanLink
 
-Use the LeanLink MCP tools for the work that needs a durable record. Delegate work with Codex's native agent tools. Give each child the same workspace and run identifiers, current input version, distinct step name, and its own objective and acceptance criteria.
+Answer directly by default, even for lists. Check original IDs, signs, units and exceptions. History: leanlink_lookup, then leanlink_read for missing or truncated evidence.
 
-Use an isolated fork (`fork_turns: "none"` where available) when that brief and a few references contain everything the child needs. Inherit the conversation when the task depends on prior decisions that cannot be represented reliably in the brief.
+For a short new record, leanlink_review_results once with inputVersion 1, unique opId, newRun (exact text, steps) and verified results. For longer tasks leanlink_submit first. Revise with exact patches and expectedVersion.
 
-- Register the input with `leanlink_submit`. Create with `expectedVersion: 0`, or submit a revision against the current version. Reuse a mutation's `opId` only to retry the same write. Pass the resulting reference with the assignment.
-- Save a completed branch with `leanlink_checkpoint`, `kind: "result"`, and the input version it used. Keep the parent handoff to the reference, decision-relevant facts, and any uncertainty. Save intermediate evidence separately when it matters for later review.
-- Verify the result before recording `leanlink_review`. Revisions need a result for the new input version. Use `leanlink_lookup` for step history and `leanlink_read` with the exact returned reference when evidence is missing or a user asks to see an earlier result. Continue from `nextStart` only when more of that exact record is needed.
+Explicit text pair only: leanlink_consult once, compact=true, text OR inputVersion. Two initial readers maximum. Use short scoped briefs with shared rules and unique [from,until) slices. For fixed-length integer lists set count on each branch. Default gpt-6.2-sol medium, honor overrides. Revisions: reuse=true for accepted unchanged slices unless fresh checks requested. Respect maxNew. No automatic paid retries or duplicate delegation.
 
-Use the same workspace and run across turns. Prefer direct execution for small serial checks, where creating a delegated record adds work without useful reuse. Keep leading zeros, units, negations, and acceptance conditions exact.
+Partial pair: disclose the missing step and any unknown usage. Preview leanlink_consult with inputVersion, resume="preview", maxNew=0, no branches. Only after explicit authorization to pay for the missing reader use resume="confirm", ticket and maxNew=1. Review only pending refs. Never infer a complete pair from one answer.
+
+Verify independently. Batch leanlink_review_results by step and ref with expectedSeq=throughSeq. Give one decisive check per reason, no copied lists. Recheck conflicts and totals. Report receipt refs, reuse, pending or rejected steps. Quote disputes and withhold unsupported conclusions.
+
+For code use authorized host tools, scoped native workers (fork_turns="none") when requested. Reproduce, inspect changes and retest. Blocked, timed out or unchanged targets remain incomplete even on exit 0. No nested Codex, implicit paid calls or unreviewed code execution. See [local code](references/code.md) or [file delivery](references/files.md) when requested.

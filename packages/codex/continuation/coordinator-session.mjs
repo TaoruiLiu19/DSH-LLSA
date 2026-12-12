@@ -12,7 +12,7 @@ import { CoordinatorRequestLog } from './request-log.mjs';
 const DEFAULT_MODEL = 'gpt-6.2-sol';
 const DEFAULT_EFFORT = 'high';
 const ID = /^(?!(?:requests|replays|con|prn|aux|nul|com[1-9]|lpt[1-9])$)[a-z0-9-]{1,70}$/;
-const FIELDS = new Set(['id', 'prefix', 'suffix', 'schema', 'scope', 'prior_key', 'prior_hint', 'replay_only']);
+const FIELDS = new Set(['id', 'prefix', 'suffix', 'schema', 'scope', 'prior_key', 'prior_hint', 'replay_only', 'evidence_append']);
 const hash = value => createHash('sha256').update(value).digest('hex');
 const line = value => `${JSON.stringify(value)}\n`;
 
@@ -75,7 +75,7 @@ export async function openCoordinatorSession(outputDir, {
 
   async function durableReceipt(record, request, identity, events, replayOnly) {
     const { id, prior } = record;
-    const { scopeSha256, evidenceSha256, schemaSha256, userSha256 } = identity;
+    const { scopeSha256, evidenceSha256, schemaSha256, userSha256, appendedEvidenceSha256 } = identity;
     const metadata = { id, model, effort, scopeSha256, evidenceSha256, schemaSha256, inputSha256: userSha256 };
     let parent;
     if (prior) {
@@ -86,8 +86,24 @@ export async function openCoordinatorSession(outputDir, {
       parent.scopeSha256 === scopeSha256 && parent.evidenceSha256 === evidenceSha256 &&
       parent.schemaSha256 === schemaSha256 && parent.model === model && parent.effort === effort);
     const seedInputSha256 = prior ? parent?.seedInputSha256 : userSha256;
-    const finalize = reply => ({ ...reply, ...metadata, seedInputSha256, outputSha256: hash(reply.message),
+    const evidenceInputSha256s = [...(parent?.evidenceInputSha256s ?? []),
+      ...(appendedEvidenceSha256 ? [userSha256] : [])];
+    const finalize = reply => ({ ...reply, ...metadata, seedInputSha256, evidenceInputSha256s,
+      ...(appendedEvidenceSha256 ? { appendedEvidenceSha256 } : {}), outputSha256: hash(reply.message),
       status: 'completed' });
+    async function measure(stage, operation) {
+      const started = performance.now();
+      let succeeded = false;
+      try {
+        const value = await operation();
+        succeeded = true;
+        return value;
+      } finally {
+        events.push({ method: 'continuation/stageTiming', params: {
+          stage, elapsedMs: Math.max(0, Math.round(performance.now() - started)), succeeded,
+        } });
+      }
+    }
 
     const existing = await journal.read(record, async accepted => {
       if (!compatible || !accepted?.threadId || !accepted.turnId || accepted.inputSha256 !== userSha256 ||
@@ -126,18 +142,24 @@ export async function openCoordinatorSession(outputDir, {
     return journal.run(record, async ({ recordAccepted }) => {
       if (!compatible) return { status: 'rejected', error: 'Scope, evidence version or output contract changed' };
       try {
-        const connection = await ensureBroker();
-        if (parent && latest.get(parent.threadId) !== prior) {
-          const proof = await connection.resumeVerified(parent, { readInputs: true });
+        const connection = await measure('connect', ensureBroker);
+        if (parent && (latest.get(parent.threadId) !== prior || appendedEvidenceSha256 || parent.evidenceInputSha256s?.length)) {
+          const active = latest.get(parent.threadId) === prior;
+          const proof = await measure('read_checkpoint', () => active
+            ? connection.verifyActiveCheckpoint(parent, { readInputs: true })
+            : connection.resumeVerified(parent, { readInputs: true }));
           if (!proof.inputSha256s.includes(seedInputSha256)) {
             return { status: 'rejected', error: 'The resumed thread no longer contains the original evidence' };
           }
-          events.push({ method: 'continuation/resumedCheckpoint', params: {
+          if (!(parent.evidenceInputSha256s ?? []).every(input => proof.inputSha256s.includes(input))) {
+            return { status: 'rejected', error: 'The resumed thread no longer contains the authorized evidence' };
+          }
+          events.push({ method: active ? 'continuation/verifiedCheckpoint' : 'continuation/resumedCheckpoint', params: {
             threadId: proof.threadId, turnId: proof.turnId, seedInputSha256,
           } });
         }
-        const reply = await connection.run(request, events, parent, { onAccepted: recordAccepted,
-          allowUnmeteredCompletion: true });
+        const reply = await measure('model_turn', () => connection.run(request, events, parent, { onAccepted: recordAccepted,
+          allowUnmeteredCompletion: true }));
         const completed = finalize({ ...reply, usage_source: 'codex_normalized' });
         latest.set(reply.threadId, id);
         return completed;
@@ -183,25 +205,30 @@ export async function openCoordinatorSession(outputDir, {
       await writeFile(trace, '', { encoding: 'utf8', flag: 'wx' });
     }
 
-    const { prefix, suffix, schema, scope, prior_key: suppliedPrior, prior_hint: priorHint, replay_only: replayOnly } = request;
+    const { prefix, suffix, schema, scope, prior_key: suppliedPrior, prior_hint: priorHint, replay_only: replayOnly,
+      evidence_append: appendedEvidence } = request;
     if (Array.isArray(request) || Object.keys(request).some(key => !FIELDS.has(key)) ||
         typeof prefix !== 'string' || !prefix || typeof suffix !== 'string' || !suffix ||
         !schema || typeof schema !== 'object' || Array.isArray(schema) ||
         typeof scope !== 'string' || !scope.trim() || Buffer.byteLength(scope) > 1024 ||
         (suppliedPrior != null && (typeof suppliedPrior !== 'string' || !ID.test(suppliedPrior))) ||
         (priorHint !== undefined && (!journal || suppliedPrior != null || typeof priorHint !== 'string' || !ID.test(priorHint))) ||
+        (appendedEvidence !== undefined && (!journal || typeof appendedEvidence !== 'string' || !appendedEvidence ||
+          suppliedPrior == null)) ||
         (replayOnly !== undefined && (!journal || typeof replayOnly !== 'boolean'))) {
       return finish('Invalid coordinator request');
     }
     const schemaText = JSON.stringify(schema);
-    if (Buffer.byteLength(prefix) + Buffer.byteLength(suffix) > 300_000 || Buffer.byteLength(schemaText) > 64_000) {
+    const wireSuffix = appendedEvidence === undefined ? suffix :
+      'New authorized evidence (JSON string):\n' + JSON.stringify(appendedEvidence) + '\n\nCurrent request:\n' + suffix;
+    if (Buffer.byteLength(prefix) + Buffer.byteLength(wireSuffix) > 300_000 || Buffer.byteLength(schemaText) > 64_000) {
       return finish('Coordinator request exceeds size limit');
     }
 
     const schemaSha256 = hash(schemaText);
     const evidenceSha256 = hash(prefix);
     const scopeSha256 = hash(scope);
-    const userHash = prior => hash(prior == null ? prefix + suffix : suffix);
+    const userHash = prior => hash(prior == null ? prefix + wireSuffix : wireSuffix);
     const claim = journal?.claim({ id, scope: scopeSha256, explicitPrior: suppliedPrior, priorHint, replayOnly,
       identify: prior => JSON.stringify([model, effort, scopeSha256, evidenceSha256, schemaSha256, prior, userHash(prior)]) });
     const priorKey = claim?.record ? claim.record.prior : suppliedPrior ?? null;
@@ -210,8 +237,9 @@ export async function openCoordinatorSession(outputDir, {
     const traceRequest = { method: 'continuation/request', params: {
       id, mode, model, effort, previous: priorKey ?? undefined,
       prefixSha256: hash(wirePrefix), evidenceSha256, schemaSha256, scopeSha256,
+      ...(appendedEvidence === undefined ? {} : { appendedEvidenceSha256: hash(appendedEvidence) }),
       prefixBytes: Buffer.byteLength(wirePrefix), userSha256: userHash(priorKey),
-      userBytes: Buffer.byteLength(wirePrefix + suffix),
+      userBytes: Buffer.byteLength(wirePrefix + wireSuffix),
     } };
     if (journal) {
       replay = claim.status !== 'claimed' || claim.existing;
@@ -228,7 +256,7 @@ export async function openCoordinatorSession(outputDir, {
       }
       await appendFile(trace, line(traceRequest), 'utf8');
       Object.assign(result, { mode, previous: priorKey ?? undefined });
-      const receipt = await durableReceipt(claim.record, { mode, prefix: wirePrefix, suffix, model, effort, schema },
+      const receipt = await durableReceipt(claim.record, { mode, prefix: wirePrefix, suffix: wireSuffix, model, effort, schema },
         traceRequest.params, events, replayOnly);
       if (receipt.status === 'completed') {
         Object.assign(result, receipt.value);

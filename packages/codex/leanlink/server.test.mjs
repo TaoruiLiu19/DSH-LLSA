@@ -2,12 +2,14 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { Archive } from './store.mjs';
+import { findTool, invoke, listTools } from './tools.mjs';
 
 const server = fileURLToPath(new URL('./server.mjs', import.meta.url));
 const key = {workspace: 'release-check', run: 'run-a'};
@@ -19,10 +21,29 @@ async function testHome(t) {
   return home;
 }
 
-function connect(t, home, pinnedWorkspace) {
+test('workspace omission is allowed only for a pinned artifact stage', async t => {
+  const home = await testHome(t);
+  const unpinned = new Archive(home);
+  try {
+  const definition = findTool('leanlink_stage_artifact');
+  assert.ok(definition.inputSchema.required.includes('workspace'));
+  assert.equal(listTools(unpinned).some(tool => tool.name === definition.name), false);
+  assert.ok(listTools({artifactsEnabled: true}).find(tool => tool.name === definition.name).inputSchema.required.includes('workspace'));
+  const args = { run: 'run-a', inputVersion: 1, step: 'note', opId: 'stage', text: 'hello' };
+  assert.throws(() => invoke(unpinned, definition, args), { code: 'INVALID_ARGUMENT', message: 'Missing argument: workspace' });
+  assert.equal(Object.hasOwn(args, 'workspace'), false);
+  assert.ok(definition.inputSchema.required.includes('workspace'));
+  } finally {
+    unpinned.close();
+  }
+});
+
+function connect(t, home, pinnedWorkspace, artifactRoot) {
   const env = {...process.env, CODEX_LEANLINK_HOME: home};
   delete env.CODEX_LEANLINK_WORKSPACE;
+  delete env.CODEX_LEANLINK_ARTIFACT_ROOT;
   if (pinnedWorkspace !== undefined) env.CODEX_LEANLINK_WORKSPACE = pinnedWorkspace;
+  if (artifactRoot !== undefined) env.CODEX_LEANLINK_ARTIFACT_ROOT = artifactRoot;
   const child = spawn(process.execPath, [server], {env, windowsHide: true, stdio: ['pipe', 'pipe', 'pipe']});
   const lines = createInterface({input: child.stdout, crlfDelay: Infinity});
   const iterator = lines[Symbol.asyncIterator]();
@@ -53,8 +74,8 @@ function connect(t, home, pinnedWorkspace) {
     assert.equal(reply.id, id);
     return reply;
   }
-  async function ready(version = initialize.protocolVersion) {
-    const {result} = await rpc('initialize', {...initialize, protocolVersion: version});
+  async function ready(version = initialize.protocolVersion, capabilities = {}) {
+    const {result} = await rpc('initialize', {...initialize, protocolVersion: version, capabilities});
     assert.ok(result?.capabilities.tools);
     send('{"jsonrpc":"2.0","method":"notifications/initialized"}\n');
     return result.protocolVersion;
@@ -76,6 +97,176 @@ function connect(t, home, pinnedWorkspace) {
   return {ready, rpc, send, next, call, close};
 }
 
+test('MCP staging uses the pinned workspace only when it is omitted', {timeout: 15_000}, async t => {
+  const home = await testHome(t);
+  const output = await testHome(t);
+  const client = connect(t, home, key.workspace, output);
+  try {
+  await client.ready();
+  const { result: listing } = await client.rpc('tools/list', {});
+  const stage = listing.tools.find(tool => tool.name === 'leanlink_stage_artifact');
+  assert.ok(stage);
+  assert.equal(stage.inputSchema.required.includes('workspace'), false);
+  assert.ok(stage.inputSchema.required.includes('run'));
+  assert.ok(listing.tools.find(tool => tool.name === 'leanlink_review_bundle').inputSchema.required.includes('workspace'));
+  await client.call('submit', {opId: 'input', expectedVersion: 0, text: 'Write a note'});
+  await client.call('plan_artifacts', {inputVersion: 1, opId: 'plan', outputs: [{step: 'note', path: 'note.md'}]});
+  const args = {run: key.run, inputVersion: 1, step: 'note', opId: 'stage', text: 'hello'};
+  async function raw(extra) {
+    const {result, error} = await client.rpc('tools/call', {name: 'leanlink_stage_artifact', arguments: extra});
+    assert.equal(error, undefined);
+    return {data: JSON.parse(result.content[0].text), failed: Boolean(result.isError)};
+  }
+  const staged = await raw(args);
+  assert.equal(staged.failed, false);
+  assert.equal(staged.data.status, 'staged');
+  assert.equal(Object.hasOwn(args, 'workspace'), false);
+  assert.deepEqual(await raw({...args, workspace: key.workspace}), staged);
+  for (const [workspace, code] of [['another', 'SCOPE_MISMATCH'], [null, 'INVALID_ARGUMENT'], ['', 'INVALID_ARGUMENT']]) {
+    const value = await raw({...args, workspace});
+    assert.equal(value.failed, true);
+    assert.equal(value.data.code, code);
+  }
+  const wrongRun = await raw({...args, run: 'another', opId: 'other'});
+  assert.equal(wrongRun.failed, true);
+  assert.equal(wrongRun.data.code, 'NOT_FOUND');
+  const wrongVersion = await raw({...args, inputVersion: 2, opId: 'other'});
+  assert.equal(wrongVersion.failed, true);
+  assert.equal(wrongVersion.data.code, 'STALE_INPUT');
+  const saved = await client.call('read', {ref: staged.data.ref});
+  assert.equal(saved.text, args.text);
+  } finally {
+    await client.close();
+  }
+});
+
+test('declared outputs are staged through MCP and delivered only after a current batch review', {timeout: 15_000}, async t => {
+  const home = await testHome(t);
+  const output = await testHome(t);
+  const client = connect(t, home, key.workspace, output);
+  await client.ready();
+  const { result } = await client.rpc('tools/list', {});
+  assert.ok(result.tools.some(tool => tool.name === 'leanlink_deliver_artifacts'));
+  await client.call('submit', {opId: 'input', expectedVersion: 0, text: 'Create a note and evidence record'});
+  const plan = {inputVersion: 1, opId: 'plan', outputs: [
+    {step: 'note', path: 'note.md', checks: {headings: ['Findings']}},
+    {step: 'evidence', path: 'support/evidence.json', checks: {jsonRequiredKeys: ['source']}},
+  ]};
+  await client.call('plan_artifacts', plan);
+  const noteText = '## Findings\n\nOriginal verified text.\n';
+  const evidenceText = '{"source":"record 18"}\n';
+  const note = await client.call('stage_artifact', {inputVersion: 1, opId: 'note', step: 'note', text: noteText});
+  const evidence = await client.call('stage_artifact', {inputVersion: 1, opId: 'evidence', step: 'evidence', text: evidenceText});
+  const state = await client.call('artifact_status', {inputVersion: 1});
+  assert.deepEqual(state.steps.map(step => step.status), ['staged', 'staged']);
+  assert.doesNotMatch(JSON.stringify(state), /Original verified text/);
+  await assert.rejects(readFile(join(output, 'note.md')), {code: 'ENOENT'});
+  const saved = await client.call('read', {ref: note.ref});
+  assert.equal(saved.text, noteText);
+  await client.call('review', {opId: 'legacy-review', ref: note.ref, decision: 'accepted', reason: 'checked'}, 'INVALID_TARGET');
+  await client.call('review_artifacts', {inputVersion: 1, opId: 'review', reviews: [note, evidence].map(({ref}) => ({
+    ref, decision: 'accepted', reason: 'Checked declared structure and content',
+  }))});
+  const receipt = await client.call('deliver_artifacts', {inputVersion: 1, opId: 'deliver'});
+  assert.equal(receipt.status, 'delivered');
+  assert.equal(receipt.receipts.length, 2);
+  for (const file of receipt.receipts) {
+    const body = await readFile(join(output, file.path));
+    assert.equal(file.sha256, createHash('sha256').update(body).digest('hex'));
+    assert.equal(body.toString('utf8'), file.step === 'note' ? noteText : evidenceText);
+  }
+  assert.deepEqual(await client.call('deliver_artifacts', {inputVersion: 1, opId: 'deliver'}), receipt);
+  await client.close();
+});
+
+test('artifact-run setup is advertised and replayable through MCP', {timeout: 15_000}, async t => {
+  const client = connect(t, await testHome(t), key.workspace, await testHome(t));
+  await client.ready();
+  const { result } = await client.rpc('tools/list', {});
+  assert.ok(result.tools.some(tool => tool.name === 'leanlink_begin_artifact_run'));
+  const request = { opId: 'begin', expectedVersion: 0, text: '原始题面\r\n',
+    outputs: [{ step: 'draft', path: 'draft.md', checks: { headings: ['结论'] } }] };
+  const began = await client.call('begin_artifact_run', request);
+  assert.equal(began.status, 'planned');
+  assert.equal(began.inputVersion, 1);
+  assert.deepEqual(await client.call('begin_artifact_run', request), began);
+  const saved = await client.call('read', { ref: began.inputRef });
+  assert.equal(saved.text, request.text);
+  const staging = await client.call('stage_artifact', { opId: 'stage', inputVersion: began.inputVersion,
+    step: 'draft', text: '## 结论\n文稿\n' });
+  assert.equal(staging.status, 'staged');
+  await client.close();
+});
+
+test('review bundles project current evidence and local patches supersede the reviewed hash', {timeout: 15_000}, async t => {
+  const client = connect(t, await testHome(t), key.workspace, await testHome(t));
+  await client.ready();
+  await client.call('submit', {opId: 'input', expectedVersion: 0, text: 'Produce two documents'});
+  const inputVersion = 1;
+  await client.call('plan_artifacts', {inputVersion, opId: 'plan', outputs: [
+    {step: 'a', path: 'a.md', checks: {headings: ['主题']}}, {step: 'b', path: 'b.md'},
+  ]});
+  const original = '## 主题\r\n待补充🙂\r\n## 其余\r\n确认保留\r\n';
+  const a = await client.call('stage_artifact', {inputVersion, opId: 'a', step: 'a', text: original, summary: '待核对'});
+  const b = await client.call('stage_artifact', {inputVersion, opId: 'b', step: 'b', text: '## Source\nReference\n'});
+  const selections = [{ref: a.ref, sections: ['主题']}, {ref: b.ref, sections: ['Source']}];
+  const snapshot = await client.call('review_bundle', {inputVersion, selections, maxBytes: 256});
+  assert.equal(snapshot.items[0].sha256, a.sha256);
+  assert.deepEqual(snapshot.steps.map(step => step.status), ['staged', 'staged']);
+  assert.equal(snapshot.items[0].sections[0].text, '## 主题\r\n待补充🙂\r\n');
+  assert.doesNotMatch(JSON.stringify(snapshot.items), /确认保留/);
+  const oldRange = await client.call('review_bundle', {inputVersion, selections: [{ref: a.ref, range: {bytes: 3}}]});
+  assert.equal(oldRange.items[0].range.text, '## ');
+  const directRange = await client.call('read', {ref: a.ref, bytes: 3});
+  assert.equal(directRange.text, '## ');
+  assert.equal(directRange.readToken, oldRange.items[0].range.readToken);
+
+  const patch = {inputVersion, opId: 'patch', baseRef: a.ref, sha256: a.sha256,
+    edits: [{before: '待补充', after: '已补充'}]};
+  await client.call('patch_artifact', {...patch, opId: 'wrong-hash', sha256: b.sha256}, 'ARTIFACT_PATCH_STALE');
+  const revised = await client.call('patch_artifact', patch);
+  assert.deepEqual(await client.call('patch_artifact', patch), revised);
+  assert.notEqual(revised.sha256, a.sha256);
+  const sameRange = await client.call('review_bundle', {inputVersion, selections: [{
+    step: 'a', priorRef: a.ref, priorReadToken: directRange.readToken, range: {bytes: 3},
+  }], maxBytes: 1});
+  assert.equal(sameRange.items[0].range.status, 'unchanged');
+  assert.equal(sameRange.items[0].range.priorRef, a.ref);
+  assert.equal(sameRange.evidenceBytes, 0);
+  await client.call('patch_artifact', {...patch, opId: 'stale'}, 'ARTIFACT_PATCH_STALE');
+  await client.call('review_bundle', {inputVersion, selections}, 'INVALID_TARGET');
+  assert.equal((await client.call('read', {ref: a.ref})).text, original);
+  const newest = await client.call('review_bundle', {inputVersion, selections: [{step: 'a', priorRef: a.ref, sections: ['主题', '其余']}]});
+  assert.equal(newest.items[0].sections[0].text, '## 主题\r\n已补充🙂\r\n');
+  assert.equal(newest.items[0].sections[1].status, 'unchanged');
+  assert.equal(newest.items[0].sections[1].priorRef, a.ref);
+  assert.equal(Object.hasOwn(newest.items[0].sections[1], 'text'), false);
+  assert.equal(newest.items[0].ref, revised.ref);
+  assert.equal(newest.steps[0].summary, null);
+  const status = await client.call('review_bundle', {inputVersion, selections: []});
+  assert.equal(status.steps[0].ref, revised.ref);
+  assert.equal(status.evidenceBytes, 0);
+  assert.deepEqual(status.items, []);
+  await client.call('review_bundle', {inputVersion, selections: [{step: 'a', priorRef: b.ref, sections: ['其余']}]}, 'INVALID_TARGET');
+  const mixed = await client.call('review_bundle', {inputVersion, selections: [
+    {step: 'a', range: {bytes: 16}}, {ref: b.ref, sections: ['Source']},
+  ], maxBytes: 256});
+  const page = await client.call('read', {ref: revised.ref, bytes: 16});
+  assert.equal(mixed.items[0].sha256, revised.sha256);
+  assert.equal(mixed.items[0].range.text, page.text);
+  assert.equal(mixed.items[0].range.nextStart, page.nextStart);
+  assert.equal(mixed.items[1].sections[0].text, '## Source\nReference\n');
+  await client.call('review_bundle', {inputVersion, selections: [{step: 'a', range: {start: 4, bytes: 16}}]}, 'INVALID_CURSOR');
+  await client.call('review_bundle', {inputVersion, selections: [{ref: a.ref, range: {bytes: 16}}]}, 'INVALID_TARGET');
+
+  const approval = {inputVersion, opId: 'final', reviews: [revised, b].map(({ref}) => ({ref, decision: 'accepted', reason: 'Evidence checked'}))};
+  const delivery = await client.call('finalize_artifacts', approval);
+  assert.equal(delivery.status, 'delivered');
+  assert.equal(delivery.receipts.length, 2);
+  assert.deepEqual(await client.call('finalize_artifacts', approval), delivery);
+  await client.close();
+});
+
 test('negotiates MCP lifecycle and distinguishes protocol and tool errors', {timeout: 15_000}, async t => {
   const client = connect(t, await testHome(t));
   assert.deepEqual((await client.rpc('ping', {}, 'health')).result, {});
@@ -86,7 +277,12 @@ test('negotiates MCP lifecycle and distinguishes protocol and tool errors', {tim
   assert.equal(await client.ready('unsupported-future-version'), '2025-11-25');
   const {result} = await client.rpc('tools/list', {});
   assert.deepEqual(result.tools.map(tool => tool.name),
-    ['leanlink_submit', 'leanlink_checkpoint', 'leanlink_review', 'leanlink_lookup', 'leanlink_read']);
+    ['leanlink_submit', 'leanlink_checkpoint', 'leanlink_review', 'leanlink_lookup', 'leanlink_read',
+      'leanlink_review_results', 'leanlink_choose_team', 'leanlink_consult']);
+  await client.call('consult', { text: 'short', branches: [{step: 'a', brief: 'check'}] }, 'INVALID_ARGUMENT');
+  await client.call('consult', { inputVersion: 1, branches: [{step: 'a', brief: 'x'}, {step: 'b', brief: 'y'}] }, 'NOT_FOUND');
+  const unsupported = await client.rpc('tools/call', {name: 'leanlink_choose_team'});
+  assert.deepEqual(JSON.parse(unsupported.result.content[0].text), {status: 'unavailable'});
   assert.equal((await client.rpc('tools/call', {name: 'missing'})).error.code, -32602);
   assert.equal((await client.rpc('tools/call', {name: 'leanlink_submit', arguments: []})).error.code, -32602);
   assert.equal((await client.rpc('resources/list')).error.code, -32601);
@@ -94,6 +290,39 @@ test('negotiates MCP lifecycle and distinguishes protocol and tool errors', {tim
   await client.call('submit', {expectedVersion: 0}, 'INVALID_ARGUMENT');
   await client.call('submit', {expectedVersion: 0, opId: 'a', path: 'C:/secret', text: 'ok'}, 'INVALID_ARGUMENT');
   await client.call('submit', {expectedVersion: 0, opId: 'a', text: '\ud800'}, 'INVALID_ARGUMENT');
+  await client.close();
+});
+
+test('elicits the native form and returns only the submitted selections', {timeout: 15_000}, async t => {
+  const client = connect(t, await testHome(t));
+  await client.ready(initialize.protocolVersion, {elicitation: {form: {}}});
+  const method = 'tools/call';
+  const params = {name: 'leanlink_choose_team', arguments: {firstEffort: 'high'}};
+  function send(message) { client.send(JSON.stringify({jsonrpc: '2.0', ...message}) + '\n'); }
+  send({id: 'form', method, params});
+  const form = await client.next();
+  assert.equal(form.method, 'elicitation/create');
+  assert.equal(form.params.mode, 'form');
+  const fields = form.params.requestedSchema.properties;
+  assert.deepEqual(Object.keys(fields), ['firstModel', 'firstEffort', 'secondModel', 'secondEffort']);
+  assert.equal(fields.firstModel.default, 'gpt-6.2-sol');
+  assert.equal(fields.firstEffort.default, 'high');
+  assert.equal(fields.secondModel.default, 'gpt-6.1-terra');
+  assert.equal(fields.secondEffort.default, 'medium');
+  await client.rpc('ping', {});
+  send({id: form.id, result: {action: 'accept', content: {
+    firstModel: 'gpt-6.2-astra', firstEffort: 'medium', secondModel: 'gpt-6.1-terra', secondEffort: 'low',
+  }}});
+  const result = await client.next();
+  assert.equal(result.id, 'form');
+  assert.deepEqual(result.result.structuredContent, {
+    status: 'selected', models: ['gpt-6.2-astra', 'gpt-6.1-terra'], efforts: ['medium', 'low'],
+  });
+
+  send({id: 'cancel-form', method, params});
+  const another = await client.next();
+  send({id: another.id, result: {action: 'cancel'}});
+  assert.deepEqual((await client.next()).result.structuredContent, {status: 'cancelled'});
   await client.close();
 });
 

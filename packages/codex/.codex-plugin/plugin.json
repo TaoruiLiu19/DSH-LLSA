@@ -10,6 +10,11 @@
   "interface": {
     "displayName": "LeanLink for Codex",
     "shortDescription": "Compact agent handoffs with replayable evidence.",
-    "category": "Developer Tools"
+    "category": "Developer Tools",
+    "defaultPrompt": [
+      "请用 $leanlink-codex:leanlink 轻量复核，只用主 Agent，核对后一次留档。",
+      "配置团队",
+      "请用 $leanlink-codex:leanlink 查最近工单，只显示编号和版本。若缺少工作区 ID，请先问我。"
+    ]
   }
 }

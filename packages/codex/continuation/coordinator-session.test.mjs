@@ -159,7 +159,7 @@ test('rejects nonportable filenames and never overwrites a request trace', async
 async function durableFixture(t) {
   const temp = resolve(tmpdir());
   const directory = await mkdtemp(join(temp, 'leanlink-durable-'));
-  const state = { runs: [], reads: [], resumes: [], turns: new Map(), omittedSeed: false };
+  const state = { runs: [], reads: [], resumes: [], activeChecks: [], turns: new Map(), omittedSeed: false, omittedInput: null };
   let session;
   t.after(async () => {
     await session?.close();
@@ -186,7 +186,8 @@ async function durableFixture(t) {
           state.turns.set(turnId, { ...accepted, status: request.suffix });
           throw new Error('Transport closed');
         }
-        if (request.suffix === 'Lost reply' || request.suffix === 'No accepted ID') {
+        if (request.suffix === 'Lost reply' || request.suffix.endsWith('\nCurrent request:\nLost reply') ||
+            request.suffix === 'No accepted ID') {
           throw new Error('Transport closed');
         }
         if (request.suffix === 'Contradictory reply') {
@@ -207,13 +208,133 @@ async function durableFixture(t) {
         assert.equal(parent.outputSha256, state.turns.get(parent.turnId).outputSha256);
         state.resumes.push(parent.turnId);
         return { ...parent, inputSha256s: state.omittedSeed ? [] : state.runs
-          .filter(call => call.threadId === parent.threadId).map(call => hash(call.prefix + call.suffix)) };
+          .filter(call => call.threadId === parent.threadId).map(call => hash(call.prefix + call.suffix))
+          .filter(input => input !== state.omittedInput) };
+      },
+      async verifyActiveCheckpoint(parent, options) {
+        assert.equal(options.readInputs, true);
+        assert.equal(parent.outputSha256, state.turns.get(parent.turnId).outputSha256);
+        state.activeChecks.push(parent.turnId);
+        return { ...parent, inputSha256s: state.omittedSeed ? [] : state.runs
+          .filter(call => call.threadId === parent.threadId).map(call => hash(call.prefix + call.suffix))
+          .filter(input => input !== state.omittedInput) };
       },
     }) });
     return session;
   }
   return { state, directory, restart };
 }
+
+test('durable dynamic evidence binds the exact input and survives restart', async t => {
+  const { state, directory, restart } = await durableFixture(t);
+  let session = await restart();
+  const initial = await session.submit(first);
+  const dynamic = { ...next, id: 'with-evidence', evidence_append: 'A newly approved invoice: 42' };
+  const added = await session.submit(dynamic);
+  assert.equal(added.status, 'completed');
+  assert.deepEqual(state.activeChecks, [initial.turnId]);
+  assert.deepEqual(state.resumes, []);
+  assert.equal(added.threadId, initial.threadId);
+  assert.equal(added.appendedEvidenceSha256, hash(dynamic.evidence_append));
+  assert.deepEqual(added.evidenceInputSha256s, [added.inputSha256]);
+  assert.match(state.runs[1].suffix, /A newly approved invoice: 42/);
+  const trace = await records(join(directory, 'with-evidence.jsonl'));
+  assert.equal(trace[0].params.appendedEvidenceSha256, hash(dynamic.evidence_append));
+  const timings = trace.filter(event => event.method === 'continuation/stageTiming').map(event => event.params);
+  assert.deepEqual(timings.map(entry => entry.stage), ['connect', 'read_checkpoint', 'model_turn']);
+  assert.ok(timings.every(entry => Number.isSafeInteger(entry.elapsedMs) && entry.elapsedMs >= 0 && entry.succeeded));
+  session = await restart();
+  const replay = await session.submit({ ...dynamic, replay_only: true });
+  assert.equal(replay.status, 'completed');
+  assert.equal(replay.replayed, true);
+  assert.equal(state.runs.length, 2);
+  const conflict = await session.submit({ ...dynamic, evidence_append: 'Different evidence' });
+  assert.equal(conflict.status, 'rejected');
+  assert.equal(state.runs.length, 2);
+  const followup = await session.submit({ ...next, id: 'after-evidence', prior_key: dynamic.id });
+  assert.equal(followup.status, 'completed');
+  assert.deepEqual(state.resumes, [added.turnId]);
+  assert.equal(followup.threadId, initial.threadId);
+  assert.equal(state.runs[2].suffix, next.suffix);
+  assert.deepEqual(followup.evidenceInputSha256s, [added.inputSha256]);
+});
+
+test('refuses continuation when previously appended evidence is absent from history', async t => {
+  const { state, restart } = await durableFixture(t);
+  let session = await restart();
+  await session.submit(first);
+  const added = await session.submit({ ...next, id: 'with-evidence', evidence_append: 'approved new data' });
+  state.omittedInput = added.inputSha256;
+  session = await restart();
+  const result = await session.submit({ ...next, id: 'after-evidence', prior_key: 'with-evidence' });
+  assert.equal(result.status, 'rejected');
+  assert.match(result.error, /authorized evidence/);
+  assert.equal(state.runs.length, 2);
+});
+
+test('active thread cannot continue after its seed or appended evidence vanishes', async t => {
+  for (const omission of ['seed', 'append']) {
+    const { state, restart } = await durableFixture(t);
+    const session = await restart();
+    await session.submit(first);
+    const added = await session.submit({ ...next, id: 'added', evidence_append: 'authorized update' });
+    if (omission === 'seed') state.omittedSeed = true;
+    else state.omittedInput = added.inputSha256;
+    const result = await session.submit({ ...next, id: 'after', prior_key: 'added' });
+    assert.equal(result.status, 'rejected');
+    assert.match(result.error, omission === 'seed' ? /original evidence/ : /authorized evidence/);
+    assert.equal(state.runs.length, 2);
+    assert.equal(state.resumes.length, 0);
+    assert.equal(state.activeChecks.length, 2);
+  }
+});
+
+test('every appended evidence turn remains required after a later append and restart', async t => {
+  const { state, restart } = await durableFixture(t);
+  let session = await restart();
+  await session.submit(first);
+  const firstAppend = await session.submit({
+    ...next, id: 'append-one', evidence_append: 'First authorized update',
+  });
+  const secondAppend = await session.submit({
+    ...next, id: 'append-two', prior_key: 'append-one', evidence_append: 'Second authorized update',
+  });
+  assert.equal(secondAppend.status, 'completed');
+  assert.deepEqual(secondAppend.evidenceInputSha256s, [firstAppend.inputSha256, secondAppend.inputSha256]);
+  session = await restart();
+  state.omittedInput = firstAppend.inputSha256;
+  const result = await session.submit({ ...next, id: 'followup', prior_key: 'append-two' });
+  assert.equal(result.status, 'rejected');
+  assert.match(result.error, /authorized evidence/);
+  assert.equal(state.runs.length, 3);
+});
+
+test('requires a durable prior for newly appended evidence', async t => {
+  const { session, calls } = await makeSession(t);
+  assert.equal((await session.submit({ ...first, evidence_append: 'data' })).status, 'rejected');
+  assert.equal(calls.length, 0);
+  const { state, restart } = await durableFixture(t);
+  const durable = await restart();
+  assert.equal((await durable.submit({ ...first, evidence_append: 'data' })).status, 'rejected');
+  assert.equal(state.runs.length, 0);
+});
+
+test('recovers a lost reply to an appended-evidence turn without sending it twice', async t => {
+  const { state, restart } = await durableFixture(t);
+  let session = await restart();
+  await session.submit(first);
+  const dynamic = { ...next, id: 'lost-evidence', suffix: 'Lost reply', evidence_append: 'approved data' };
+  assert.equal((await session.submit(dynamic)).status, 'pending');
+  session = await restart();
+  const recovered = await session.submit({ ...dynamic, replay_only: true });
+  assert.equal(recovered.status, 'completed');
+  assert.equal(recovered.appendedEvidenceSha256, hash(dynamic.evidence_append));
+  assert.deepEqual(recovered.evidenceInputSha256s, [recovered.inputSha256]);
+  assert.equal(state.runs.length, 2);
+  const followup = await session.submit({ ...next, id: 'after-recovery', prior_key: dynamic.id });
+  assert.equal(followup.status, 'completed');
+  assert.equal(state.runs.length, 3);
+});
 
 test('a different configured model cannot inherit the earlier model’s thread', async t => {
   const { state, restart } = await durableFixture(t);

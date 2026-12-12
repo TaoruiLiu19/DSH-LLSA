@@ -1,0 +1,167 @@
+import { spawn } from 'node:child_process';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+import { setTimeout as delay } from 'node:timers/promises';
+import { isEffortLevel } from '../leanlink/team.mjs';
+import { connect } from './app-server.mjs';
+import { temporaryTextProfile } from './text-profile.mjs';
+
+const schema = {
+  type: 'object', properties: { answer: { type: 'string' } },
+  required: ['answer'], additionalProperties: false,
+};
+const developerInstructions = 'Review only the supplied brief. Never use tools or delegate. ' +
+  'Return JSON with one string field "answer". Within it follow the brief’s requested language and format. ' +
+  'Otherwise give a concise conclusion and checkable evidence, preferably within 500 characters.';
+const disabled = [
+  'apps', 'plugins', 'hooks', 'shell_snapshot', 'multi_agent', 'multi_agent_v2',
+  'code_mode.enabled', 'code_mode_only', 'unified_exec', 'computer_use', 'image_generation',
+  'tool_suggest', 'sleep_tool', 'skill_mcp_dependency_install',
+].flatMap(key => ['-c', `features.${key}=false`]);
+
+// Keep the local Codex sign-in, OS runtime and network settings. Do not propagate
+// parent session IDs, application secrets, plugin settings or runtime preload flags.
+const inherited = /^(?:PATH|PATHEXT|SYSTEMROOT|WINDIR|COMSPEC|HOME|USERPROFILE|APPDATA|LOCALAPPDATA|HOMEDRIVE|HOMEPATH|TEMP|TMP|TMPDIR|LANG|LC_\w+|CODEX_HOME|XDG_CONFIG_HOME|HTTPS?_PROXY|NO_PROXY|SSL_CERT_FILE|SSL_CERT_DIR)$/iu;
+
+function usable(usage) {
+  return usage && usage.input_tokens + usage.output_tokens > 0 &&
+    (usage.cache_write_input_tokens == null ||
+      usage.cache_write_input_tokens <= usage.input_tokens - usage.cached_input_tokens);
+}
+
+const safeId = id => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,128}$/u.test(id);
+
+/** One fresh server, one ephemeral thread and at most one inference request per reviewer. */
+export async function reviewOnce({ brief, model, effort, signal }, {
+  spawnProcess = spawn, timeout, contract, onAccepted, onCompleted,
+} = {}) {
+  const events = [];
+  let cwd, bridge, usage, profile, accepted, completed = false, streamed = false;
+  let phase = 'Invalid review request';
+  // Leave room for slow local admission before the 80s idle timer starts.
+  // Progress never extends the absolute bound. Explicit caller limits also
+  // cover setup and cleanup, including configurations with short deadlines.
+  const deadline = AbortSignal.timeout(timeout ?? 110_000);
+  const stop = signal ? AbortSignal.any([signal, deadline]) : deadline;
+  async function run() {
+    if (typeof brief !== 'string' || !brief.trim() || Buffer.byteLength(brief) > 32768 ||
+        typeof model !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/u.test(model) ||
+        !isEffortLevel(effort)) throw new Error(phase);
+    stop.throwIfAborted();
+    phase = 'Could not initialize local Codex review';
+    if (spawnProcess===spawn) profile=await temporaryTextProfile(model,stop);
+    cwd = await mkdtemp(join(tmpdir(), 'leanlink-review-'));
+    stop.throwIfAborted();
+    const open = () => connect(cwd, {
+      developerInstructions: contract?.instructions ?? developerInstructions, reviewOnly: true,
+      signal: stop, turnTimeout: timeout ?? 80_000, refreshOnProgress: timeout == null,
+      spawnProcess(command, args, options) {
+        const env = Object.fromEntries(Object.entries(options.env).filter(([key]) => inherited.test(key)));
+        return spawnProcess(command, [...args, ...disabled, '-c', 'agents.enabled=false', '-c', 'mcp_servers.node_repl.enabled=false', ...(profile?.args??[])],
+          { ...options, env, signal: stop });
+      },
+    });
+    bridge = open();
+    await bridge.initialize();
+    phase = 'Signed-in Codex ChatGPT account required';
+    // An account/read timeout can outlive the app server's first connection.
+    // Reconnect once on a transport error, within the same overall deadline.
+    // Neither a confirmed wrong identity nor a paid turn can enter this loop.
+    let account;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      stop.throwIfAborted();
+      try {
+        account = await bridge.checkWorkspaceAccount();
+        if (account != null || attempt > 0) break;
+      } catch (cause) {
+        if (attempt === 2) throw cause;
+        if (attempt === 1) {
+          await bridge.close();
+          bridge = undefined;
+          await delay(1200, undefined, {signal:stop});
+          bridge = open();
+          await bridge.initialize();
+          continue;
+        }
+      }
+      await delay(350, undefined, {signal:stop});
+    }
+    stop.throwIfAborted();
+    if (account !== 'chatgpt') throw new Error(phase);
+    phase = 'Codex review failed or could not be verified';
+    const result = await bridge.run({ mode: 'inline', prefix: '', suffix: brief, model, effort, schema: contract?.schema ?? schema },
+      events, undefined, { onAccepted: info => {
+        accepted = info;
+        return onAccepted?.(info);
+      } });
+    completed = true;
+    streamed = result.streamed === true;
+    phase = 'Missing or inconsistent Codex review usage';
+    if (!usable(result.usage) || !isDeepStrictEqual(result.usage, result.thread_total_usage)) throw new Error(phase);
+    usage = result.usage;
+    onCompleted?.();
+    stop.throwIfAborted();
+    phase = 'Invalid Codex review answer';
+    const answer = JSON.parse(result.message);
+    if (!contract && (typeof answer?.answer !== 'string' || !answer.answer.trim() || Object.keys(answer).length !== 1))
+      throw new Error(phase);
+    phase = 'Could not close local Codex review';
+    return { text: contract ? result.message : answer.answer, usage, threadId: result.threadId, turnId: result.turnId,
+      ...(contract?.reportProfile ? { profile: profile ? 'compact' : 'standard' } : {}) };
+  }
+
+  async function cleanup() {
+    try { await bridge?.close(); }
+    finally {
+      try { await profile?.close(); }
+      finally { if (cwd) await rm(cwd, { recursive: true, force: true, maxRetries: 3 }); }
+    }
+  }
+
+  try {
+    // Preserve the original failure and any verified counters even if the
+    // already-stopped worker also fails to close its pipes.
+    let cleanupError;
+    const result = await run().finally(() => cleanup().catch(error => { cleanupError = error; }));
+    if (cleanupError) throw cleanupError;
+    // A valid, fully metered answer arrived before the review deadline.
+    // The default deadline crossing during teardown alone cannot undo it.
+    if (timeout != null) stop.throwIfAborted();
+    else signal?.throwIfAborted();
+    return result;
+  } catch (cause) {
+    const started = events.some(event => event.method === 'turn/start');
+    // Never return server errors, local paths, the brief or partial model output to the caller.
+    const kind = cause?.code === 'CODEX_TURN_TIMEOUT' ? 'idle' :
+      cause?.code === 'CODEX_RPC_TIMEOUT' ? 'rpc' : cause?.code === 'CODEX_CLOSE_TIMEOUT' ? 'cleanup' : undefined;
+    const expired = !signal?.aborted && (deadline.aborted || !!kind);
+    if (expired) phase = 'Codex review timed out';
+    else if (stop.aborted) phase = 'Codex review cancelled';
+    const error = new Error(phase);
+    error.started = started;
+    error.accepted = !!accepted;
+    error.reason = expired ? 'deadline' : stop.aborted ? 'cancelled' : 'runtime';
+    const threadId = accepted?.threadId ?? events.find(event => event.method === 'thread/start')?.params?.threadId;
+    if (safeId(threadId)) error.threadId = threadId;
+    if (safeId(accepted?.turnId)) error.turnId = accepted.turnId;
+    error.stage = stop.aborted || expired ? 'stopped' : started ? 'inference' :
+      phase.startsWith('Signed-in') ? 'account' : phase.startsWith('Could not initialize') ? 'startup' :
+      cause?.message === 'Review thread has external tools' ? 'tools' :
+      cause?.message === 'Unexpected review model or permissions' ? 'permissions' : 'preflight';
+    error.setupRetryable = !started && !stop.aborted && ['startup', 'preflight'].includes(error.stage);
+    if (usage) error.usage = usage;
+    else if (started && usable(cause?.usage)) error.usage = cause.usage;
+    if (expired) {
+      const observed = { progress:streamed || !!cause?.observed?.progress, answer:completed || !!cause?.observed?.answer,
+        terminal:completed || !!cause?.observed?.terminal, usage:!!error.usage };
+      error.observed = observed;
+      error.deadlineKind = kind ?? 'overall';
+      error.deadlineStage = completed || kind === 'cleanup' ? 'cleanup' :
+        !started ? 'setup' : !accepted ? 'admission' : !observed.answer ? 'inference' :
+        !observed.terminal ? 'completion' : 'usage';
+    }
+    throw error;
+  }
+}

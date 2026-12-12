@@ -70,6 +70,34 @@ test('durable resume verifies the latest persisted input and completed answer', 
   } finally { await bridge.close(); }
 });
 
+test('an active checkpoint reads history without resuming the thread', async () => {
+  const { bridge, methods } = mockResume({ priorTurns: [
+    { status: 'completed', items: [{ type: 'userMessage', content: [{ type: 'text', text: 'Earlier evidence' }] }] },
+  ] });
+  try {
+    const proof = await bridge.verifyActiveCheckpoint(checkpoint, { readInputs: true });
+    assert.deepEqual(proof.inputSha256s, [checkpoint.inputSha256, hash('Earlier evidence')]);
+    assert.deepEqual(methods, ['thread/turns/list']);
+  } finally { await bridge.close(); }
+});
+
+test('active checkpoint rejects a changed latest turn and stops at compaction', async () => {
+  const stale = mockResume({ turn: 'newer-turn', priorTurns: [{ status: 'completed', items: [] }] });
+  try {
+    await assert.rejects(stale.bridge.verifyActiveCheckpoint(checkpoint, { readInputs: true }), /stored last turn/u);
+    assert.deepEqual(stale.methods, ['thread/turns/list']);
+  } finally { await stale.bridge.close(); }
+  const compacted = mockResume({ priorTurns: [
+    { status: 'completed', items: [{ type: 'contextCompaction' }] },
+    { status: 'completed', items: [{ type: 'userMessage', content: [{ type: 'text', text: 'Earlier evidence' }] }] },
+  ] });
+  try {
+    const proof = await compacted.bridge.verifyActiveCheckpoint(checkpoint, { readInputs: true });
+    assert.deepEqual(proof.inputSha256s, [checkpoint.inputSha256]);
+    assert.deepEqual(compacted.methods, ['thread/turns/list']);
+  } finally { await compacted.bridge.close(); }
+});
+
 test('a transcript before compaction is no longer proof that the seed is visible', async () => {
   const { bridge } = mockResume({ priorTurns: [
     { status: 'completed', items: [{ type: 'contextCompaction' }] },

@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LeanLink · 多智能体指令编辑器</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #20243a;
+      --muted: #565c74;
+      --line: #e0e2ec;
+      --paper: #fff;
+      --canvas: #f4f5fa;
+      --accent: #5343b4;
+      --accent-strong: #433297;
+      --tint: #eeebfc;
+      --error: #a7323c;
+      --preview: #202138;
+      font-family: "Segoe UI", "Microsoft YaHei", "PingFang SC", system-ui, sans-serif;
+    }
+    * { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+    body { margin: 0; background: var(--canvas); color: var(--ink); }
+    button, input, select, textarea { font: inherit; }
+    button { cursor: pointer; }
+    :focus-visible { outline: 3px solid #7060d4; outline-offset: 3px; }
+    .masthead { border-bottom: 1px solid var(--line); background: var(--paper); }
+    .masthead-inner, .shell { max-width: 1344px; margin-inline: auto; padding-inline: 36px; }
+    .masthead-inner { display: flex; align-items: center; gap: 12px; min-height: 67px; }
+    .mark { width: 33px; height: 33px; border-radius: 10px; background: var(--accent); display: grid; place-items: center; }
+    .mark::before { content: ""; width: 15px; height: 9px; border: 2px solid white; border-radius: 8px; box-shadow: -4px 4px 0 -1px #a79aee; transform: rotate(-33deg); }
+    .wordmark { font-weight: 730; font-size: 17px; letter-spacing: -.025em; }
+    .masthead-name { padding-inline-start: 12px; border-inline-start: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+    .shell { padding-block: 29px 56px; }
+    .intro { display: flex; align-items: end; justify-content: space-between; flex-wrap: wrap; gap: 20px; margin-bottom: 23px; }
+    h1, h2, h3, p { margin: 0; }
+    h1 { font-size: clamp(28px, 4vw, 38px); line-height: 1.2; letter-spacing: -.045em; }
+    .intro p { color: var(--muted); margin-top: 9px; font-size: 14px; }
+    .example-control { display: flex; align-items: end; gap: 8px; }
+    .example-control select { min-width: 170px; }
+    .layout { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 22px; align-items: start; }
+    .settings { display: grid; gap: 14px; min-width: 0; }
+    .card { min-width: 0; padding: 19px 21px; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; }
+    h2 { font-size: 17px; line-height: 1.35; letter-spacing: -.015em; }
+    .title-row { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 13px; }
+    .field-grid, .model-fields { display: grid; grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 9px 12px; }
+    .field-stack { display: grid; gap: 11px; }
+    .field { min-width: 0; }
+    .field > label { display: block; font-weight: 620; margin-bottom: 5px; color: #424761; font-size: 12.5px; }
+    input, select, textarea {
+      display: block; width: 100%; min-width: 0; padding: 8px 10px; min-height: 38px;
+      border: 1px solid #d6d9e7; border-radius: 8px; background: #fcfcff; color: var(--ink); font-size: 13px;
+    }
+    select { padding-inline-end: 5px; }
+    textarea { resize: vertical; line-height: 1.5; }
+    input::placeholder, textarea::placeholder { color: #646b85; }
+    input:hover, select:hover, textarea:hover { border-color: #a39bc9; }
+    .hint { margin-top: 8px; color: var(--muted); font-size: 12px; line-height: 1.5; }
+    .hint a, .reference a { color: var(--accent-strong); text-underline-offset: 3px; }
+    .model-custom { grid-column: 1 / -1; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; background: var(--paper); color: var(--ink); border: 1px solid #d6d9e7; border-radius: 8px; padding: 8px 12px; min-height: 38px; font-size: 13px; font-weight: 680; white-space: nowrap; text-decoration: none; }
+    .btn:hover { background: var(--tint); border-color: #bcb3e1; }
+    .btn:disabled, .btn[aria-disabled="true"] { cursor: default; opacity: .56; }
+    .add { background: var(--tint); color: var(--accent-strong); border-color: #e5dff8; }
+    .count { font-size: 13px; font-weight: 600; color: var(--muted); }
+    .team-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px; }
+    .team-list { display: grid; gap: 9px; }
+    .branch { border: 1px solid #e3e3ef; background: #f9f9fd; border-radius: 10px; padding: 10px 12px 12px; }
+    .branch-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin-bottom: 7px; }
+    .branch-header h3 { font-size: 13px; color: var(--accent-strong); }
+    .branch-identity { display: flex; align-items: center; gap: 9px; }
+    .branch-index { display: inline-grid; place-items: center; min-width: 26px; height: 25px; border-radius: 6px; background: var(--tint); color: var(--accent-strong); font-size: 11px; font-weight: 750; font-variant-numeric: tabular-nums; }
+    .remove { min-height: 30px; padding: 3px 7px; background: transparent; color: #5d627d; border: 1px solid transparent; border-radius: 6px; font-size: 12px; }
+    .remove:hover { color: var(--error); background: #fceff1; }
+    .direction { margin-top: 8px; }
+    .empty { padding: 5px 0 9px; color: var(--muted); font-size: 13px; }
+    .preview { position: sticky; top: 20px; min-width: 0; border: 1px solid #2a2b46; border-radius: 15px; background: var(--preview); color: #f5f3ff; overflow: hidden; box-shadow: 0 12px 30px #221b4525; }
+    .preview-header { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 10px; padding: 16px 18px; border-bottom: 1px solid #414260; }
+    .preview-actions { display: flex; flex-wrap: wrap; gap: 7px; }
+    .output { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; padding: 17px 19px 20px; max-height: clamp(222px, calc(100vh - 360px), 530px); overflow: auto; scrollbar-color: #77749c transparent; color: #edeaff; font: 13px/1.65 "Cascadia Mono", "Consolas", "Microsoft YaHei", monospace; }
+    .primary { background: #d8ccff; color: #2b1d59; border-color: #d8ccff; }
+    .primary:hover[href] { background: #eae3ff; }
+    .preview-secondary { color: #ede9ff; background: #343450; border-color: #535474; }
+    .preview-secondary:hover:not(:disabled) { color: #231f3d; }
+    .how-to, .cli, .reference { padding: 11px 18px; border-top: 1px solid #414260; }
+    .how-to { color: #d1cce8; font-size: 12px; line-height: 1.6; }
+    .how-to code { color: #f3edff; overflow-wrap: anywhere; }
+    .cli { display: grid; gap: 6px; padding-block: 12px 14px; }
+    .cli-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; justify-content: space-between; }
+    .cli h3 { font-size: 13px; }
+    .cli p { color: #d1cce8; font-size: 12px; }
+    .cli code { display: block; border-radius: 7px; padding: 9px 10px; background: #17182b; line-height: 1.5; color: #e1d8ff; overflow-wrap: anywhere; font: 12px/1.55 "Cascadia Mono", Consolas, monospace; }
+    .cli-copy { font-size: 12px; min-height: 30px; padding: 4px 8px; color: #ede9ff; background: #343450; border-color: #535474; }
+    .cli-copy:hover:not(:disabled) { color: #231f3d; }
+    .status { padding: 0 18px 10px; color: #dcd3ff; font-size: 12px; }
+    .status:empty { display: none; }
+    .validation { color: #ffd0d2; font-size: 12px; padding: 0 18px 11px; line-height: 1.55; }
+    .validation:empty { display: none; }
+    .reference { margin-top: 12px; border: 0; padding: 0 2px; color: var(--muted); font-size: 12px; line-height: 1.55; }
+    .sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    @media (max-width: 900px) {
+      .masthead-inner, .shell { padding-inline: 24px; }
+      .layout { gap: 14px; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+      .card { padding-inline: 15px; }
+    }
+    @media (max-width: 720px) {
+      .layout { grid-template-columns: minmax(0, 1fr); }
+      .preview { position: static; }
+      .output { max-height: 420px; }
+    }
+    @media (max-width: 410px) {
+      .masthead-inner, .shell { padding-inline: 14px; }
+      .shell { padding-top: 19px; }
+      .intro { gap: 12px; }
+      .field-grid, .model-fields { grid-template-columns: minmax(0, 1fr); }
+    }
+    @media (pointer: coarse) {
+      input, select, textarea { min-height: 44px; font-size: 16px; }
+      .btn, .remove { min-height: 44px; }
+    }
+  </style>
+</head>
+<body>
+  <header class="masthead">
+    <div class="masthead-inner">
+      <span class="mark" aria-hidden="true"></span><span class="wordmark">LeanLink</span>
+      <span class="masthead-name">Codex 多智能体指令编辑器</span>
+    </div>
+  </header>
+
+  <main class="shell">
+    <div class="intro">
+      <div>
+        <h1>配置多智能体任务</h1>
+        <p>为主智能体和各个分支选择模型，把职责写进一条 Codex 指令。</p>
+      </div>
+      <div class="example-control">
+        <div class="field">
+          <label for="example">示范用例</label>
+          <select id="example">
+            <option value="release">LeanLink 发布包验收</option>
+            <option value="review">代码变更评审</option>
+            <option value="debug">故障原因排查</option>
+            <option value="blank">空白配置</option>
+          </select>
+        </div>
+        <button class="btn" type="button" id="load-example">加载用例</button>
+      </div>
+    </div>
+
+    <div class="layout">
+      <div class="settings" id="settings">
+        <section class="card" aria-labelledby="task-heading">
+          <div class="title-row"><h2 id="task-heading">任务说明</h2></div>
+          <div class="field-stack">
+            <div class="field">
+              <label for="objective">任务目标</label>
+              <textarea id="objective" rows="2" placeholder="例如：核对发布包与安装说明并给出验收结论"></textarea>
+            </div>
+            <div class="field">
+              <label for="constraints">执行边界（选填）</label>
+              <input id="constraints" placeholder="例如：只读检查，给出文件路径和证据">
+            </div>
+          </div>
+        </section>
+
+        <section class="card" aria-labelledby="main-heading">
+          <div class="title-row"><h2 id="main-heading">主智能体</h2></div>
+          <div id="main-model-fields"></div>
+          <p class="hint" id="main-model-hint"></p>
+        </section>
+
+        <section class="card" aria-labelledby="team-heading">
+          <div class="title-row">
+            <div class="team-heading"><h2 id="team-heading">子智能体</h2><span class="count" id="team-count" aria-live="polite"></span></div>
+            <button class="btn add" type="button" id="add-branch">＋ 添加分支</button>
+          </div>
+          <p class="empty" id="team-empty" hidden>当前由主智能体单独执行。添加分支即可分配不同的负责方向。</p>
+          <div class="team-list" id="team-list"></div>
+        </section>
+      </div>
+
+      <aside>
+        <section class="preview" aria-labelledby="preview-heading">
+          <div class="preview-header">
+            <h2 id="preview-heading">Codex 指令预览</h2>
+            <div class="preview-actions">
+              <a class="btn primary" id="open-codex" aria-disabled="true">打开 Codex 草稿</a>
+              <button class="btn preview-secondary" type="button" id="copy-prompt">复制指令</button>
+            </div>
+          </div>
+          <pre class="output" id="prompt" tabindex="0" aria-label="生成的 Codex 指令"></pre>
+          <p class="validation" id="validation" role="status"></p>
+          <p class="status" id="status" role="status"></p>
+          <p class="how-to">打开草稿后，在 Codex 确认工作区和主模型，再发送。要在已有对话中执行，可复制指令并选择 LeanLink 技能。</p>
+          <div class="cli">
+            <div class="cli-row"><h3>主模型的 CLI 启动命令</h3><button class="btn cli-copy" type="button" id="copy-cli">复制命令</button></div>
+            <code id="cli-command"></code>
+          </div>
+        </section>
+        <p class="reference">页面使用示例模型列表。实际可用模型、推理强度和并发上限以 Codex 会话为准。<a href="https://learn.chatgpt.com/docs/agent-configuration/subagents#choosing-models-and-reasoning" target="_blank" rel="noopener noreferrer">查看模型与子智能体说明</a></p>
+      </aside>
+    </div>
+  </main>
+
+  <template id="model-template">
+    <div class="model-fields">
+      <div class="field"><label data-label="model">模型</label><select data-field="model"></select></div>
+      <div class="field"><label data-label="effort">推理强度</label><select data-field="effort"></select></div>
+      <div class="field model-custom" hidden>
+        <label data-label="custom">自定义模型 ID</label>
+        <input data-field="custom" autocomplete="off" spellcheck="false" placeholder="输入 Codex 中可用的模型 ID">
+      </div>
+    </div>
+  </template>
+
+  <template id="branch-template">
+    <article class="branch">
+      <div class="branch-header">
+        <div class="branch-identity"><span class="branch-index" aria-hidden="true"></span><h3></h3></div>
+        <button type="button" class="remove">移除</button>
+      </div>
+      <div class="branch-model"></div>
+      <div class="field direction">
+        <label>主要负责方向</label>
+        <textarea rows="2" placeholder="写明负责的范围、证据和应交付的结果"></textarea>
+      </div>
+    </article>
+  </template>
+
+  <script>
+    'use strict';
+
+    const models = [
+      { id: 'gpt-6.2-sol', name: 'GPT-6.2 Sol', use: '日常编码与多步骤协作' },
+      { id: 'gpt-6.2-astra', name: 'GPT-6.2 Astra', use: '复杂工程与深入分析' },
+      { id: 'gpt-6.1-sol', name: 'GPT-6.1 Sol', use: '通用编码与分析' },
+      { id: 'gpt-6.1-terra', name: 'GPT-6.1 Terra', use: '截图、图表与界面检查' },
+      { id: 'gpt-6-luna', name: 'GPT-6 Luna', use: '边界清晰的快速检查' },
+    ];
+    const efforts = [
+      ['default', '模型默认'], ['low', '低 · low'], ['medium', '中 · medium'],
+      ['high', '高 · high'], ['xhigh', '很高 · xhigh'], ['max', '最高 · max'],
+    ];
+    const examples = {
+      release: {
+        objective: '验收 LeanLink Codex 0.4.2 本地发布包。核对安装入口和续接行为，给出验收结论。',
+        constraints: '仅检查已解压的发布包和现有证据。提供文件或脚本引用，把运行时行为标为待实测。',
+        main: ['gpt-6.2-sol', 'medium'],
+        branches: [
+          ['gpt-6.2-sol', 'medium', '安装与入口。核对 README、marketplace 和插件清单，说明安装说明是否和实际结构一致。'],
+          ['gpt-6.2-astra', 'high', '续接验证。检查模型或推理强度变化时的工单兼容条件，引用相关源码并列出待实测行为。'],
+        ],
+      },
+      review: {
+        objective: '评审当前分支相对主分支的变更，给出是否可合并的结论。',
+        constraints: '只读检查。每条问题标注影响及文件位置。',
+        main: ['gpt-6.2-sol', 'high'],
+        branches: [
+          ['gpt-6.2-astra', 'high', '行为正确性。检查核心控制流、边界输入和既有行为回归。'],
+          ['gpt-6.2-sol', 'medium', '测试覆盖。对照变更识别缺失用例、兼容性和验证空白。'],
+          ['gpt-6-luna', 'high', '说明一致性。核对 README、示例和配置说明是否仍与实现一致。'],
+        ],
+      },
+      debug: {
+        objective: '定位偶发失败的根因。对已知现象提出可验证的解释和后续验证顺序。',
+        constraints: '仅使用现有源码、日志和测试结果。区分已知事实与假设。',
+        main: ['gpt-6.2-astra', 'high'],
+        branches: [
+          ['gpt-6.2-sol', 'medium', '日志与触发条件。整理失败时间、共同条件、异常前后事件和反例。'],
+          ['gpt-6.2-astra', 'high', '执行路径。追踪调用链和状态变化，解释何时会出现同样的失败。'],
+        ],
+      },
+      blank: { objective: '', constraints: '', main: ['gpt-6.2-sol', 'medium'], branches: [] },
+    };
+
+    const byId = id => document.getElementById(id);
+    const objective = byId('objective');
+    const constraints = byId('constraints');
+    const list = byId('team-list');
+    const prompt = byId('prompt');
+    const command = byId('cli-command');
+    const status = byId('status');
+    const copyPrompt = byId('copy-prompt');
+    const copyCli = byId('copy-cli');
+    const openCodex = byId('open-codex');
+    const idPattern = /^[a-z0-9][a-z0-9._:/-]{0,127}$/i;
+    let nextBranch = 0;
+
+    function createModelFields(container, prefix, allowInherit = false) {
+      const fieldset = byId('model-template').content.firstElementChild.cloneNode(true);
+      for (const input of fieldset.querySelectorAll('[data-field]')) {
+        input.id = `${prefix}-${input.dataset.field}`;
+        fieldset.querySelector(`[data-label="${input.dataset.field}"]`).htmlFor = input.id;
+      }
+      const model = fieldset.querySelector('[data-field="model"]');
+      const effort = fieldset.querySelector('[data-field="effort"]');
+      const custom = fieldset.querySelector('[data-field="custom"]');
+      if (allowInherit) {
+        model.add(new Option('跟随主智能体', 'inherit'));
+        effort.add(new Option('跟随主智能体', 'inherit'));
+      }
+      for (const option of models) model.add(new Option(option.name, option.id));
+      model.add(new Option('自定义模型 ID…', 'custom'));
+      for (const [id, label] of efforts) effort.add(new Option(label, id));
+      container.append(fieldset);
+      return { model, effort, custom };
+    }
+
+    function syncModel(fields) {
+      fields.custom.closest('.model-custom').hidden = fields.model.value !== 'custom';
+    }
+
+    function readModel({ model, effort, custom }, parent) {
+      const picked = model.value === 'custom' ? custom.value.trim() : model.value;
+      return {
+        id: model.value === 'inherit' ? parent.id : picked,
+        effort: effort.value === 'inherit' ? parent.effort : effort.value,
+      };
+    }
+
+    const mainFields = createModelFields(byId('main-model-fields'), 'main');
+    const branches = [];
+
+    function appendBranch([model = 'inherit', effort = 'inherit', text = ''] = []) {
+      const article = byId('branch-template').content.firstElementChild.cloneNode(true);
+      const key = `branch-${++nextBranch}`;
+      const heading = article.querySelector('h3');
+      heading.id = `${key}-heading`;
+      article.setAttribute('aria-labelledby', heading.id);
+      const fields = createModelFields(article.querySelector('.branch-model'), key, true);
+      fields.model.value = model;
+      fields.effort.value = effort;
+      const direction = article.querySelector('textarea');
+      direction.id = `${key}-direction`;
+      direction.value = text;
+      article.querySelector('.direction label').htmlFor = direction.id;
+      const remove = article.querySelector('.remove');
+      const branch = { article, fields, direction, heading, remove };
+      remove.addEventListener('click', () => {
+        const index = branches.indexOf(branch);
+        branches.splice(index, 1);
+        article.remove();
+        refresh();
+        (branches[index]?.remove ?? branches[index - 1]?.remove ?? byId('add-branch')).focus();
+      });
+      branches.push(branch);
+      list.append(article);
+      return direction;
+    }
+
+    function loadExample(id) {
+      const example = examples[id];
+      objective.value = example.objective;
+      constraints.value = example.constraints;
+      [mainFields.model.value, mainFields.effort.value] = example.main;
+      mainFields.custom.value = '';
+      branches.length = 0;
+      list.replaceChildren();
+      for (const config of example.branches) appendBranch(config);
+      refresh();
+    }
+
+    function modelDescription(config) {
+      const effort = config.effort === 'default' ? '使用模型默认推理强度' : `推理强度 ${config.effort}`;
+      return `模型 ${config.id || '（待填模型）'}，${effort}`;
+    }
+
+    function refresh() {
+      status.textContent = '';
+      syncModel(mainFields);
+      const main = readModel(mainFields);
+      const validMain = idPattern.test(main.id);
+      const goal = objective.value.trim();
+      const boundaries = constraints.value.trim();
+      const problems = [];
+      if (!goal) problems.push('任务目标');
+      if (!validMain) problems.push('有效的主模型 ID');
+
+      const knownModel = models.find(model => model.id === main.id);
+      byId('main-model-hint').textContent = knownModel
+        ? `${knownModel.id} · ${knownModel.use}`
+        : '填写与你的 Codex 工作区一致的模型 ID。';
+
+      byId('team-count').textContent = `${branches.length} 个分支`;
+      byId('team-empty').hidden = branches.length > 0;
+      const plan = branches.map((branch, index) => {
+        const number = index + 1;
+        branch.article.querySelector('.branch-index').textContent = String(number).padStart(2, '0');
+        branch.heading.textContent = `分支 ${number}`;
+        branch.remove.setAttribute('aria-label', `移除分支 ${number}`);
+        syncModel(branch.fields);
+        const model = readModel(branch.fields, main);
+        const direction = branch.direction.value.trim();
+        if (!idPattern.test(model.id)) problems.push(`有效的分支 ${number} 模型 ID`);
+        if (!direction) problems.push(`分支 ${number} 的负责方向`);
+        return `${number}. ${modelDescription(model)}\n   ${direction.replaceAll('\n', '\n   ') || '（待填负责方向）'}`;
+      });
+
+      const lines = [
+        '请使用 LeanLink 技能（leanlink-codex:leanlink）执行以下任务。',
+        '',
+        `任务目标\n${goal || '（待填任务目标）'}`,
+      ];
+      if (boundaries) lines.push('', `执行边界\n${boundaries}`);
+      lines.push('', `主智能体预设\n${modelDescription(main)}。请核对当前模型设置。`);
+      if (plan.length) {
+        lines.push('', `分工\n先通过 LeanLink 保存本轮任务。请创建 ${plan.length} 个子智能体，按下列职责${plan.length > 1 ? '并行' : ''}执行。`, ...plan,
+          '', '如果模型、推理强度或并发数量受到限制，请报告具体限制。每个分支提交结论和原始证据引用。主智能体等待分支完成，核对证据，记录验收结果并给出可回查的 LeanLink 引用。');
+      } else {
+        lines.push('', '由主智能体直接执行。先通过 LeanLink 保存本轮任务，完成后提交结论、证据和可回查的 LeanLink 引用。');
+      }
+      prompt.textContent = lines.join('\n');
+      const flag = main.effort === 'default' ? '' : ` -c 'model_reasoning_effort="${main.effort}"'`;
+      command.textContent = validMain ? `codex -m '${main.id}'${flag}` : '填写主模型 ID 后生成命令';
+      copyPrompt.disabled = problems.length > 0;
+      copyCli.disabled = !validMain;
+      if (problems.length) {
+        openCodex.removeAttribute('href');
+        openCodex.setAttribute('aria-disabled', 'true');
+      } else {
+        const mention = '[@LeanLink](plugin://leanlink-codex@dsh-llsa-codex)';
+        const draft = `${mention}\n\n${prompt.textContent}`;
+        openCodex.href = `codex://new?prompt=${encodeURIComponent(draft.toWellFormed())}`;
+        openCodex.removeAttribute('aria-disabled');
+      }
+      const visibleProblems = problems.slice(0, 4).join('、');
+      byId('validation').textContent = problems.length
+        ? `请填写${visibleProblems}${problems.length > 4 ? `等 ${problems.length} 项` : ''}。`
+        : '';
+    }
+
+    async function copy(text, source, label) {
+      try {
+        if (!navigator.clipboard?.writeText) throw new Error('Clipboard API unavailable');
+        await navigator.clipboard.writeText(text);
+        status.textContent = `已复制${label}。`;
+      } catch {
+        const range = document.createRange();
+        range.selectNodeContents(source);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        let copied = false;
+        try { copied = document.execCommand('copy'); } catch { /* Keep the selection for manual copying. */ }
+        if (copied) selection.removeAllRanges();
+        status.textContent = copied ? `已复制${label}。` : '文字已选中，请按 Ctrl+C 或 ⌘C 复制。';
+      }
+    }
+
+    byId('settings').addEventListener('input', refresh);
+    byId('settings').addEventListener('change', refresh);
+    byId('load-example').addEventListener('click', () => {
+      const selector = byId('example');
+      loadExample(selector.value);
+      status.textContent = `已加载${selector.selectedOptions[0].textContent}。`;
+    });
+    byId('add-branch').addEventListener('click', () => {
+      const direction = appendBranch();
+      refresh();
+      direction.focus();
+    });
+    copyPrompt.addEventListener('click', () => copy(prompt.textContent, prompt, '指令'));
+    copyCli.addEventListener('click', () => copy(command.textContent, command, '命令'));
+    loadExample('release');
+  </script>
+</body>
+</html>
