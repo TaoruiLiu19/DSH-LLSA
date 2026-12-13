@@ -192,11 +192,12 @@ export async function resumeQuick(a,options,{review=reviewOnce,signal}={}){
   return completeQuick(a,{}, {job,resume},review,signal);
 }
 
-export async function quickReview(a, task, { review = reviewOnce, signal, expected } = {}) {
-  return completeQuick(a,task,claim(a,task,false,expected),review,signal);
+export async function quickReview(a, task, { review = reviewOnce, signal, expected, patient=false } = {}) {
+  if(typeof patient!=='boolean')throw bad('Expected a Boolean patient option');
+  return completeQuick(a,task,claim(a,task,false,expected),review,signal,patient);
 }
 
-async function completeQuick(a,task,{job,plan,replay,reserved,resume},review,signal){
+async function completeQuick(a,task,{job,plan,replay,reserved,resume},review,signal,patient=false){
   const routed=receipt=>task.auto?{...receipt,...plan}:receipt;
   if (replay) return routed(replay);
   const { scope, text, steps, branches, pair } = job;
@@ -220,7 +221,7 @@ async function completeQuick(a,task,{job,plan,replay,reserved,resume},review,sig
   if (pair) {
     const worker=review===reviewOnce?undefined:review;
     const r = resume ? await continueReserved(a,resume,{review:worker,signal}) :
-      await runReserved(a,reserved,{review:worker,signal,stopOnIncomplete:true,parallel:task.parallel===true});
+      await runReserved(a,reserved,{review:worker,signal,patient,stopOnIncomplete:true,parallel:task.parallel===true});
     expectedSeq = r.throughSeq ?? expectedSeq;
     for (const item of r.results ?? []) {
       const { step, usage, threadId, turnId, error, started } = item;
@@ -246,7 +247,7 @@ async function completeQuick(a,task,{job,plan,replay,reserved,resume},review,sig
   let final, results;
   const quotes = new Map();
   try {
-    const result = await review({brief,...fixed,signal},{contract:contract(steps,pair)});
+    const result = await review({brief,...fixed,signal},{contract:contract(steps,pair),...(patient?{patient}:{})});
     const {threadId,turnId,usage} = result;
     const tokens=counts(usage);
     calls.push({step:'@main',threadId,turnId,usage:tokens});

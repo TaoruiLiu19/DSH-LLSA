@@ -100,6 +100,19 @@ async def preview():
 
 已获授权的工作流可用 `await flow.dispatch(task, native=原有异步函数, recurring=True, native_parallel=True, max_turns=3)`。参数由宿主设置，原生回调不带参数并自行管理预算。默认一次性任务、已有可靠缓存的任务（`verified_cache=True`）、需要重新审阅的任务（`fresh=True`）直接走原生路径，不启动 Node。原流程能并行时请声明 `native_parallel=True`，三回合预算下若仍需分审和汇总就保留原生路径，只在能跳过整轮分审时接管。原生回调不会自动写入 Quick 库。首次需留档时明确使用 `require_archive=True`，后续优先省用量时可设 `max_turns=2` 限制托管复核。托管任务失败不会切回原生重跑。每个实例串行处理托管任务，并发时为各工作进程保留独立实例。
 
+经常修订同一份材料、允许本地留档且希望少用 Token 时，可以从首稿起持续开启 `require_archive=True`。仅设置 `recurring=True` 和 `native_parallel=True` 时，空库可能一直走原生并行，后续没有已验收结果可复用。下面的示例需要宿主已授权本次最多 3 次模型调用。
+
+```python
+async def revise(task, original_job):
+    async with PairFlow("orders-v1", patient=True) as flow:
+        return await flow.dispatch(
+            task, native=original_job, recurring=True, native_parallel=True,
+            require_archive=True, max_turns=3,
+        )
+```
+
+在 Python 的 `PairFlow` 上设置 `patient=True`，或在 Node.js 的 `createPairFlow` 上设置 `patient: true`，可让该实例的每次托管分审和汇总等待更久。无进展时限从 80 秒提高到 160 秒，单次总时限从 110 秒提高到 210 秒。显式指定的底层超时优先。等待不会增加调用预算，也不会自动重试。原生回调和宿主自己的超时仍由宿主管理。若回执显示已受理但用量未知，请保留工单核对，避免再次计费。
+
 可在单机本地盘显式设置 `local_wal=True` 或 `CODEX_LEANLINK_LOCAL_WAL=1`，在支持的 SQLite 版本上启用 WAL 并保留 FULL 同步。模式切换会持久保存在该库中，网络共享目录请勿使用。有锁导致无法切换时保留原模式。复制存档前先关闭全部连接，或使用 SQLite 备份接口。
 
 ## 只补中断的一份分审

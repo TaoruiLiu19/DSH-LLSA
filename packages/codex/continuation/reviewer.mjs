@@ -35,15 +35,16 @@ const safeId = id => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,128}$/u.test(id
 
 /** One fresh server, one ephemeral thread and at most one inference request per reviewer. */
 export async function reviewOnce({ brief, model, effort, signal }, {
-  spawnProcess = spawn, timeout, contract, onAccepted, onCompleted,
+  spawnProcess = spawn, timeout, contract, onAccepted, onCompleted, patient = false,
 } = {}) {
+  if (typeof patient !== 'boolean') throw new TypeError('Expected a Boolean patient option');
   const events = [];
   let cwd, bridge, usage, profile, accepted, completed = false, streamed = false;
   let phase = 'Invalid review request';
-  // Leave room for slow local admission before the 80s idle timer starts.
+  // Leave room for local admission before the per-turn idle timer starts.
   // Progress never extends the absolute bound. Explicit caller limits also
   // cover setup and cleanup, including configurations with short deadlines.
-  const deadline = AbortSignal.timeout(timeout ?? 110_000);
+  const deadline = AbortSignal.timeout(timeout ?? (patient ? 210_000 : 110_000));
   const stop = signal ? AbortSignal.any([signal, deadline]) : deadline;
   async function run() {
     if (typeof brief !== 'string' || !brief.trim() || Buffer.byteLength(brief) > 32768 ||
@@ -56,7 +57,7 @@ export async function reviewOnce({ brief, model, effort, signal }, {
     stop.throwIfAborted();
     const open = () => connect(cwd, {
       developerInstructions: contract?.instructions ?? developerInstructions, reviewOnly: true,
-      signal: stop, turnTimeout: timeout ?? 80_000, refreshOnProgress: timeout == null,
+      signal: stop, turnTimeout: timeout ?? (patient ? 160_000 : 80_000), refreshOnProgress: timeout == null,
       spawnProcess(command, args, options) {
         const env = Object.fromEntries(Object.entries(options.env).filter(([key]) => inherited.test(key)));
         return spawnProcess(command, [...args, ...disabled, '-c', 'agents.enabled=false', '-c', 'mcp_servers.node_repl.enabled=false', ...(profile?.args??[])],

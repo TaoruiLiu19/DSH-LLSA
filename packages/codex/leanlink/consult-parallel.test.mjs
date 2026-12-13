@@ -26,7 +26,7 @@ function fixture(t) {
 // In this isolated test file the real reviewer uses an in-process transport.
 // The hook replaces only the two imports that could launch a Codex process.
 let open;
-export const connect = () => open();
+export const connect = (...args) => open(...args);
 export const temporaryTextProfile = async () => undefined;
 test('production dispatch waits for turn acceptance then overlaps both structured reviews and records their timing', async t=>{
   const a=fixture(t);
@@ -107,6 +107,36 @@ test('production dispatch waits for turn acceptance then overlaps both structure
   assert.equal(early.newTurns,0);
   assert.equal(early.results[0].stage,'account');
   assert.equal(early.results[1].error,'skipped');
+
+  await t.test('patient mode preserves the built-in admission gate and extends all three reviews',async()=>{
+    const {quickReview}=await import('./quick.mjs');
+    const limits=[],gate=Promise.withResolvers(),waiting=Promise.withResolvers(),overlap=Promise.withResolvers();
+    open=(_cwd,{turnTimeout})=>{
+      const i=limits.push(turnTimeout);
+      return {
+        initialize:async()=>{},checkWorkspaceAccount:async()=>'chatgpt',close:async()=>{},
+        async run({schema},events,previous,{onAccepted}){
+          if(i===1){waiting.resolve();await gate.promise;}
+          events.push({method:'turn/start'});
+          await onAccepted();
+          if(i===1)await overlap.promise;
+          if(i===2)overlap.resolve();
+          const ok={quote:'',reason:'checked',decision:'accepted'};
+          const data=schema.properties.final?{final:'done',results:{L:ok,R:ok}}:{answer:'ok'};
+          return {message:JSON.stringify(data),usage,thread_total_usage:usage,
+            threadId:'patient-'+i,turnId:'patient-turn-'+i};
+        },
+      };
+    };
+    const task={workspace:scope.workspace,pair:true,parallel:true,text:'check\n【L】\nleft\n【R】\nright'};
+    const pending=quickReview(a,task,{patient:true});
+    await waiting.promise;
+    await tick();
+    assert.deepEqual(limits,[160_000]);
+    gate.resolve();
+    assert.equal((await pending).final,'done');
+    assert.deepEqual(limits,[160_000,160_000,160_000]);
+  });
 });
 
 test('bounded mode is serial by default, opt-in can overlap, and forced serial preserves early stopping',async t=>{

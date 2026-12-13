@@ -23,15 +23,18 @@ def pair_route(*, recurring=False, verified_cache=False, fresh=False, require_ar
 
 
 class PairFlow:
-    def __init__(self, workspace, *, home=None, local_wal=False, node="node"):
+    def __init__(self, workspace, *, home=None, local_wal=False, node="node", patient=False):
         if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,79}", workspace):
             raise ValueError("Invalid workspace ID")
         if type(local_wal) is not bool:
             raise TypeError("local_wal must be bool")
+        if type(patient) is not bool:
+            raise TypeError("patient must be bool")
         self.workspace = workspace
         self._node = node
         self._home = home
         self._wal = local_wal
+        self._patient = patient
         self._lock = asyncio.Lock()
         self._worker = None
         self._closed = False
@@ -63,6 +66,7 @@ class PairFlow:
                     env["CODEX_LEANLINK_LOCAL_WAL"] = "1"
                 self._worker = await asyncio.create_subprocess_exec(
                     self._node, str(Path(__file__).with_name("flow.mjs")), "--stdio", self.workspace,
+                    *(("--patient",) if self._patient else ()),
                     stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
                     env=env, limit=2**20, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             p = self._worker

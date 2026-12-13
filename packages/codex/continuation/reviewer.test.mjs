@@ -271,11 +271,11 @@ function clock(t) {
   return ms=>t.mock.timers.tick(ms);
 }
 
-async function admitted(t,{setup=0,ack=0,timeout,signal,onClose}={}) {
+async function admitted(t,{setup=0,ack=0,timeout,signal,onClose,patient}={}) {
   const tick=clock(t);
   const login=Promise.withResolvers(), admission=Promise.withResolvers(), accepted=Promise.withResolvers();
   const mock=fixture({onAccount:login.resolve,onRequest:admission.resolve,onClose});
-  const result=reviewOnce({...request,signal},{...mock,timeout,onAccepted:accepted.resolve});
+  const result=reviewOnce({...request,signal},{...mock,timeout,patient,onAccepted:accepted.resolve});
   result.catch(()=>{});
   const authorize=await login.promise;
   tick(setup);
@@ -301,6 +301,42 @@ test('the observed 26.619s admission can still complete 79s later without anothe
   r.tick(79_000);
   r.answer();r.meter();r.terminal();
   assert.equal((await r.result).text,'通过');
+});
+
+test('patient review accepts a late, metered answer without a second submission',async t=>{
+  const r=await admitted(t,{patient:true,setup:15_000,ack:11_619});
+  r.tick(159_999);
+  r.answer();r.meter();r.terminal();
+  const result=await r.result;
+  assert.equal(result.text,'通过');
+  assert.deepEqual(result.usage,usage);
+});
+
+test('patient review still stops after 160s without progress',async t=>{
+  const r=await admitted(t,{patient:true});
+  r.tick(160_000);
+  await assert.rejects(r.result,{reason:'deadline',deadlineKind:'idle',deadlineStage:'inference',
+    accepted:true,setupRetryable:false});
+});
+
+test('patient review stops at 210s including setup even while receiving matching output',async t=>{
+  const r=await admitted(t,{patient:true,setup:12_000});
+  r.tick(150_000);r.pulse();r.tick(47_999);r.answer();r.meter();r.tick(1);
+  await assert.rejects(r.result,{reason:'deadline',deadlineKind:'overall',deadlineStage:'completion',
+    usage,setupRetryable:false});
+});
+
+test('an explicit timeout takes precedence over patient mode and matching progress',async t=>{
+  const r=await admitted(t,{patient:true,timeout:2_000});
+  r.tick(1_990);r.pulse();r.tick(10);
+  await assert.rejects(r.result,{reason:'deadline',deadlineKind:'overall',deadlineStage:'inference'});
+});
+
+test('patient review remains cancellable during the extended wait',async t=>{
+  const controller=new AbortController();
+  const r=await admitted(t,{patient:true,signal:controller.signal});
+  r.tick(120_000);r.meter();controller.abort();
+  await assert.rejects(r.result,{reason:'cancelled',accepted:true,usage,setupRetryable:false});
 });
 
 test('only matching output can extend the idle timer, never beyond the hard cap',async t=>{

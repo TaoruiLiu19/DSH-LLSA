@@ -60,7 +60,30 @@ test('explicit turn limits, role boundaries and workspace are checked before sen
   for(const item of [{left:' '},{right:'x\n【extra】\ny'},{summary:'【other】'},{shared:42},{parallel:'yes'}])
     assert.throws(()=>flow.preview({...task,...item}),{code:'INVALID_ARGUMENT'});
   assert.throws(()=>createPairFlow({workspace:'../bad'}),{code:'INVALID_ARGUMENT'});
+  assert.throws(()=>createPairFlow({workspace,patient:'false'}),{code:'INVALID_ARGUMENT'});
   assert.equal(calls.length,0);
+});
+test('patient waiting is local to a flow and preserves budgets and replay across modes',async t=>{
+  const {home,review,calls}=setup(t);
+  const seen=[[],[]];
+  const track=i=>(req,options)=>{
+    seen[i].push([req.step??'main',options?.patient]);
+    return review(req,options);
+  };
+  const patient=createPairFlow({workspace,home,review:track(0),patient:true});
+  const standard=createPairFlow({workspace,home,review:track(1)});
+  try{
+    await assert.rejects(patient.run(task,{maxTurns:2}),{code:'TURN_LIMIT'});
+    const [a,b]=await Promise.all([
+      patient.run(task,{maxTurns:3}),
+      standard.run({...task,shared:'distinct',patient:true},{maxTurns:3}),
+    ]);
+    assert.ok(a.deliverable && b.deliverable);
+    assert.deepEqual(seen[0],[['L',true],['R',true],['main',true]]);
+    assert.deepEqual(seen[1],[['L',undefined],['R',undefined],['main',undefined]]);
+    assert.equal((await standard.run(task,{maxTurns:0})).newTurns,0);
+    assert.equal(calls.length,6);
+  }finally{patient.close();standard.close();}
 });
 test('preview can run on a read-only connection, including a cold archive and exact replay',async t=>{
   const {open,flow}=setup(t);

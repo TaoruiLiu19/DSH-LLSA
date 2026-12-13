@@ -30,7 +30,8 @@ function taskFor(workspace,{summary,left,right,shared='',count,parallel=true},ma
 }
 
 export function createPairFlow({workspace,home=process.env.CODEX_LEANLINK_HOME||join(homedir(),'.leanlink-codex'),
-  localWal,review}={}){
+  localWal,review,patient=false}={}){
+  if(typeof patient!=='boolean')invalid('Expected a Boolean patient option');
   if(typeof workspace!=='string'||!new RegExp(ID_PATTERN).test(workspace))invalid('Supply a stable workspace ID');
   const pin=process.env.CODEX_LEANLINK_WORKSPACE;
   if(pin!==undefined&&pin!==workspace)throw new ToolError('SCOPE_MISMATCH','Use the pinned workspace');
@@ -49,7 +50,7 @@ export function createPairFlow({workspace,home=process.env.CODEX_LEANLINK_HOME||
       const a=archive();
       ++active;
       try{
-        const result=await quickReview(a,task,{expected,signal,review});
+        const result=await quickReview(a,task,{expected,signal,review,patient});
         // A user may still inspect a historical receipt using Quick history.
         // An automatic consumer only gets a currently approved result.
         if(result.historical || result.status!=='reviewed'||!result.coverage?.complete){
@@ -83,7 +84,7 @@ export function createPairFlow({workspace,home=process.env.CODEX_LEANLINK_HOME||
 
 // Private line protocol for pair_flow.py. Never register this as an MCP tool.
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href && process.argv[2]==='--stdio'){
-  const flow=createPairFlow({workspace:process.argv[3]});
+  const flow=createPairFlow({workspace:process.argv[3],patient:process.argv[4]==='--patient'});
   const input=createInterface({input:process.stdin,terminal:false,crlfDelay:Infinity});
   const controller=new AbortController();
   process.once('SIGINT',()=>{controller.abort();input.close();});

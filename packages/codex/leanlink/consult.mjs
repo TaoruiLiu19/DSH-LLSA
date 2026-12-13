@@ -167,11 +167,13 @@ export async function consult(archive, args, { signal, review, stopOnIncomplete 
   return runReserved(archive,reserved,{signal,review,stopOnIncomplete,parallel});
 }
 
-export async function runReserved(archive, reserved, { signal, review, stopOnIncomplete = false, parallel = !stopOnIncomplete } = {}) {
+export async function runReserved(archive, reserved, { signal, review, stopOnIncomplete = false, parallel = !stopOnIncomplete, patient = false } = {}) {
   if (reserved.replay) return reserved.replay;
   const { scope, requests, inputRef, seq, plan } = reserved;
   const { workspace, run, inputVersion } = scope;
-  const worker = review ?? builtin;
+  // Keep the original review identity for the built-in admission handshake.
+  const base = review ?? builtin;
+  const worker = patient ? (request, options) => base(request, { ...options, patient }) : base;
   const answers = [];
   const start = performance.now();
   const elapsed = () => Math.round(performance.now() - start);
