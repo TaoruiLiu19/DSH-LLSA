@@ -21,7 +21,7 @@ Option `7` lists the last ten Quick jobs in this workspace and their known usage
 
 ### Build from source
 
-With development dependencies installed, run `node scripts/pack-codex-candidate.mjs 0.4.3-integrated.16 --verified` to create the standalone preview. Verified builds check the Codex inputs against Git and report the commit and SHA-256. Rebuild in an independent clean checkout and compare the digests. Omit the flag for a local development build. Use a fresh version for each build.
+With development dependencies installed, run `node scripts/pack-codex-candidate.mjs 0.4.3-integrated.17 --verified` to create the standalone preview. Verified builds check the Codex inputs against Git and report the commit and SHA-256. Rebuild in an independent clean checkout and compare the digests. Omit the flag for a local development build. Use a fresh version for each build.
 
 This guide describes the current workspace source. Recent Codex retests include unreleased local changes, which may be absent from the published 0.4.2 package. To reproduce the development build, build from the source containing those changes.
 
@@ -69,9 +69,29 @@ Identical content and mode in the same workspace reuse the original receipt, inc
 
 In pair mode a rejection needs a matching quote from the relevant section. An unmatched quote prevents committing the review. Disputed aggregates are withheld. A matching quote establishes provenance only. In solo mode the reviewer may legitimately reject an incorrect claim.
 
+## Integrate an existing pair of reviewers
+
+Add the plugin's leanlink directory to the Python import path. Use Python 3.10+ and Node.js 24.11+. The [Python adapter](leanlink/pair_flow.py) and [Node entry point](leanlink/flow.mjs) run two independent text reviews through the signed-in local Codex runtime. They do not require new framework packages. Preview is local. Only run a managed task after approval and pass a turn budget.
+
+```python
+from pair_flow import PairFlow
+
+async def preview():
+    async with PairFlow("orders-v1") as flow:
+        return await flow.preview(dict(summary="Calculate the shortfall",
+            shared="Sum only confirmed records",
+            left="Supply in units\nconfirmed 12", right="Demand in units\nconfirmed 15"))
+```
+
+Use `await flow.run(task, expected=plan, max_turns=plan["plannedTurns"])` after the user approves the preview. Check `deliverable` before using `final`. Keep the workspace stable for a single permission boundary and task family. Include all rules that affect either reader in `shared`. Only the final reviewer reads `summary`. Changing shared material invalidates both readers.
+
+To select automatically in an already authorized workflow, call `await flow.dispatch(task, native=original_async_job, recurring=True, native_parallel=True, max_turns=3)`. The native callback is a zero-argument coroutine that enforces its own budget. Use trusted host settings for all flags. Without recurring work, or with `verified_cache=True` or `fresh=True`, the native path runs directly. With a parallel host and a three-call budget, a two- or three-turn plan stays native. Only existing approved receipts and summary-only revisions can remove a full stage. Native calls do not seed Quick history. Use `require_archive=True` to explicitly record a first review or `max_turns=2` to cap managed revisions. An incomplete managed review never falls back to the native callback. Each instance serializes managed jobs. Keep one per concurrent worker.
+
+Optional `local_wal=True` or `CODEX_LEANLINK_LOCAL_WAL=1` requests SQLite WAL with FULL synchronization on a supported single-host local disk. This setting persists on the database. Do not use it for network shares. Stop all clients before copying the archive or use SQLite's backup API. If a lock prevents switching, the existing mode stays active.
+
 ## Resume a partial text pair
 
-In menu `6`, enter a local paired review ID. Check the preview, then enter `/confirm` to request only the missing reader and a new final review. This authorizes up to two additional calls. Earlier requests may still incur charges. The original result must be current, independently produced in that run and still eligible for review. No automatic retry occurs for a disputed, superseded or unconfirmed job, a failed final review or a pair missing both replies.
+In menu `6`, enter a local paired review ID. Check the preview, then enter `/confirm` to request only the missing reader and a new final review. This authorizes up to two additional calls. Earlier requests may still incur charges. Quick also accepts a retained result if its original, approved source is still current and matches the indexed evidence. Chat recovery still requires a result independently produced in that run. No automatic retry occurs for a disputed, superseded or unconfirmed job, a failed final review or a pair missing both replies.
 
 Preview with `node leanlink/quick.mjs --resume ID --preview`. Confirm with `node leanlink/quick.mjs --resume ID --ticket TICKET --max-turns 2` in the same workspace. A durable reservation permits one recovery per input version. Reopening a job never retries it. The journal preserves the previous receipt. Recovery counters cover new calls only.
 

@@ -181,11 +181,13 @@ export async function runReserved(archive, reserved, { signal, review, stopOnInc
     if (head.input_version !== inputVersion || head.last_seq !== seq || !readersCurrent(archive,scope,requests,plan)) {
       return { step: request.step, error: 'stale', started: false, usage: null };
     }
+    // A missing first answer must not discard an already verified second
+    // reader. Only skip work that would actually dispatch another request.
+    if (plan.hits[i] && !signal?.aborted) return plan.hits[i];
     if (stopOnIncomplete && previous && (!previous.text || Array.from(previous.text).length > preview)) {
       // The bounded client cannot adjudicate a partial or truncated pair.
       return { step: request.step, error: 'skipped', started: false, usage: null };
     }
-    if (plan.hits[i] && !signal?.aborted) return plan.hits[i];
     if (review || !parallel) return execute(request, worker, signal);
     const timing = { startMs:elapsed(), acceptedMs:null, endMs:null };
     const timed = (r, options) => worker(r, { ...options,

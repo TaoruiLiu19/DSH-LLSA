@@ -25,14 +25,15 @@ function index(db) {
     'CREATE INDEX IF NOT EXISTS reader_match ON reader_index(workspace,fingerprint)');
 }
 
-function saved(archive, workspace, key, request, quick) {
+function saved(archive, workspace, key, request, quick, previous) {
   const {db}=archive;
   // Never skip a newer rejection or an outstanding decision to find an older hit.
-  const row=db.prepare('SELECT e.run,e.input_version AS v,e.ref,e.body,e.digest,c.receipt,c.briefs,c.input_ref ' +
+  const row=db.prepare('SELECT e.run,e.input_version AS v,e.ref,e.body,e.digest,c.receipt,c.briefs,c.input_ref,c.fingerprint ' +
     'FROM reader_index i JOIN entries e ON e.ref=i.ref AND e.workspace=i.workspace ' +
     'JOIN consult_runs c ON c.workspace=e.workspace AND c.run=e.run AND c.input_version=e.input_version ' +
-    "WHERE i.workspace=? AND i.fingerprint=? AND e.kind='result' AND e.step=? ORDER BY i.rowid DESC LIMIT 1")
-    .get(workspace,key,request.step);
+    "WHERE i.workspace=? AND i.fingerprint=? AND e.kind='result' AND e.step=? " +
+    (previous ? 'AND i.ref=? ' : '') + 'ORDER BY i.rowid DESC LIMIT 1')
+    .get(workspace,key,request.step,...(previous?[previous]:[]));
   if (!row?.receipt) return;
   const {run,v,ref}=row;
   const head=archive.run(workspace,run);
@@ -51,18 +52,46 @@ function saved(archive, workspace, key, request, quick) {
       input.kind!=='input' || input.input_version!==v || receipt.inputRef!==row.input_ref)
     throw new ToolError('ARCHIVE_INTEGRITY','Cached source or result has changed');
   if (quick) {
-    const raw=db.prepare('SELECT receipt FROM quick_reviews WHERE workspace=? AND run=?').get(workspace,run);
+    const raw=db.prepare('SELECT digest,receipt FROM quick_reviews WHERE workspace=? AND run=?').get(workspace,run);
     if (!raw?.receipt) return;
     const job=JSON.parse(raw.receipt);
     if (job.status!=='reviewed' || !job.coverage?.complete || job.throughSeq!==cutoff ||
         !job.results.some(r=>r.ref===ref && r.text===text && r.decision==='accepted')) return;
+    if (previous) {
+      const source=Buffer.from(input.body).toString('utf8');
+      const {model,effort,count}=request;
+      if (job.workspace!==workspace||job.run!==run||!job.pair||v!==1||job.inputVersion!==v||
+          receipt.inputVersion!==v||job.model!==model||job.effort!==effort||
+          sha(JSON.stringify([source,JSON.parse(row.briefs)]))!==row.fingerprint||
+          sha(JSON.stringify([source,true,{model,effort},...(count===undefined?[]:[count])]))!==raw.digest||
+          !job.results.some(r=>r.step===request.step && r.ref===ref && r.text===text && r.decision==='accepted')) return;
+    }
   }
   return {step:request.step,model:request.model,effort:request.effort,text,
+    ...(request.count===undefined?{}:{count:request.count}),
     reusedFrom:{run,inputVersion:v,ref},started:false,usage:null};
 }
 
-export function planReaders(archive,scope,requests,source,branches,{quick,reuse,maxNew}) {
-  index(archive.db);
+// A partial Quick job has already indexed its own pending copy. Only that
+// exact copy can precede its declared accepted source. Never search past any
+// other row, even one that no longer joins to an eligible result.
+export function retainedQuickCurrent(a,scope,request,kept) {
+  const {workspace,run}=scope;
+  const src=kept.reusedFrom;
+  if(!src?.ref||src.run===run||src.inputVersion!==1||kept.started!==false||
+     kept.usage!==null||kept.threadId!==undefined||kept.turnId!==undefined)return false;
+  const key=sha(JSON.stringify([protocol,'quick',request,null]));
+  const rows=a.db.prepare('SELECT ref FROM reader_index WHERE workspace=? AND fingerprint=? ORDER BY rowid DESC LIMIT 2')
+    .all(workspace,key);
+  if(rows[0]?.ref!==kept.ref||rows[1]?.ref!==src.ref)return false;
+  const hit=saved(a,workspace,key,request,true,src.ref);
+  return !!hit && hit.text===kept.text && hit.reusedFrom.run===src.run &&
+    hit.reusedFrom.inputVersion===src.inputVersion && hit.reusedFrom.ref===src.ref;
+}
+
+export function planReaders(archive,scope,requests,source,branches,{quick,reuse,maxNew,preview=false}) {
+  if (!preview) index(archive.db);
+  else if (!archive.db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='reader_index'").get()) reuse=false;
   const {workspace,run}=scope;
   const keys=requests.map((request,i)=>sha(JSON.stringify([protocol,quick?'quick':'chat',request,
     quick?null:[run,context(source,branches,i)]])));

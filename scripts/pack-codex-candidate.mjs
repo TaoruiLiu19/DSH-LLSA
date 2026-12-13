@@ -23,7 +23,7 @@ export async function verifyCodexSource(root=source) {
   for(const path of inputs.slice(1))if(!tracked.has(path))throw new Error('Missing release input '+path);
   for(const entry of await readdir(join(root,inputs[0]),{recursive:true,withFileTypes:true})){
     const path=relative(root,join(entry.parentPath,entry.name)).split(sep).join('/');
-    if(path.split('/').includes('node_modules'))continue;
+    if(path.split('/').some(part=>part==='node_modules'||part==='__pycache__')||/\.py[co]$/u.test(path))continue;
     if(!entry.isDirectory()&&(!entry.isFile()||!tracked.has(path)))throw new Error('Untracked or linked input '+path);
   }
   return head;

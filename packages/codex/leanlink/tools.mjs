@@ -158,7 +158,7 @@ function normalizeValue(value, schema, label) {
   return value;
 }
 
-export function invoke(archive, definition, args) {
+export function invoke(archive, definition, args, reviewHooks) {
   const scoped = toolForArchive(archive, definition);
   const input = scoped !== definition && args !== null && typeof args === 'object' && !Array.isArray(args) &&
     !Object.hasOwn(args, 'workspace') ? { ...args, workspace: archive.workspacePin } : args;
@@ -171,6 +171,6 @@ export function invoke(archive, definition, args) {
     if (!archive.artifactsEnabled) throw new ToolError('ARTIFACT_SCOPE_REQUIRED', 'Configure a pinned artifact workspace before using file tools');
     return archive.artifacts[artifactOperation](normalized);
   }
-  if (definition.name === 'leanlink_review_results') return archive.reviewResults(normalized);
+  if (definition.name === 'leanlink_review_results') return archive.reviewResults(normalized,reviewHooks);
   return archive[definition.name.slice('leanlink_'.length)](normalized);
 }

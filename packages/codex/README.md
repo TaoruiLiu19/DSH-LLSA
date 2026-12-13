@@ -26,7 +26,7 @@ codex plugin add leanlink-codex@dsh-llsa-codex
 
 ### 从源码安装
 
-近期 Codex 实测包含尚未发布的本地改动，已发布的 0.4.2 包可能缺少这些功能。请以实际安装版本为准。开发者装好构建依赖后可用 `node scripts/pack-codex-candidate.mjs 0.4.3-integrated.16 --verified` 单独构建预览包。该选项检查 Git 中的 Codex 源码和构建输入，脏文件和遗漏文件会阻止构建，结果记录提交号和 SHA-256。建议在独立干净检出中重建并核对摘要。省略该选项可做开发试打包。已有同版本产物时请使用新的版本号。
+近期 Codex 实测包含尚未发布的本地改动，已发布的 0.4.2 包可能缺少这些功能。请以实际安装版本为准。开发者装好构建依赖后可用 `node scripts/pack-codex-candidate.mjs 0.4.3-integrated.17 --verified` 单独构建预览包。该选项检查 Git 中的 Codex 源码和构建输入，脏文件和遗漏文件会阻止构建，结果记录提交号和 SHA-256。建议在独立干净检出中重建并核对摘要。省略该选项可做开发试打包。已有同版本产物时请使用新的版本号。
 
 需要 Node.js 24.11+ 和支持本地插件的 Codex。确认终端可以运行 `node` 和 `codex`。下载 DSH-LLSA 仓库源码后，在仓库根目录构建并注册本机插件市场。
 
@@ -81,9 +81,30 @@ codex plugin add leanlink-codex@dsh-llsa-codex
 
 双人模式验收的是两份分审答案。汇总者要退回某项时，必须摘录相应分段的原文。无法匹配原文时不提交验收，双方有分歧时不发布总结果。引用匹配只验证出处，不能证明推理无误。单人复核原始主张时，正确退回错误主张也可以完成任务。
 
+## 接入已有双人复核流程
+
+把插件中的 leanlink 目录加入 Python 导入路径。需要 Python 3.10 以上和 Node.js 24.11 以上。[Python 接口](leanlink/pair_flow.py)和 [Node.js 入口](leanlink/flow.mjs)通过本机已登录的 Codex 执行双人文本分审。可以作为现有异步工作流中的一个步骤。下面的预览不会调用模型。
+
+```python
+from pair_flow import PairFlow
+
+async def preview():
+    async with PairFlow("orders-v1") as flow:
+        return await flow.preview(dict(
+            summary="按需求减供应计算缺货量，最低为零",
+            shared="只加总已确认记录",
+            left="核算供应量\n已确认 12 件", right="核算需求量\n已确认 15 件"))
+```
+
+确认预览后可执行 `await flow.run(task, expected=plan, max_turns=plan["plannedTurns"])`。仅在 `deliverable` 为真时使用 `final`。同权限、同类任务使用稳定的工作区 ID。影响分审的规则写到 `shared`，变更后两侧都重新计算。只有汇总方式写在 `summary`，修改后可复用两侧。已确认的复用来源改变时停止，避免换一侧重新计费。
+
+已获授权的工作流可用 `await flow.dispatch(task, native=原有异步函数, recurring=True, native_parallel=True, max_turns=3)`。参数由宿主设置，原生回调不带参数并自行管理预算。默认一次性任务、已有可靠缓存的任务（`verified_cache=True`）、需要重新审阅的任务（`fresh=True`）直接走原生路径，不启动 Node。原流程能并行时请声明 `native_parallel=True`，三回合预算下若仍需分审和汇总就保留原生路径，只在能跳过整轮分审时接管。原生回调不会自动写入 Quick 库。首次需留档时明确使用 `require_archive=True`，后续优先省用量时可设 `max_turns=2` 限制托管复核。托管任务失败不会切回原生重跑。每个实例串行处理托管任务，并发时为各工作进程保留独立实例。
+
+可在单机本地盘显式设置 `local_wal=True` 或 `CODEX_LEANLINK_LOCAL_WAL=1`，在支持的 SQLite 版本上启用 WAL 并保留 FULL 同步。模式切换会持久保存在该库中，网络共享目录请勿使用。有锁导致无法切换时保留原模式。复制存档前先关闭全部连接，或使用 SQLite 备份接口。
+
 ## 只补中断的一份分审
 
-用菜单 `6` 输入本地双人工单 ID，先查看原文摘要、已保留分支、缺失分支和预计调用次数。只有输入 `/confirm` 后才会补做缺少的一份，并单独汇总。最多新增两次模型调用，已经发出的旧请求仍可能收费。重开原工单不会自动补缺。只支持已有明确部分回执、保留侧来自本单独立调用且未被撤回或替换的文本双人任务。没有确认回执、两侧均失败、保留侧已退回、验收有争议或仅汇总失败时不适用。
+用菜单 `6` 输入本地双人工单 ID，先查看原文摘要、已保留分支、缺失分支和预计调用次数。只有输入 `/confirm` 后才会补做缺少的一份，并单独汇总。最多新增两次模型调用，已经发出的旧请求仍可能收费。重开原工单不会自动补缺。Quick 需要明确的部分回执。保留侧可以是本单独立结果，也可以是仍能核验来源、版本、批准记录和正文的复用结果。聊天补缺仍要求保留侧由本单独立生成。没有确认回执、两侧均失败、保留侧已退回、验收有争议或仅汇总失败时不适用。
 
 命令行预览用 `node leanlink/quick.mjs --resume 工单ID --preview`。确认后用 `node leanlink/quick.mjs --resume 工单ID --ticket 预览返回的ticket --max-turns 2`。与原工单使用同一工作区。每个输入版本仅一次补缺机会，结果不明也不重复派工。原回执在本地存档。补缺回执的用量只计算本次新增调用。
 

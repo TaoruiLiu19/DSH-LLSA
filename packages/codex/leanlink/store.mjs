@@ -1,6 +1,6 @@
 import { isUtf8 } from 'node:buffer';
 import { createHash, randomBytes } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, realpathSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { ArtifactFlow } from './artifact-flow.mjs';
@@ -36,8 +36,26 @@ function packet(row) {
   return result;
 }
 
+// WAL persists on the database. Require an explicit single-host choice,
+// retain FULL synchronization, and avoid releases affected by WAL reset.
+function enableLocalWal(db,directory){
+  const [major,minor,patch]=process.versions.sqlite.split('.').map(Number);
+  const supported=major>3 || (major===3 && (minor>51 || minor===51&&patch>=3 ||
+    minor===50&&patch>=7 || minor===44&&patch>=6));
+  if(!supported || /^[\\/]{2}/u.test(realpathSync.native(directory)))return;
+  db.exec('PRAGMA busy_timeout=50');
+  try{
+    db.prepare('PRAGMA journal_mode=WAL').get();
+  }catch(error){
+    // Concurrent openers can hold a read lock during a mode transition.
+    if(![5,6].includes(error.errcode))throw error;
+  }finally{
+    db.exec('PRAGMA busy_timeout=8000; PRAGMA synchronous=FULL');
+  }
+}
+
 export class Archive {
-  constructor(home, workspacePin, artifactRoot) {
+  constructor(home, workspacePin, artifactRoot, {localWal=process.env.CODEX_LEANLINK_LOCAL_WAL==='1'}={}) {
     if (workspacePin !== undefined && !new RegExp(ID_PATTERN).test(workspacePin)) {
       throw new Error('CODEX_LEANLINK_WORKSPACE must be a valid workspace ID');
     }
@@ -49,6 +67,10 @@ export class Archive {
     const directory = join(home, 'archive');
     mkdirSync(directory, { recursive: true, mode: 0o700 });
     this.db = new DatabaseSync(join(directory, 'leanlink.sqlite'));
+    if(localWal===true){
+      try { enableLocalWal(this.db,directory); }
+      catch(error){this.db.close();throw error;}
+    }
     this.db.exec('PRAGMA busy_timeout = 8000; PRAGMA foreign_keys = ON;');
     this.transaction(() => this.db.exec(`
       CREATE TABLE IF NOT EXISTS runs (
@@ -105,11 +127,11 @@ export class Archive {
 
   close() { this.db.close(); }
 
-  transaction(operation) {
-    this.db.exec('BEGIN IMMEDIATE');
+  transaction(operation, {preview=false}={}) {
+    this.db.exec(preview?'BEGIN':'BEGIN IMMEDIATE');
     try {
       const result = operation();
-      this.db.exec('COMMIT');
+      this.db.exec(preview?'ROLLBACK':'COMMIT');
       return result;
     } catch (error) {
       this.db.exec('ROLLBACK');
@@ -284,7 +306,7 @@ export class Archive {
     return { coverage: { pending, rejected, complete: !pending.length && !rejected.length } };
   }
 
-  reviewResults(args) {
+  reviewResults(args,{beforeReview,afterReview}={}) {
     const { workspace, run, inputVersion, opId, results, expectedSeq, newRun } = args;
     this.scope(workspace);
     const steps = new Set();
@@ -305,6 +327,7 @@ export class Archive {
     }
     if (bytes > MAX_TEXT_BYTES) throw new ToolError('INVALID_ARGUMENT', 'Batch text exceeds 1 MiB');
     return this.transaction(() => {
+      beforeReview?.();
       if (this.artifacts.hasOperation(workspace, run, opId)) {
         throw new ToolError('OP_CONFLICT', 'This opId already names an artifact operation');
       }
@@ -343,9 +366,12 @@ export class Archive {
         return this.appendEntry('review_results', index === 0 ? args : review, current => this.reviewEntry(review, current));
       });
       const throughSeq = reviews.at(-1).seq;
-      return { inputVersion, throughSeq, ...(input ? { inputRef: input.ref } : {}),
+      const outcome = { inputVersion, throughSeq, ...(input ? { inputRef: input.ref } : {}),
         results: reviews.map(({ step, ref, decision }) => ({ step, ref, decision })),
         ...this.coverage(scope, throughSeq) };
+      // Local Quick receipts must commit with their decisions. These hooks
+      // are internal and synchronous, never supplied by an MCP payload.
+      return afterReview ? afterReview(outcome) : outcome;
     });
   }
 

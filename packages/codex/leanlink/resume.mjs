@@ -4,7 +4,7 @@
 import { createHash } from 'node:crypto';
 import { ToolError, ID_PATTERN, hasVisibleText } from './store.mjs';
 import { checkCount, vectorText } from './review-vector.mjs';
-import { indexRecoveredReader } from './branch-reuse.mjs';
+import { indexRecoveredReader, retainedQuickCurrent } from './branch-reuse.mjs';
 
 const hash=x=>createHash('sha256').update(x).digest('hex');
 const id=new RegExp(ID_PATTERN);
@@ -34,21 +34,27 @@ function load(a,s,quick) {
   const plan=a.plannedSteps(s);
   for(const [i,r] of requests.entries()){
     const result=prev.results[i];
+    // Existing Quick hits did not copy count into the result object. The
+    // original typed request remains bound by its fingerprint and digest.
+    const legacyCount=quick && result.reusedFrom && result.ref && result.count===undefined;
     if(!plan?.includes(r.step)||r.step!==result.step||r.model!==result.model||r.effort!==result.effort||
-      r.count!==result.count||!hasVisibleText(r.brief)||Buffer.byteLength(r.brief)>32768)invalid();
+      (!legacyCount&&r.count!==result.count)||!hasVisibleText(r.brief)||Buffer.byteLength(r.brief)>32768)invalid();
     if(r.count!==undefined)checkCount(r.count);
   }
   const kept=prev.results.find(r=>r.ref),lost=prev.results.find(r=>!r.ref);
-  if(!kept||!lost?.error||lost.text!==undefined||kept.error||kept.truncated||kept.reusedFrom||
-      !kept.threadId||!kept.turnId||!kept.usage||!hasVisibleText(kept.text))invalid();
+  if(!kept||!lost?.error||lost.text!==undefined||kept.error||kept.truncated||!hasVisibleText(kept.text))invalid();
+  const retainedRequest=requests.find(r=>r.step===kept.step);
+  if(kept.reusedFrom){
+    if(!quick||!retainedQuickCurrent(a,s,retainedRequest,kept))invalid();
+  }else if(!kept.threadId||!kept.turnId||!kept.usage)invalid();
   const last=a.latestResult(s,kept.step,head.last_seq);
   const original=a.scopedRef(workspace,run,kept.ref);
   if(last?.ref!==kept.ref||last.decision==='rejected'||original.input_version!==inputVersion||
      original.kind!=='result'||original.step!==kept.step||hash(original.body)!==original.digest||
      Buffer.from(original.body).toString('utf8')!==kept.text||a.latestResult(s,lost.step,head.last_seq))invalid();
-  if(kept.count!==undefined){
+  if(retainedRequest.count!==undefined){
     const [line,reason]=kept.text.split('\n');
-    if(vectorText('{"values":'+line+',"reason":'+JSON.stringify(reason)+'}',kept.count)!==kept.text)invalid();
+    if(vectorText('{"values":'+line+',"reason":'+JSON.stringify(reason)+'}',retainedRequest.count)!==kept.text)invalid();
   }
   if(quick){
     if(!local.receipt||inputVersion!==1||last.decision)invalid();
@@ -59,13 +65,16 @@ function load(a,s,quick) {
        requests.some(r=>r.model!==model||r.effort!==effort||r.count!==count))invalid();
     if(q.status!=='incomplete'||!q.pair||q.reason!=='partial'||q.throughSeq!==head.last_seq||
        !q.results?.some(r=>r.step===kept.step&&r.ref===kept.ref&&r.text===kept.text))invalid();
+    if(kept.reusedFrom && (q.workspace!==workspace||q.run!==run||q.inputVersion!==inputVersion||
+       JSON.stringify(q.results)!==JSON.stringify(prev.results)||
+       JSON.stringify(q.reused)!==JSON.stringify([{step:kept.step,...kept.reusedFrom}])))invalid();
   }
   const request=requests.find(r=>r.step===lost.step);
   const ticket=hash(JSON.stringify([keys(s),head.last_seq,row.fingerprint,row.receipt,local?.digest,local?.receipt,plan]));
   const info={...s,kept:kept.step,keepRef:kept.ref,missing:lost.step,priorDecision:last.decision??'pending',
     previousUsageUnknown:prev.results.some(r=>r.started!==false&&!r.usage),model:request.model,effort:request.effort,
     plannedTurns:quick?2:1,ticket,throughSeq:head.last_seq};
-  return {info,summary:Array.from(text).slice(0,100).join(''),request,kept,prev,requests,text,local,row};
+  return {info,summary:Array.from(text).slice(0,100).join(''),request,kept,retainedRequest,prev,requests,text,local,row};
 }
 
 export function prepareResume(a, {workspace,run,inputVersion=1,ticket,maxTurns}, {preview=false,quick=false}={}) {
@@ -123,7 +132,8 @@ export async function runResume(a,job,execute,signal){
       saved.status='ready';saved.throughSeq++;
     }else if(text)metadata.error=!fresh?'stale':signal?.aborted?'cancelled':'answer_too_long';
     const retained={step:kept.step,model:kept.model,effort:kept.effort,ref:kept.ref,text:kept.text,
-      ...(kept.count===undefined?{}:{count:kept.count}),started:false,usage:null,retained:true,decision:info.priorDecision};
+      ...(job.retainedRequest.count===undefined?{}:{count:job.retainedRequest.count}),
+      ...(kept.reusedFrom?{reusedFrom:kept.reusedFrom}:{}),started:false,usage:null,retained:true,decision:info.priorDecision};
     saved.results=prev.results.map(r=>r.step===kept.step?retained:metadata);
     const outcome=JSON.stringify(saved);
     if(a.db.prepare('UPDATE pair_recovery SET outcome=?'+where+' AND outcome IS NULL').run(outcome,...keys(s)).changes!==1)changed();
@@ -137,12 +147,30 @@ export async function runResume(a,job,execute,signal){
   });
 }
 
+// Executed inside the atomic review of the finished pair. No source can be
+// invalidated concurrently between this check and the two review decisions.
+export function checkRecoveredQuick(a,job){
+  const {scope:s,kept,retainedRequest,local,row}=job;
+  if(!retainedQuickCurrent(a,s,retainedRequest,kept))changed();
+  const input=a.scopedRef(s.workspace,s.run,row.input_ref);
+  const original=a.scopedRef(s.workspace,s.run,kept.ref);
+  const q=a.db.prepare('SELECT * FROM quick_reviews WHERE workspace=? AND run=?').get(s.workspace,s.run);
+  if(hash(input.body)!==input.digest||Buffer.from(input.body).toString('utf8')!==job.text||
+     input.kind!=='input'||input.input_version!==s.inputVersion||
+     original.kind!=='result'||original.step!==kept.step||original.input_version!==s.inputVersion||
+     hash(original.body)!==original.digest||Buffer.from(original.body).toString('utf8')!==kept.text||
+     q?.digest!==local.digest||q?.receipt!==local.receipt)changed();
+}
+
 export function finishResume(a,job,receipt){
   const encoded=JSON.stringify(receipt);
-  a.transaction(()=>{
+  const write=()=>{
     if(a.db.prepare('UPDATE pair_recovery SET final_quick=?'+where+' AND final_quick IS NULL')
        .run(encoded,...keys(job.scope)).changes!==1)changed();
     if(a.db.prepare('UPDATE quick_reviews SET receipt=? WHERE workspace=? AND run=? AND receipt=?')
        .run(encoded,job.scope.workspace,job.scope.run,job.local.receipt).changes!==1)changed();
-  });
+  };
+  // Successful reviews already hold the final decision transaction.
+  if(a.db.isTransaction)write();
+  else a.transaction(write);
 }

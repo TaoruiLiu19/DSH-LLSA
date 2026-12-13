@@ -24,7 +24,8 @@ export async function buildCodexMarketplace(output = join(root, 'artifacts', 'co
   for (const component of components) {
     await cp(join(root, 'packages', 'codex', component), join(plugin, component), {
       recursive: true,
-      filter: path => !['test', 'tests', 'node_modules'].includes(basename(path)) && !/\.test\.[cm]?js$/u.test(path),
+      filter: path => !['test', 'tests', 'node_modules', '__pycache__'].includes(basename(path)) &&
+        !/\.test\.[cm]?js$|\.py[co]$/u.test(path),
     });
   }
   await copyFile(join(root, 'LICENSE'), join(plugin, 'LICENSE'));

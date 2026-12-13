@@ -76,7 +76,7 @@ export function formatPlan(plan) {
     budget:'复用后双人流程仍会超出本次回合上限。',
   };
   const reuse=plan.pair&&plan.plannedTurns>0&&plan.plannedTurns<3?
-    '可复用 '+(3-plan.plannedTurns)+' 份分审结果。':'';
+    '可复用 '+(3-plan.plannedTurns)+' 份分审结果'+(plan.reusedSteps?.length?'（'+plan.reusedSteps.map(oneLine).join('、')+'）':'')+'。':'';
   return '预计'+(plan.pair?'双人分审加汇总':'单人复核')+'，新增最多 '+plan.plannedTurns+' 次模型调用。'+reuse+(why[plan.routeReason]??'');
 }
 

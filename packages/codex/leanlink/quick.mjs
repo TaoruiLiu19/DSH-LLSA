@@ -9,10 +9,11 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Archive, ID_PATTERN, ToolError, hasVisibleText } from './store.mjs';
 import { reserveConsult, runReserved, continueReserved, failureDetails, counts } from './consult.mjs';
-import { prepareResume, finishResume } from './resume.mjs';
+import { prepareResume, finishResume, checkRecoveredQuick } from './resume.mjs';
 import { findTool, invoke } from './tools.mjs';
 import { reviewOnce } from '../continuation/reviewer.mjs';
 import { checkCount } from './review-vector.mjs';
+import { planReaders, retainedQuickCurrent } from './branch-reuse.mjs';
 
 const hash = value => createHash('sha256').update(value).digest('hex');
 const id = new RegExp(ID_PATTERN);
@@ -59,7 +60,8 @@ function describe(task) {
   const branches = pair ? sections.map((m,i)=>{
     const evidence = text.slice(m.index + m[0].length, sections[i+1]?.index ?? text.length);
     if (!hasVisibleText(evidence)) throw bad('Each branch needs its own brief and evidence');
-    return { step:m[1], brief:evidence, ...fixed, ...(task.count===undefined?{}:{count:task.count}) };
+    // Keep the same field order as the persisted consult request fingerprint.
+    return { step:m[1], ...fixed, brief:evidence, ...(task.count===undefined?{}:{count:task.count}) };
   }) : [];
   // Reject an impossible final request before spending either reviewer's turn.
   if (pair && Buffer.byteLength(pairBrief(text, branches)) > 32768)
@@ -94,9 +96,9 @@ function choices(task) {
     {preferred:single,alternate:pair,reason:duplicate?'duplicate':'short'};
 }
 
-function reserve(a, { scope, text, steps, digest, branches, pair, reuse, maxTurns }) {
+function reserve(a, { scope, text, steps, digest, branches, pair, reuse, maxTurns },preview,table) {
   const { workspace, run } = scope;
-  const existing = a.db.prepare('SELECT digest, receipt FROM quick_reviews WHERE workspace=? AND run=?').get(workspace,run);
+  const existing = table && a.db.prepare('SELECT digest, receipt FROM quick_reviews WHERE workspace=? AND run=?').get(workspace,run);
   if (existing) {
     if (existing.digest !== digest) throw new ToolError('OP_CONFLICT','Use a different run ID when changing task or team');
     const prior = existing.receipt ? JSON.parse(existing.receipt) : { status:'unconfirmed', ...scope };
@@ -106,48 +108,62 @@ function reserve(a, { scope, text, steps, digest, branches, pair, reuse, maxTurn
   }
   if (maxTurns===0) throw new ToolError('TURN_LIMIT','No matching receipt. No new turns started.');
   const submission = { ...scope, text, expectedVersion:0, opId:'#quick-input' };
+  if(preview){
+    a.inputEntry(submission,a.run(workspace,run));
+    if(!pair)return {};
+    const plan=planReaders(a,scope,branches,text,branches,{quick:true,reuse,maxNew:maxTurns-1,preview:true});
+    return {reserved:{plan}};
+  }
   a.appendEntry('quick_input',submission,current=>a.inputEntry(submission,current));
   a.db.prepare('INSERT INTO branch_plans VALUES (?,?,1,?)').run(workspace,run,JSON.stringify(steps));
   a.db.prepare('INSERT INTO quick_reviews VALUES (?,?,?,NULL)').run(workspace,run,digest);
   return pair ? {reserved:reserveConsult(a,{...scope,inputVersion:1,branches,reuse,maxNew:maxTurns-1},true)} : {};
 }
 
-// Preview uses the same reservation and evidence checks inside a savepoint.
-// Nothing is held between a preview and the user's decision.
+// Preview uses a read snapshot. Actual dispatch rechecks the plan under a
+// write lock, before committing any reservation or starting a model call.
 function claim(a, task, preview=false, expected) {
   const {preferred,alternate,reason}=choices(task);
   a.scope(preferred.scope.workspace);
   return a.transaction(()=>{
-    if(preview) a.db.exec('SAVEPOINT quick_preview');
-    a.db.exec('CREATE TABLE IF NOT EXISTS quick_reviews (workspace TEXT,run TEXT,digest TEXT NOT NULL,receipt TEXT,PRIMARY KEY(workspace,run)) STRICT');
+    if(!preview)a.db.exec('CREATE TABLE IF NOT EXISTS quick_reviews (workspace TEXT,run TEXT,digest TEXT NOT NULL,receipt TEXT,PRIMARY KEY(workspace,run)) STRICT');
+    const table=!preview || !!a.db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='quick_reviews'").get();
     let job=preferred, why=reason;
-    if (alternate) {
+    if (alternate && table) {
       const saved=a.db.prepare('SELECT digest FROM quick_reviews WHERE workspace=? AND run=?');
       const matches=j=>saved.get(j.scope.workspace,j.scope.run)?.digest===j.digest;
       if (!matches(preferred)&&matches(alternate)) job=alternate;
     }
     const fallback=job.pair && alternate?.pair===false && job.maxTurns>0 && job.maxTurns<3;
-    if(fallback) a.db.exec('SAVEPOINT quick_budget');
+    if(fallback&&!preview) a.db.exec('SAVEPOINT quick_budget');
     let result;
-    try { result=reserve(a,job); }
+    try { result=reserve(a,job,preview,table); }
     catch(error) {
       if(!fallback || error.code!=='TURN_LIMIT') throw error;
       // Only a local preflight budget miss can switch modes. Never switch
       // after a reader starts or on stale, conflicting or corrupt evidence.
-      a.db.exec('ROLLBACK TO quick_budget');
+      if(!preview)a.db.exec('ROLLBACK TO quick_budget');
       job=alternate;
       why='budget';
-      result=reserve(a,job);
+      result=reserve(a,job,preview,table);
     }
-    if(fallback) a.db.exec('RELEASE quick_budget');
+    if(fallback&&!preview) a.db.exec('RELEASE quick_budget');
     const turns=result.replay?0:1+(result.reserved?.plan.hits.filter(h=>!h).length??0);
     const plan={...job.scope,pair:job.pair,plannedTurns:turns,routeReason:result.replay?'replay':why};
+    const hits=result.reserved?.plan.hits;
+    // A two-turn estimate alone cannot tell which section is being sent.
+    // Bind the side and provenance even if a different hit costs the same.
+    if(hits){
+      plan.reuseRefs=hits.map(h=>h?.reusedFrom.ref??null);
+      plan.reusedSteps=hits.filter(Boolean).map(h=>h.step);
+    }
     if(expected && (expected.digest!==job.digest || expected.workspace!==plan.workspace || expected.run!==plan.run ||
-      expected.pair!==plan.pair || !Number.isSafeInteger(expected.plannedTurns) || plan.plannedTurns>expected.plannedTurns))
+      expected.pair!==plan.pair || !Number.isSafeInteger(expected.plannedTurns) || plan.plannedTurns>expected.plannedTurns ||
+      (hits && expected.plannedTurns<3 && (!Array.isArray(expected.reuseRefs) || expected.reuseRefs.length!==2 ||
+        expected.reuseRefs.some((ref,i)=>ref!==null && ref!==plan.reuseRefs[i])))))
       throw new ToolError('PLAN_CHANGED','工单或预计调用次数已变化，请重新预览。未调用模型。');
-    if(preview) a.db.exec('ROLLBACK TO quick_preview; RELEASE quick_preview');
     return {job,plan,...result};
-  });
+  },{preview});
 }
 
 export function previewQuick(a, task) {
@@ -194,12 +210,13 @@ async function completeQuick(a,task,{job,plan,replay,reserved,resume},review,sig
       receipt.recovery={kept,missing,previousUsageUnknown};
       finishResume(a,resume,receipt);
     }else{
-      a.db.prepare('UPDATE quick_reviews SET receipt=? WHERE workspace=? AND run=?')
+      const saved=a.db.prepare('UPDATE quick_reviews SET receipt=? WHERE workspace=? AND run=? AND receipt IS NULL')
         .run(JSON.stringify(receipt),scope.workspace,scope.run);
+      if(saved.changes!==1)throw new ToolError('OP_CONFLICT','The review receipt has changed');
     }
     return routed(receipt);
   };
-  let candidates = [], expectedSeq = 1;
+  let candidates = [], expectedSeq = 1, beforeReview;
   if (pair) {
     const worker=review===reviewOnce?undefined:review;
     const r = resume ? await continueReserved(a,resume,{review:worker,signal}) :
@@ -214,12 +231,19 @@ async function completeQuick(a,task,{job,plan,replay,reserved,resume},review,sig
       return finish({ status:'incomplete', reason:r.results?.some(x=>x.truncated)?'answer_too_long':r.status, results:r.results });
     }
     candidates = r.results.map(({step,ref,text})=>({step,ref,text}));
+    if(resume?.kept.reusedFrom)beforeReview=()=>checkRecoveredQuick(a,resume);
+    else if(reused.length)beforeReview=()=>{
+      for(const [i,row] of r.results.entries()){
+        if(row.reusedFrom&&!retainedQuickCurrent(a,scope,branches[i],row))
+          throw new ToolError('PLAN_CHANGED','Reused evidence changed during aggregation');
+      }
+    };
   }
   const brief = pair ? pairBrief(text,candidates) : text;
   if (Buffer.byteLength(brief)>32768 || signal?.aborted) return finish({status:'incomplete',reason:signal?.aborted?'cancelled':'input_too_long'});
   const state=a.run(scope.workspace,scope.run);
   if(state.input_version!==1 || state.last_seq!==expectedSeq)return finish({status:'incomplete',reason:'stale'});
-  let final, results, verification;
+  let final, results;
   const quotes = new Map();
   try {
     const result = await review({brief,...fixed,signal},{contract:contract(steps,pair)});
@@ -241,7 +265,12 @@ async function completeQuick(a,task,{job,plan,replay,reserved,resume},review,sig
       }
       return {step,...(pair?{ref:candidates[i].ref}:{text}),decision,reason};
     });
-    verification=invoke(a,findTool('leanlink_review_results'),{...scope,inputVersion:1,opId:'quick-review',expectedSeq,results});
+    return invoke(a,findTool('leanlink_review_results'),{...scope,inputVersion:1,opId:'quick-review',expectedSeq,results},{
+      beforeReview,
+      afterReview:verification=>finish({status:'reviewed',final,coverage:verification.coverage,throughSeq:verification.throughSeq,
+        results:verification.results.map((row,i)=>({...row,text:pair?candidates[i].text:results[i].text,reason:results[i].reason,
+          ...(quotes.has(row.step)?{quote:quotes.get(row.step)}:{})}))}),
+    });
   } catch(error) {
     if (!calls.some(r=>r.step==='@main') && error.started!==false) {
       calls.push({step:'@main',error:'failed',...failureDetails(error),usage:counts(error.usage)});
@@ -250,9 +279,6 @@ async function completeQuick(a,task,{job,plan,replay,reserved,resume},review,sig
       ...(error?.reason==='deadline'?{failure:failureDetails(error)}:{}),
       ...(pair ? {results:candidates} : {})});
   }
-  return finish({status:'reviewed',final,coverage:verification.coverage,throughSeq:verification.throughSeq,
-    results:verification.results.map((row,i)=>({...row,text:pair?candidates[i].text:results[i].text,reason:results[i].reason,
-      ...(quotes.has(row.step)?{quote:quotes.get(row.step)}:{})}))});
 }
 
 if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
