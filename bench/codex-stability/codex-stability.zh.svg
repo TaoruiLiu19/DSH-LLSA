@@ -1,0 +1,442 @@
+<?xml version="1.0" encoding="utf-8" standalone="no"?>
+<!DOCTYPE svg PUBLIC "-//W3C//DTD SVG 1.1//EN"
+  "http://www.w3.org/Graphics/SVG/1.1/DTD/svg11.dtd">
+<svg xmlns:xlink="http://www.w3.org/1999/xlink" width="817.2pt" height="469.193781pt" viewBox="0 0 817.2 469.193781" xmlns="http://www.w3.org/2000/svg" version="1.1">
+ <metadata>
+  <rdf:RDF xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:cc="http://creativecommons.org/ns#" xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+   <cc:Work>
+    <dc:type rdf:resource="http://purl.org/dc/dcmitype/StillImage"/>
+    <dc:date>2026-12-08T11:25:55.509896</dc:date>
+    <dc:format>image/svg+xml</dc:format>
+    <dc:creator>
+     <cc:Agent>
+      <dc:title>Matplotlib v3.10.9, https://matplotlib.org/</dc:title>
+     </cc:Agent>
+    </dc:creator>
+   </cc:Work>
+  </rdf:RDF>
+ </metadata>
+ <defs>
+  <style type="text/css">*{stroke-linejoin: round; stroke-linecap: butt}</style>
+ </defs>
+ <g id="figure_1">
+  <g id="patch_1">
+   <path d="M 0 469.193781
+L 817.2 469.193781
+L 817.2 0
+L 0 0
+z
+" style="fill: #ffffff"/>
+  </g>
+  <g id="axes_1">
+   <g id="patch_2">
+    <path d="M 3.762 134.94625
+L 814.32 134.94625
+L 814.32 63.66625
+L 3.762 63.66625
+z
+" style="fill: #f2f6fe"/>
+   </g>
+   <g id="matplotlib.axis_1"/>
+   <g id="matplotlib.axis_2"/>
+   <g id="PathCollection_1">
+    <defs>
+     <path id="m7e664f1d76" d="M 0 3.5
+C 0.928211 3.5 1.81853 3.131218 2.474874 2.474874
+C 3.131218 1.81853 3.5 0.928211 3.5 0
+C 3.5 -0.928211 3.131218 -1.81853 2.474874 -2.474874
+C 1.81853 -3.131218 0.928211 -3.5 0 -3.5
+C -0.928211 -3.5 -1.81853 -3.131218 -2.474874 -2.474874
+C -3.131218 -1.81853 -3.5 -0.928211 -3.5 0
+C -3.5 0.928211 -3.131218 1.81853 -2.474874 2.474874
+C -1.81853 3.131218 -0.928211 3.5 0 3.5
+z
+" style="stroke: #2059bf; stroke-width: 0.8"/>
+    </defs>
+    <g clip-path="url(#pb103560a1b)">
+     <use xlink:href="#m7e664f1d76" x="32.942088" y="87.90145" style="fill: #2059bf; stroke: #2059bf; stroke-width: 0.8"/>
+    </g>
+   </g>
+   <g id="PathCollection_2">
+    <defs>
+     <path id="mca2e076dad" d="M 0 4.949747
+L 4.949747 0
+L 0 -4.949747
+L -4.949747 0
+z
+" style="stroke: #2059bf; stroke-width: 0.8"/>
+    </defs>
+    <g clip-path="url(#pb103560a1b)">
+     <use xlink:href="#mca2e076dad" x="447.137226" y="87.90145" style="fill: #2059bf; stroke: #2059bf; stroke-width: 0.8"/>
+    </g>
+   </g>
+   <g id="line2d_1">
+    <path d="M 404.98821 122.11585
+L 404.98821 76.49665
+" clip-path="url(#pb103560a1b)" style="fill: none; stroke: #dfe7f4; stroke-linecap: round"/>
+   </g>
+   <g id="text_1">
+    <text style="font-weight: 700; font-size: 12.6px; font-family: 'Arial', 'Helvetica', 'Nimbus Sans', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #152744" x="51.584922" y="89.945772" transform="rotate(-0 51.584922 89.945772)">按实际缓存命中</text>
+   </g>
+   <g id="text_2">
+    <text style="font-size: 10.4px; font-family: 'Arial', 'Helvetica', 'Nimbus Sans', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #495b73" x="51.584922" y="129.969512" transform="rotate(-0 51.584922 129.969512)">观察范围 −40.4% 至 +28.5%</text>
+   </g>
+   <g id="text_3">
+    <text style="font-size: 12px; font-family: 'Arial', 'Helvetica', 'Nimbus Sans', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #4e5c69" x="51.584922" y="111.877337" transform="rotate(-0 51.584922 111.877337)">中位数 +6.6%  ·  n = 5</text>
+   </g>
+   <g id="text_4">
+    <text style="font-weight: 700; font-size: 12.6px; font-family: 'Arial', 'Helvetica', 'Nimbus Sans', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #152744" x="465.78006" y="89.945772" transform="rotate(-0 465.78006 89.945772)">按全部未命中</text>
+   </g>
+   <g id="text_5">
+    <text style="font-size: 10.4px; font-family: 'Arial', 'Helvetica', 'Nimbus Sans', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #495b73" x="465.78006" y="129.969512" transform="rotate(-0 465.78006 129.969512)">观察范围 −50.4% 至 +50.4%</text>
+   </g>
+   <g id="text_6">
+    <text style="font-size: 12px; font-family: 'Arial', 'Helvetica', 'Nimbus Sans', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #2059bf" x="465.78006" y="111.877337" transform="rotate(-0 465.78006 111.877337)">中位数 −11.2%  ·  n = 5</text>
+   </g>
+  </g>
+  <g id="axes_2">
+   <g id="patch_3">
+    <path d="M 136.062 373.98625
+L 704.952 373.98625
+L 704.952 157.26625
+L 136.062 157.26625
+z
+" style="fill: #ffffff"/>
+   </g>
+   <g id="line2d_2">
+    <path d="M 136.062 184.12732
+L 704.952 184.12732
+" clip-path="url(#pe25c5ab441)" style="fill: none; stroke: #dfe7f4; stroke-width: 0.9; stroke-linecap: round"/>
+   </g>
+   <g id="patch_4">
+    <path d="M 136.062 217.398419
+L 704.952 217.398419
+L 704.952 191.147827
+L 136.062 191.147827
+z
+" clip-path="url(#pe25c5ab441)" style="fill: #fbfcfe"/>
+   </g>
+   <g id="line2d_3">
+    <path d="M 136.062 218.008898
+L 704.952 218.008898
+" clip-path="url(#pe25c5ab441)" style="fill: none; stroke: #dfe7f4; stroke-width: 0.75; stroke-linecap: round"/>
+   </g>
+   <g id="line2d_4">
+    <path d="M 136.062 248.532842
+L 704.952 248.532842
+" clip-path="url(#pe25c5ab441)" style="fill: none; stroke: #dfe7f4; stroke-width: 0.75; stroke-linecap: round"/>
+   </g>
+   <g id="patch_5">
+    <path d="M 136.062 278.446306
+L 704.952 278.446306
+L 704.952 252.195715
+L 136.062 252.195715
+z
+" clip-path="url(#pe25c5ab441)" style="fill: #fbfcfe"/>
+   </g>
+   <g id="line2d_5">
+    <path d="M 136.062 303.170701
+L 704.952 303.170701
+" clip-path="url(#pe25c5ab441)" style="fill: none; stroke: #dfe7f4; stroke-width: 0.9; stroke-linecap: round"/>
+   </g>
+   <g id="patch_6">
+    <path d="M 136.062 336.441799
+L 704.952 336.441799
+L 704.952 310.191208
+L 136.062 310.191208
+z
+" clip-path="url(#pe25c5ab441)" style="fill: #fbfcfe"/>
+   </g>
+   <g id="line2d_6">
+    <path d="M 136.062 337.052278
+L 704.952 337.052278
+" clip-path="url(#pe25c5ab441)" style="fill: none; stroke: #dfe7f4; stroke-width: 0.75; stroke-linecap: round"/>
+   </g>
+   <g id="matplotlib.axis_3">
+    <g id="xtick_1">
+     <g id="line2d_7">
+      <path d="M 225.731662 373.98625
+L 225.731662 157.26625
+" clip-path="url(#pe25c5ab441)" style="fill: none; stroke: #dfe7f4; stroke-opacity: 0.22; stroke-width: 0.8; stroke-linecap: round"/>
+     </g>
+     <g id="line2d_8">
+      <defs>
+       <path id="m42b3e7d75d" d="M 0 0
+L 0 -3
+" style="stroke: #a2b2c7; stroke-width: 0.8"/>
+      </defs>
+      <g>
+       <use xlink:href="#m42b3e7d75d" x="225.731662" y="373.98625" style="fill: #a2b2c7; stroke: #a2b2c7; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_7">
+      <text style="font-size: 10px; font-family: 'Arial', 'Helvetica', 'Nimbus Sans', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #495b73" x="225.731662" y="384.644062" transform="rotate(-0 225.731662 384.644062)">−40</text>
+     </g>
+    </g>
+    <g id="xtick_2">
+     <g id="line2d_9">
+      <path d="M 323.075573 373.98625
+L 323.075573 157.26625
+" clip-path="url(#pe25c5ab441)" style="fill: none; stroke: #dfe7f4; stroke-opacity: 0.22; stroke-width: 0.8; stroke-linecap: round"/>
+     </g>
+     <g id="line2d_10">
+      <g>
+       <use xlink:href="#m42b3e7d75d" x="323.075573" y="373.98625" style="fill: #a2b2c7; stroke: #a2b2c7; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_8">
+      <text style="font-size: 10px; font-family: 'Arial', 'Helvetica', 'Nimbus Sans', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #495b73" x="323.075573" y="384.644062" transform="rotate(-0 323.075573 384.644062)">−20</text>
+     </g>
+    </g>
+    <g id="xtick_3">
+     <g id="line2d_11">
+      <path d="M 420.419485 373.98625
+L 420.419485 157.26625
+" clip-path="url(#pe25c5ab441)" style="fill: none; stroke: #dfe7f4; stroke-opacity: 0.22; stroke-width: 0.8; stroke-linecap: round"/>
+     </g>
+     <g id="line2d_12">
+      <g>
+       <use xlink:href="#m42b3e7d75d" x="420.419485" y="373.98625" style="fill: #a2b2c7; stroke: #a2b2c7; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_9">
+      <text style="font-size: 10px; font-family: 'Arial', 'Helvetica', 'Nimbus Sans', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #495b73" x="420.419485" y="384.644062" transform="rotate(-0 420.419485 384.644062)">0</text>
+     </g>
+    </g>
+    <g id="xtick_4">
+     <g id="line2d_13">
+      <path d="M 517.763397 373.98625
+L 517.763397 157.26625
+" clip-path="url(#pe25c5ab441)" style="fill: none; stroke: #dfe7f4; stroke-opacity: 0.22; stroke-width: 0.8; stroke-linecap: round"/>
+     </g>
+     <g id="line2d_14">
+      <g>
+       <use xlink:href="#m42b3e7d75d" x="517.763397" y="373.98625" style="fill: #a2b2c7; stroke: #a2b2c7; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_10">
+      <text style="font-size: 10px; font-family: 'Arial', 'Helvetica', 'Nimbus Sans', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #495b73" x="517.763397" y="384.644062" transform="rotate(-0 517.763397 384.644062)">20</text>
+     </g>
+    </g>
+    <g id="xtick_5">
+     <g id="line2d_15">
+      <path d="M 615.107309 373.98625
+L 615.107309 157.26625
+" clip-path="url(#pe25c5ab441)" style="fill: none; stroke: #dfe7f4; stroke-opacity: 0.22; stroke-width: 0.8; stroke-linecap: round"/>
+     </g>
+     <g id="line2d_16">
+      <g>
+       <use xlink:href="#m42b3e7d75d" x="615.107309" y="373.98625" style="fill: #a2b2c7; stroke: #a2b2c7; stroke-width: 0.8"/>
+      </g>
+     </g>
+     <g id="text_11">
+      <text style="font-size: 10px; font-family: 'Arial', 'Helvetica', 'Nimbus Sans', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #495b73" x="615.107309" y="384.644062" transform="rotate(-0 615.107309 384.644062)">40</text>
+     </g>
+    </g>
+    <g id="text_12">
+     <text style="font-size: 11px; font-family: 'Arial', 'Helvetica', 'Nimbus Sans', 'DejaVu Sans', sans-serif; text-anchor: middle; fill: #152744" x="420.507" y="402.424687" transform="rotate(-0 420.507 402.424687)">估费变化 (%)</text>
+    </g>
+   </g>
+   <g id="matplotlib.axis_4">
+    <g id="text_13">
+     <text style="font-size: 9.3px; font-family: 'Arial', 'Helvetica', 'Nimbus Sans', 'DejaVu Sans', sans-serif; text-anchor: end; fill: #495b73" x="119.56419" y="150.619928" transform="rotate(-0 119.56419 150.619928)">配对批次 (编号)</text>
+    </g>
+   </g>
+   <g id="line2d_17">
+    <path d="M 420.419485 373.98625
+L 420.419485 157.26625
+" clip-path="url(#pe25c5ab441)" style="fill: none; stroke: #6d7c90; stroke-width: 1.22; stroke-linecap: round"/>
+   </g>
+   <g id="patch_7">
+    <path d="M 136.062 373.98625
+L 704.952 373.98625
+" style="fill: none; stroke: #dfe7f4; stroke-width: 0.9; stroke-linejoin: miter; stroke-linecap: square"/>
+   </g>
+   <g id="text_14">
+    <text style="font-size: 10px; font-family: 'Arial', 'Helvetica', 'Nimbus Sans', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #2059bf" x="136.062" y="402.86" transform="rotate(-0 136.062 402.86)">← 估费下降</text>
+   </g>
+   <g id="text_15">
+    <text style="font-size: 10px; font-family: 'Arial', 'Helvetica', 'Nimbus Sans', 'DejaVu Sans', sans-serif; text-anchor: end; fill: #4e5c69" x="704.952" y="402.86" transform="rotate(-0 704.952 402.86)">估费上升 →</text>
+   </g>
+   <g id="text_16">
+    <text style="font-size: 9.3px; font-family: 'Arial', 'Helvetica', 'Nimbus Sans', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #495b73" x="718.03647" y="169.900284" transform="rotate(-0 718.03647 169.900284)">实测缓存 / 全未命中</text>
+   </g>
+   <g id="text_17">
+    <text style="font-weight: 700; font-size: 11px; font-family: 'Arial', 'Helvetica', 'Nimbus Sans', 'DejaVu Sans', sans-serif; text-anchor: end; fill: #152744" x="119.56419" y="176.778476" transform="rotate(-0 119.56419 176.778476)">CSV 对账 CLI</text>
+   </g>
+   <g id="text_18">
+    <text style="font-size: 10.7px; font-family: 'Arial', 'Helvetica', 'Nimbus Sans', 'DejaVu Sans', sans-serif; text-anchor: end; fill: #152744" x="119.56419" y="207.188873" transform="rotate(-0 119.56419 207.188873)">stability-01</text>
+   </g>
+   <g id="text_19">
+    <text style="font-size: 10.3px; font-family: 'Arial', 'Helvetica', 'Nimbus Sans', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #152744" x="718.03647" y="207.109647" transform="rotate(-0 718.03647 207.109647)">+28.5%  /  −17.1%</text>
+   </g>
+   <g id="text_20">
+    <text style="font-size: 10.7px; font-family: 'Arial', 'Helvetica', 'Nimbus Sans', 'DejaVu Sans', sans-serif; text-anchor: end; fill: #152744" x="119.56419" y="237.712817" transform="rotate(-0 119.56419 237.712817)">stability-02</text>
+   </g>
+   <g id="text_21">
+    <text style="font-size: 10.3px; font-family: 'Arial', 'Helvetica', 'Nimbus Sans', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #152744" x="718.03647" y="237.63359" transform="rotate(-0 718.03647 237.63359)">+2.1%  /  −50.4%</text>
+   </g>
+   <g id="text_22">
+    <text style="font-size: 10.7px; font-family: 'Arial', 'Helvetica', 'Nimbus Sans', 'DejaVu Sans', sans-serif; text-anchor: end; fill: #152744" x="119.56419" y="268.236761" transform="rotate(-0 119.56419 268.236761)">stability-03</text>
+   </g>
+   <g id="text_23">
+    <text style="font-size: 10.3px; font-family: 'Arial', 'Helvetica', 'Nimbus Sans', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #152744" x="718.03647" y="268.157534" transform="rotate(-0 718.03647 268.157534)">+6.6%  /  +50.4%</text>
+   </g>
+   <g id="text_24">
+    <text style="font-weight: 700; font-size: 11px; font-family: 'Arial', 'Helvetica', 'Nimbus Sans', 'DejaVu Sans', sans-serif; text-anchor: end; fill: #152744" x="119.56419" y="295.821857" transform="rotate(-0 119.56419 295.821857)">发布产物保留计划</text>
+   </g>
+   <g id="text_25">
+    <text style="font-size: 10.7px; font-family: 'Arial', 'Helvetica', 'Nimbus Sans', 'DejaVu Sans', sans-serif; text-anchor: end; fill: #152744" x="119.56419" y="326.232254" transform="rotate(-0 119.56419 326.232254)">stability-01</text>
+   </g>
+   <g id="text_26">
+    <text style="font-size: 10.3px; font-family: 'Arial', 'Helvetica', 'Nimbus Sans', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #152744" x="718.03647" y="326.153027" transform="rotate(-0 718.03647 326.153027)">−40.4%  /  −11.2%</text>
+   </g>
+   <g id="text_27">
+    <text style="font-size: 10.7px; font-family: 'Arial', 'Helvetica', 'Nimbus Sans', 'DejaVu Sans', sans-serif; text-anchor: end; fill: #152744" x="119.56419" y="356.756197" transform="rotate(-0 119.56419 356.756197)">stability-03</text>
+   </g>
+   <g id="text_28">
+    <text style="font-size: 10.3px; font-family: 'Arial', 'Helvetica', 'Nimbus Sans', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #152744" x="718.03647" y="356.676971" transform="rotate(-0 718.03647 356.676971)">+18.0%  /  +40.7%</text>
+   </g>
+   <g id="line2d_18">
+    <path d="M 559.361798 199.999771
+L 337.238745 208.546475
+" clip-path="url(#pe25c5ab441)" style="fill: none; stroke: #a4b4c9; stroke-width: 1.18; stroke-linecap: round"/>
+   </g>
+   <g id="line2d_19">
+    <path d="M 430.755245 230.523715
+L 175.295793 239.070419
+" clip-path="url(#pe25c5ab441)" style="fill: none; stroke: #a4b4c9; stroke-width: 1.18; stroke-linecap: round"/>
+   </g>
+   <g id="line2d_20">
+    <path d="M 452.76899 261.047658
+L 665.718207 269.594363
+" clip-path="url(#pe25c5ab441)" style="fill: none; stroke: #a4b4c9; stroke-width: 1.18; stroke-linecap: round"/>
+   </g>
+   <g id="line2d_21">
+    <path d="M 223.618118 319.043151
+L 365.816479 327.589856
+" clip-path="url(#pe25c5ab441)" style="fill: none; stroke: #a4b4c9; stroke-width: 1.18; stroke-linecap: round"/>
+   </g>
+   <g id="line2d_22">
+    <path d="M 508.122492 349.567095
+L 618.524514 358.113799
+" clip-path="url(#pe25c5ab441)" style="fill: none; stroke: #a4b4c9; stroke-width: 1.18; stroke-linecap: round"/>
+   </g>
+   <g id="PathCollection_3">
+    <defs>
+     <path id="m3044fb22e3" d="M 0 3.741657
+C 0.992299 3.741657 1.94409 3.347413 2.645751 2.645751
+C 3.347413 1.94409 3.741657 0.992299 3.741657 0
+C 3.741657 -0.992299 3.347413 -1.94409 2.645751 -2.645751
+C 1.94409 -3.347413 0.992299 -3.741657 0 -3.741657
+C -0.992299 -3.741657 -1.94409 -3.347413 -2.645751 -2.645751
+C -3.347413 -1.94409 -3.741657 -0.992299 -3.741657 0
+C -3.741657 0.992299 -3.347413 1.94409 -2.645751 2.645751
+C -1.94409 3.347413 -0.992299 3.741657 0 3.741657
+z
+" style="stroke: #4e5c69; stroke-width: 1.35"/>
+    </defs>
+    <g clip-path="url(#pe25c5ab441)">
+     <use xlink:href="#m3044fb22e3" x="559.361798" y="199.999771" style="fill: #ffffff; stroke: #4e5c69; stroke-width: 1.35"/>
+    </g>
+   </g>
+   <g id="PathCollection_4">
+    <defs>
+     <path id="mcea7725d45" d="M 0 5.291503
+L 5.291503 0
+L 0 -5.291503
+L -5.291503 0
+z
+" style="stroke: #2059bf; stroke-width: 1.35"/>
+    </defs>
+    <g clip-path="url(#pe25c5ab441)">
+     <use xlink:href="#mcea7725d45" x="337.238745" y="208.546475" style="fill: #2059bf; stroke: #2059bf; stroke-width: 1.35"/>
+    </g>
+   </g>
+   <g id="PathCollection_5">
+    <g clip-path="url(#pe25c5ab441)">
+     <use xlink:href="#m3044fb22e3" x="430.755245" y="230.523715" style="fill: #ffffff; stroke: #4e5c69; stroke-width: 1.35"/>
+    </g>
+   </g>
+   <g id="PathCollection_6">
+    <g clip-path="url(#pe25c5ab441)">
+     <use xlink:href="#mcea7725d45" x="175.295793" y="239.070419" style="fill: #2059bf; stroke: #2059bf; stroke-width: 1.35"/>
+    </g>
+   </g>
+   <g id="PathCollection_7">
+    <g clip-path="url(#pe25c5ab441)">
+     <use xlink:href="#m3044fb22e3" x="452.76899" y="261.047658" style="fill: #ffffff; stroke: #4e5c69; stroke-width: 1.35"/>
+    </g>
+   </g>
+   <g id="PathCollection_8">
+    <defs>
+     <path id="md3da948a5a" d="M 0 5.291503
+L 5.291503 0
+L 0 -5.291503
+L -5.291503 0
+z
+" style="stroke: #4e5c69; stroke-width: 1.35"/>
+    </defs>
+    <g clip-path="url(#pe25c5ab441)">
+     <use xlink:href="#md3da948a5a" x="665.718207" y="269.594363" style="fill: #ffffff; stroke: #4e5c69; stroke-width: 1.35"/>
+    </g>
+   </g>
+   <g id="PathCollection_9">
+    <defs>
+     <path id="m395e8b7697" d="M 0 3.741657
+C 0.992299 3.741657 1.94409 3.347413 2.645751 2.645751
+C 3.347413 1.94409 3.741657 0.992299 3.741657 0
+C 3.741657 -0.992299 3.347413 -1.94409 2.645751 -2.645751
+C 1.94409 -3.347413 0.992299 -3.741657 0 -3.741657
+C -0.992299 -3.741657 -1.94409 -3.347413 -2.645751 -2.645751
+C -3.347413 -1.94409 -3.741657 -0.992299 -3.741657 0
+C -3.741657 0.992299 -3.347413 1.94409 -2.645751 2.645751
+C -1.94409 3.347413 -0.992299 3.741657 0 3.741657
+z
+" style="stroke: #2059bf; stroke-width: 1.35"/>
+    </defs>
+    <g clip-path="url(#pe25c5ab441)">
+     <use xlink:href="#m395e8b7697" x="223.618118" y="319.043151" style="fill: #2059bf; stroke: #2059bf; stroke-width: 1.35"/>
+    </g>
+   </g>
+   <g id="PathCollection_10">
+    <g clip-path="url(#pe25c5ab441)">
+     <use xlink:href="#mcea7725d45" x="365.816479" y="327.589856" style="fill: #2059bf; stroke: #2059bf; stroke-width: 1.35"/>
+    </g>
+   </g>
+   <g id="PathCollection_11">
+    <g clip-path="url(#pe25c5ab441)">
+     <use xlink:href="#m3044fb22e3" x="508.122492" y="349.567095" style="fill: #ffffff; stroke: #4e5c69; stroke-width: 1.35"/>
+    </g>
+   </g>
+   <g id="PathCollection_12">
+    <g clip-path="url(#pe25c5ab441)">
+     <use xlink:href="#md3da948a5a" x="618.524514" y="358.113799" style="fill: #ffffff; stroke: #4e5c69; stroke-width: 1.35"/>
+    </g>
+   </g>
+  </g>
+  <g id="text_29">
+   <text style="font-weight: 700; font-size: 22px; font-family: 'Arial', 'Helvetica', 'Nimbus Sans', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #152744" x="2.88" y="20.46625" transform="rotate(-0 2.88 20.46625)">Codex 协作成本的逐次对照</text>
+  </g>
+  <g id="text_30">
+   <text style="font-size: 11.6px; font-family: 'Arial', 'Helvetica', 'Nimbus Sans', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #495b73" x="3.762" y="47.82625" transform="rotate(-0 3.762 47.82625)">同题、同模型与档位。每一行是最新协作流程与上一版的一次配对估费。</text>
+  </g>
+  <g id="text_31">
+   <text style="font-weight: 700; font-size: 10.1px; font-family: 'Arial', 'Helvetica', 'Nimbus Sans', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #152744" x="3.762" y="430.86625" transform="rotate(-0 3.762 430.86625)">纳入成本图 5/6 对   ·   交付不全 0，用量不全 0，得分不同 1，其他 0</text>
+  </g>
+  <g id="text_32">
+   <text style="font-size: 9.15px; font-family: 'Arial', 'Helvetica', 'Nimbus Sans', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #495b73" x="3.762" y="448.14625" transform="rotate(-0 3.762 448.14625)">同题同分、交付和用量齐全才纳入；范围为本批观测值。 同一配对的两个标记采用不同缓存计费口径，均为用量估费。</text>
+  </g>
+  <g id="text_33">
+   <text style="font-size: 9.15px; font-family: 'Arial', 'Helvetica', 'Nimbus Sans', 'DejaVu Sans', sans-serif; text-anchor: start; fill: #495b73" x="3.762" y="463.98625" transform="rotate(-0 3.762 463.98625)">未纳入的配对  ·  发布产物保留计划 / stability-02 (36 → 35/36)</text>
+  </g>
+ </g>
+ <defs>
+  <clipPath id="pb103560a1b">
+   <rect x="3.762" y="63.66625" width="810.558" height="71.28"/>
+  </clipPath>
+  <clipPath id="pe25c5ab441">
+   <rect x="136.062" y="157.26625" width="568.89" height="216.72"/>
+  </clipPath>
+ </defs>
+</svg>

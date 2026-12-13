@@ -1,0 +1,274 @@
+{
+  "study": "Dynamic authorized evidence continuation",
+  "date": "2026-12-08",
+  "model": "gpt-6.2-sol",
+  "effort": "high",
+  "pricing": "hypothetical usage-based estimate per million tokens, not a subscription invoice",
+  "pricesUsdPerMillion": {
+    "input": 2,
+    "cachedInput": 0.1,
+    "output": 10
+  },
+  "scope": "coordinator only; two synthetic tasks with independent three-round conversations; revised material revealed each round",
+  "source": {
+    "coordinatorSha256": "8e211efaf0730204a85f36998b4cfb70bbe68e2a74d52c4b69f5ef53733d9275"
+  },
+  "trials": [
+    {
+      "task": "short",
+      "mode": "snapshot",
+      "rounds": 3,
+      "passed": 3,
+      "input": 29680,
+      "cached": 17152,
+      "uncached": 12528,
+      "output": 75,
+      "observed": 0.0275212,
+      "cold": 0.06011,
+      "durationMs": 43729,
+      "followupBytes": 439,
+      "turns": [
+        {
+          "round": 1,
+          "pass": true,
+          "status": "completed",
+          "usage": {
+            "input_tokens": 8616,
+            "cached_input_tokens": 0,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "elapsedMs": 18439,
+          "wireBytes": 1361,
+          "resumed": false,
+          "appendedHash": null
+        },
+        {
+          "round": 2,
+          "pass": true,
+          "status": "completed",
+          "usage": {
+            "input_tokens": 8689,
+            "cached_input_tokens": 8576,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "elapsedMs": 6244,
+          "wireBytes": 183,
+          "resumed": false,
+          "appendedHash": null
+        },
+        {
+          "round": 3,
+          "pass": true,
+          "status": "completed",
+          "usage": {
+            "input_tokens": 12375,
+            "cached_input_tokens": 8576,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "elapsedMs": 19046,
+          "wireBytes": 256,
+          "resumed": true,
+          "appendedHash": null
+        }
+      ]
+    },
+    {
+      "task": "short",
+      "mode": "append",
+      "rounds": 3,
+      "passed": 3,
+      "input": 26226,
+      "cached": 17152,
+      "uncached": 9074,
+      "output": 75,
+      "observed": 0.0206132,
+      "cold": 0.053202,
+      "durationMs": 48922,
+      "followupBytes": 365,
+      "turns": [
+        {
+          "round": 1,
+          "pass": true,
+          "status": "completed",
+          "usage": {
+            "input_tokens": 8616,
+            "cached_input_tokens": 0,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "elapsedMs": 24373,
+          "wireBytes": 1361,
+          "resumed": false,
+          "appendedHash": null
+        },
+        {
+          "round": 2,
+          "pass": true,
+          "status": "completed",
+          "usage": {
+            "input_tokens": 8683,
+            "cached_input_tokens": 8576,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "elapsedMs": 6709,
+          "wireBytes": 182,
+          "resumed": true,
+          "appendedHash": "84fc4627cafe9141596a7bfd0de29079d02ac424a1de689ee1ff425b66fa54e3"
+        },
+        {
+          "round": 3,
+          "pass": true,
+          "status": "completed",
+          "usage": {
+            "input_tokens": 8927,
+            "cached_input_tokens": 8576,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "elapsedMs": 17840,
+          "wireBytes": 183,
+          "resumed": true,
+          "appendedHash": "248d1301601d6719eb57eb6f8c70f5c6cd2f385ff62e3792555541284002b039"
+        }
+      ]
+    },
+    {
+      "task": "long",
+      "mode": "snapshot",
+      "rounds": 3,
+      "passed": 3,
+      "input": 69010,
+      "cached": 43264,
+      "uncached": 25746,
+      "output": 75,
+      "observed": 0.056568400000000005,
+      "cold": 0.13877,
+      "durationMs": 30111,
+      "followupBytes": 439,
+      "turns": [
+        {
+          "round": 1,
+          "pass": true,
+          "status": "completed",
+          "usage": {
+            "input_tokens": 21726,
+            "cached_input_tokens": 0,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "elapsedMs": 11873,
+          "wireBytes": 52240,
+          "resumed": false,
+          "appendedHash": null
+        },
+        {
+          "round": 2,
+          "pass": true,
+          "status": "completed",
+          "usage": {
+            "input_tokens": 21799,
+            "cached_input_tokens": 21632,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "elapsedMs": 4675,
+          "wireBytes": 183,
+          "resumed": false,
+          "appendedHash": null
+        },
+        {
+          "round": 3,
+          "pass": true,
+          "status": "completed",
+          "usage": {
+            "input_tokens": 25485,
+            "cached_input_tokens": 21632,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "elapsedMs": 13563,
+          "wireBytes": 256,
+          "resumed": true,
+          "appendedHash": null
+        }
+      ]
+    },
+    {
+      "task": "long",
+      "mode": "append",
+      "rounds": 3,
+      "passed": 3,
+      "input": 68486,
+      "cached": 43008,
+      "uncached": 25478,
+      "output": 75,
+      "observed": 0.0560068,
+      "cold": 0.137722,
+      "durationMs": 62012,
+      "followupBytes": 365,
+      "turns": [
+        {
+          "round": 1,
+          "pass": true,
+          "status": "completed",
+          "usage": {
+            "input_tokens": 21614,
+            "cached_input_tokens": 0,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "elapsedMs": 20428,
+          "wireBytes": 52240,
+          "resumed": false,
+          "appendedHash": null
+        },
+        {
+          "round": 2,
+          "pass": true,
+          "status": "completed",
+          "usage": {
+            "input_tokens": 21681,
+            "cached_input_tokens": 21504,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "elapsedMs": 25379,
+          "wireBytes": 182,
+          "resumed": true,
+          "appendedHash": "84fc4627cafe9141596a7bfd0de29079d02ac424a1de689ee1ff425b66fa54e3"
+        },
+        {
+          "round": 3,
+          "pass": true,
+          "status": "completed",
+          "usage": {
+            "input_tokens": 25191,
+            "cached_input_tokens": 21504,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "elapsedMs": 16205,
+          "wireBytes": 183,
+          "resumed": true,
+          "appendedHash": "248d1301601d6719eb57eb6f8c70f5c6cd2f385ff62e3792555541284002b039"
+        }
+      ]
+    }
+  ]
+}

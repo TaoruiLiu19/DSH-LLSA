@@ -1,4 +1,5 @@
 import { readFileSync, writeFileSync } from 'node:fs';
+import { renderOverview } from './bench-overview.mjs';
 
 const read = url => JSON.parse(readFileSync(new URL(url, import.meta.url), 'utf8'));
 const { rows: encodings } = read('../bench/results.json');
@@ -350,14 +351,17 @@ for (const zh of [true, false]) {
     '</details>',
     end,
   ].join('\n');
-  const file = new URL(zh ? '../README.md' : '../README.en.md', import.meta.url);
-  const original = readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
-  const block = /<!-- bench:start -->[\s\S]*?<!-- bench:end -->/gu;
-  if ([...original.matchAll(block)].length !== 1) throw new Error(`Expected one benchmark block in ${file.pathname}`);
-  const updated = original.replace(block, () => report);
+  // The full historical report belongs with its source data. Keep both
+  // localized landing pages and their charts checked against the same ledger.
+  const file = new URL(`../bench/experiments.${locale}.md`, import.meta.url);
+  const header = zh
+    ? '# 2026 年 12 月实验记录\n\n[返回项目首页](../README.md) · [English](experiments.en.md)\n\n各表使用当次实验的版本、费率和预算。先比较同一任务的交付和得分，再比较用量和估费。'
+    : '# December 2026 experiments\n\n[Project overview](../README.en.md) · [中文](experiments.zh.md)\n\nVersions, prices and budgets are specific to each study. Compare delivery and scores within each task before comparing usage or estimates.';
+  const updated = header + '\n\n' + report.replaceAll('](bench/', '](').replace(/^### /gm, '## ').replace(/^#### /gm, '### ') + '\n';
   if (process.argv.includes('--check')) {
-    if (original !== updated) throw new Error(`Benchmark section in ${file.pathname} is out of date. Run npm run bench.`);
+    if (readFileSync(file, 'utf8').replace(/\r\n/g, '\n') !== updated) throw new Error(`Benchmark section in ${file.pathname} is out of date. Run npm run bench.`);
   } else {
     writeFileSync(file, updated);
   }
+  renderOverview(interop, locale, process.argv.includes('--check'));
 }

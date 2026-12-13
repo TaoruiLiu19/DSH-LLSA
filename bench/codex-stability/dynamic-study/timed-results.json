@@ -1,0 +1,2342 @@
+{
+  "methodology": "All planned rounds included; incomplete or unequal delivery is excluded from paired percentages.",
+  "priceNote": "Reference usage-based estimates, not a subscription invoice. Cache-write quantity must be known zero.",
+  "prices": {
+    "input": 2,
+    "cachedInput": 0.1,
+    "output": 10,
+    "currency": "USD",
+    "unit": "per million tokens"
+  },
+  "source": [
+    "89184a8c129c7bc2b00de05a893f8506d88e9a4db34a64f1335fa1ff162b07c7",
+    "8b23096309b8b8b885366647c206f48320687b4f74a4f52da80d7b51b1204385",
+    "gpt-6.2-sol",
+    "high"
+  ],
+  "runs": [
+    {
+      "run": "timed-short-01",
+      "rotation": 0,
+      "revisionRows": 0,
+      "currentRunnerMatches": true,
+      "currentCoordinatorMatches": true,
+      "finalizedSourceFingerprint": true,
+      "scheduled": 12,
+      "recorded": 12,
+      "pairs": [
+        {
+          "case": "short",
+          "comparable": true,
+          "sameThread": true,
+          "hashParity": true,
+          "snapshot": {
+            "rounds": 3,
+            "completed": 3,
+            "passed": 3,
+            "metered": 3,
+            "input": 26220,
+            "cached": 17152,
+            "output": 75,
+            "observed": 0.0206012,
+            "cold": 0.05319,
+            "observedKnown": 0.0206012,
+            "coldKnown": 0.05319,
+            "elapsedMsKnown": 73620,
+            "elapsedCount": 3,
+            "followupBytesKnown": 439,
+            "phases": {
+              "connect": {
+                "count": 3,
+                "elapsedMsKnown": 5761,
+                "failed": 0
+              },
+              "read_checkpoint": {
+                "count": 1,
+                "elapsedMsKnown": 222,
+                "failed": 0
+              },
+              "model_turn": {
+                "count": 3,
+                "elapsedMsKnown": 66982,
+                "failed": 0
+              }
+            }
+          },
+          "append": {
+            "rounds": 3,
+            "completed": 3,
+            "passed": 3,
+            "metered": 3,
+            "input": 26181,
+            "cached": 17152,
+            "output": 75,
+            "observed": 0.020523200000000002,
+            "cold": 0.053112,
+            "observedKnown": 0.020523200000000002,
+            "coldKnown": 0.053112,
+            "elapsedMsKnown": 45439,
+            "elapsedCount": 3,
+            "followupBytesKnown": 365,
+            "phases": {
+              "connect": {
+                "count": 3,
+                "elapsedMsKnown": 5242,
+                "failed": 0
+              },
+              "read_checkpoint": {
+                "count": 2,
+                "elapsedMsKnown": 248,
+                "failed": 0
+              },
+              "model_turn": {
+                "count": 3,
+                "elapsedMsKnown": 39154,
+                "failed": 0
+              }
+            }
+          },
+          "observedDeltaPct": -0.378618721239532,
+          "coldDeltaPct": -0.14664410603497657,
+          "elapsedDeltaPct": -38.27900027166531
+        },
+        {
+          "case": "long",
+          "comparable": false,
+          "sameThread": false,
+          "hashParity": true,
+          "snapshot": {
+            "rounds": 3,
+            "completed": 3,
+            "passed": 3,
+            "metered": 3,
+            "input": 65658,
+            "cached": 43264,
+            "output": 90,
+            "observed": 0.0500144,
+            "cold": 0.132216,
+            "observedKnown": 0.0500144,
+            "coldKnown": 0.132216,
+            "elapsedMsKnown": 42691,
+            "elapsedCount": 3,
+            "followupBytesKnown": 439,
+            "phases": {
+              "connect": {
+                "count": 3,
+                "elapsedMsKnown": 8462,
+                "failed": 0
+              },
+              "read_checkpoint": {
+                "count": 1,
+                "elapsedMsKnown": 186,
+                "failed": 0
+              },
+              "model_turn": {
+                "count": 3,
+                "elapsedMsKnown": 33484,
+                "failed": 0
+              }
+            }
+          },
+          "append": {
+            "rounds": 3,
+            "completed": 2,
+            "passed": 2,
+            "metered": 2,
+            "input": 43519,
+            "cached": 21632,
+            "output": 50,
+            "observed": null,
+            "cold": null,
+            "observedKnown": 0.0464372,
+            "coldKnown": 0.087538,
+            "elapsedMsKnown": 23455,
+            "elapsedCount": 3,
+            "followupBytesKnown": 365,
+            "phases": {
+              "connect": {
+                "count": 3,
+                "elapsedMsKnown": 9918,
+                "failed": 1
+              },
+              "read_checkpoint": {
+                "count": 1,
+                "elapsedMsKnown": 13,
+                "failed": 0
+              },
+              "model_turn": {
+                "count": 2,
+                "elapsedMsKnown": 13035,
+                "failed": 0
+              }
+            }
+          },
+          "observedDeltaPct": null,
+          "coldDeltaPct": null,
+          "elapsedDeltaPct": null
+        }
+      ],
+      "turns": [
+        {
+          "case": "short",
+          "mode": "snapshot",
+          "round": 1,
+          "order": 1,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 8603,
+            "cached_input_tokens": 0,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 49699,
+          "wireBytes": 1361,
+          "resumed": false,
+          "timings": {
+            "connect": {
+              "elapsedMs": 2527,
+              "succeeded": true
+            },
+            "read_checkpoint": null,
+            "model_turn": {
+              "elapsedMs": 46997,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "3cedf9a9c1493cff63e3e188e931a212e096ff25dd43a67b561eaf5e2829dc78",
+          "userSha256": "ab9fce01a187d584d6e71febac33af0e0e5eeae685a3f75fc6560c53ca33a398"
+        },
+        {
+          "case": "short",
+          "mode": "append",
+          "round": 1,
+          "order": 2,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 8603,
+            "cached_input_tokens": 0,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 11572,
+          "wireBytes": 1361,
+          "resumed": false,
+          "timings": {
+            "connect": {
+              "elapsedMs": 2481,
+              "succeeded": true
+            },
+            "read_checkpoint": null,
+            "model_turn": {
+              "elapsedMs": 8952,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "3cedf9a9c1493cff63e3e188e931a212e096ff25dd43a67b561eaf5e2829dc78",
+          "userSha256": "ab9fce01a187d584d6e71febac33af0e0e5eeae685a3f75fc6560c53ca33a398"
+        },
+        {
+          "case": "short",
+          "mode": "append",
+          "round": 2,
+          "order": 1,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 8670,
+            "cached_input_tokens": 8576,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 4608,
+          "wireBytes": 182,
+          "resumed": true,
+          "timings": {
+            "connect": {
+              "elapsedMs": 0,
+              "succeeded": true
+            },
+            "read_checkpoint": {
+              "elapsedMs": 10,
+              "succeeded": true
+            },
+            "model_turn": {
+              "elapsedMs": 4395,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "3cedf9a9c1493cff63e3e188e931a212e096ff25dd43a67b561eaf5e2829dc78",
+          "userSha256": "812393de7cd0c8da6179510bfd18d8f36ec1ef0293464b638df35a391ef5bff5"
+        },
+        {
+          "case": "short",
+          "mode": "snapshot",
+          "round": 2,
+          "order": 2,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 8676,
+            "cached_input_tokens": 8576,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 12402,
+          "wireBytes": 183,
+          "resumed": false,
+          "timings": {
+            "connect": {
+              "elapsedMs": 0,
+              "succeeded": true
+            },
+            "read_checkpoint": null,
+            "model_turn": {
+              "elapsedMs": 12201,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "3cedf9a9c1493cff63e3e188e931a212e096ff25dd43a67b561eaf5e2829dc78",
+          "userSha256": "2017e5df01ede6ebd83a84c283a52cd9bda5e94614217e51e693ccbefd88ebc5"
+        },
+        {
+          "case": "short",
+          "mode": "snapshot",
+          "round": 3,
+          "order": 1,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 8941,
+            "cached_input_tokens": 8576,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 11519,
+          "wireBytes": 256,
+          "resumed": true,
+          "timings": {
+            "connect": {
+              "elapsedMs": 3234,
+              "succeeded": true
+            },
+            "read_checkpoint": {
+              "elapsedMs": 222,
+              "succeeded": true
+            },
+            "model_turn": {
+              "elapsedMs": 7784,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "3cedf9a9c1493cff63e3e188e931a212e096ff25dd43a67b561eaf5e2829dc78",
+          "userSha256": "85ae28bffd57b282db095321cd2bd4da1d4b4efa3a5f32c03d043ab5c1632cf5"
+        },
+        {
+          "case": "short",
+          "mode": "append",
+          "round": 3,
+          "order": 2,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 8908,
+            "cached_input_tokens": 8576,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 29259,
+          "wireBytes": 183,
+          "resumed": true,
+          "timings": {
+            "connect": {
+              "elapsedMs": 2761,
+              "succeeded": true
+            },
+            "read_checkpoint": {
+              "elapsedMs": 238,
+              "succeeded": true
+            },
+            "model_turn": {
+              "elapsedMs": 25807,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "3cedf9a9c1493cff63e3e188e931a212e096ff25dd43a67b561eaf5e2829dc78",
+          "userSha256": "411fa2c8566366f68771b9be36bf1052a67bb44d2bf1d831f0a51a22227281a5"
+        },
+        {
+          "case": "long",
+          "mode": "snapshot",
+          "round": 1,
+          "order": 1,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 21739,
+            "cached_input_tokens": 0,
+            "output_tokens": 40,
+            "reasoning_output_tokens": 13,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 19799,
+          "wireBytes": 52240,
+          "resumed": false,
+          "timings": {
+            "connect": {
+              "elapsedMs": 4699,
+              "succeeded": true
+            },
+            "read_checkpoint": null,
+            "model_turn": {
+              "elapsedMs": 14882,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "09a13a64e7d7c3bb443efb41d7d32b7d6b3803f4b5a90a93713d0762f063c4f0",
+          "userSha256": "c4695be380a04390d45f2f678a485a0623bad9d18b9ce3442afe8360f81baaf8"
+        },
+        {
+          "case": "long",
+          "mode": "append",
+          "round": 1,
+          "order": 2,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 21726,
+            "cached_input_tokens": 0,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 9981,
+          "wireBytes": 52240,
+          "resumed": false,
+          "timings": {
+            "connect": {
+              "elapsedMs": 2458,
+              "succeeded": true
+            },
+            "read_checkpoint": null,
+            "model_turn": {
+              "elapsedMs": 7388,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "09a13a64e7d7c3bb443efb41d7d32b7d6b3803f4b5a90a93713d0762f063c4f0",
+          "userSha256": "c4695be380a04390d45f2f678a485a0623bad9d18b9ce3442afe8360f81baaf8"
+        },
+        {
+          "case": "long",
+          "mode": "append",
+          "round": 2,
+          "order": 1,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 21793,
+            "cached_input_tokens": 21632,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 5803,
+          "wireBytes": 182,
+          "resumed": true,
+          "timings": {
+            "connect": {
+              "elapsedMs": 0,
+              "succeeded": true
+            },
+            "read_checkpoint": {
+              "elapsedMs": 13,
+              "succeeded": true
+            },
+            "model_turn": {
+              "elapsedMs": 5647,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "09a13a64e7d7c3bb443efb41d7d32b7d6b3803f4b5a90a93713d0762f063c4f0",
+          "userSha256": "812393de7cd0c8da6179510bfd18d8f36ec1ef0293464b638df35a391ef5bff5"
+        },
+        {
+          "case": "long",
+          "mode": "snapshot",
+          "round": 2,
+          "order": 2,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 21827,
+            "cached_input_tokens": 21632,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 6268,
+          "wireBytes": 183,
+          "resumed": false,
+          "timings": {
+            "connect": {
+              "elapsedMs": 0,
+              "succeeded": true
+            },
+            "read_checkpoint": null,
+            "model_turn": {
+              "elapsedMs": 6127,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "09a13a64e7d7c3bb443efb41d7d32b7d6b3803f4b5a90a93713d0762f063c4f0",
+          "userSha256": "2017e5df01ede6ebd83a84c283a52cd9bda5e94614217e51e693ccbefd88ebc5"
+        },
+        {
+          "case": "long",
+          "mode": "snapshot",
+          "round": 3,
+          "order": 1,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 22092,
+            "cached_input_tokens": 21632,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 16624,
+          "wireBytes": 256,
+          "resumed": true,
+          "timings": {
+            "connect": {
+              "elapsedMs": 3763,
+              "succeeded": true
+            },
+            "read_checkpoint": {
+              "elapsedMs": 186,
+              "succeeded": true
+            },
+            "model_turn": {
+              "elapsedMs": 12475,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "09a13a64e7d7c3bb443efb41d7d32b7d6b3803f4b5a90a93713d0762f063c4f0",
+          "userSha256": "85ae28bffd57b282db095321cd2bd4da1d4b4efa3a5f32c03d043ab5c1632cf5"
+        },
+        {
+          "case": "long",
+          "mode": "append",
+          "round": 3,
+          "order": 2,
+          "status": "error",
+          "pass": false,
+          "usage": null,
+          "usageComplete": false,
+          "elapsedMs": 7671,
+          "wireBytes": 183,
+          "resumed": false,
+          "timings": {
+            "connect": {
+              "elapsedMs": 7460,
+              "succeeded": false
+            },
+            "read_checkpoint": null,
+            "model_turn": null
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "09a13a64e7d7c3bb443efb41d7d32b7d6b3803f4b5a90a93713d0762f063c4f0",
+          "userSha256": "411fa2c8566366f68771b9be36bf1052a67bb44d2bf1d831f0a51a22227281a5"
+        }
+      ]
+    },
+    {
+      "run": "timed-short-02",
+      "rotation": 1,
+      "revisionRows": 0,
+      "currentRunnerMatches": true,
+      "currentCoordinatorMatches": true,
+      "finalizedSourceFingerprint": true,
+      "scheduled": 12,
+      "recorded": 12,
+      "pairs": [
+        {
+          "case": "long",
+          "comparable": true,
+          "sameThread": true,
+          "hashParity": true,
+          "snapshot": {
+            "rounds": 3,
+            "completed": 3,
+            "passed": 3,
+            "metered": 3,
+            "input": 65589,
+            "cached": 43264,
+            "output": 75,
+            "observed": 0.049726400000000004,
+            "cold": 0.131928,
+            "observedKnown": 0.049726400000000004,
+            "coldKnown": 0.131928,
+            "elapsedMsKnown": 31800,
+            "elapsedCount": 3,
+            "followupBytesKnown": 439,
+            "phases": {
+              "connect": {
+                "count": 3,
+                "elapsedMsKnown": 6888,
+                "failed": 0
+              },
+              "read_checkpoint": {
+                "count": 1,
+                "elapsedMsKnown": 236,
+                "failed": 0
+              },
+              "model_turn": {
+                "count": 3,
+                "elapsedMsKnown": 24167,
+                "failed": 0
+              }
+            }
+          },
+          "append": {
+            "rounds": 3,
+            "completed": 3,
+            "passed": 3,
+            "metered": 3,
+            "input": 102664,
+            "cached": 73216,
+            "output": 75,
+            "observed": 0.0669676,
+            "cold": 0.206078,
+            "observedKnown": 0.0669676,
+            "coldKnown": 0.206078,
+            "elapsedMsKnown": 41087,
+            "elapsedCount": 3,
+            "followupBytesKnown": 365,
+            "phases": {
+              "connect": {
+                "count": 3,
+                "elapsedMsKnown": 5035,
+                "failed": 0
+              },
+              "read_checkpoint": {
+                "count": 2,
+                "elapsedMsKnown": 251,
+                "failed": 0
+              },
+              "model_turn": {
+                "count": 3,
+                "elapsedMsKnown": 35211,
+                "failed": 0
+              }
+            }
+          },
+          "observedDeltaPct": 34.672125872775815,
+          "coldDeltaPct": 56.20489964222912,
+          "elapsedDeltaPct": 29.20440251572327
+        },
+        {
+          "case": "short",
+          "comparable": true,
+          "sameThread": true,
+          "hashParity": true,
+          "snapshot": {
+            "rounds": 3,
+            "completed": 3,
+            "passed": 3,
+            "metered": 3,
+            "input": 29635,
+            "cached": 17152,
+            "output": 75,
+            "observed": 0.0274312,
+            "cold": 0.06002,
+            "observedKnown": 0.0274312,
+            "coldKnown": 0.06002,
+            "elapsedMsKnown": 25911,
+            "elapsedCount": 3,
+            "followupBytesKnown": 439,
+            "phases": {
+              "connect": {
+                "count": 3,
+                "elapsedMsKnown": 5488,
+                "failed": 0
+              },
+              "read_checkpoint": {
+                "count": 1,
+                "elapsedMsKnown": 184,
+                "failed": 0
+              },
+              "model_turn": {
+                "count": 3,
+                "elapsedMsKnown": 19725,
+                "failed": 0
+              }
+            }
+          },
+          "append": {
+            "rounds": 3,
+            "completed": 3,
+            "passed": 3,
+            "metered": 3,
+            "input": 25845,
+            "cached": 23296,
+            "output": 75,
+            "observed": 0.0081776,
+            "cold": 0.05244,
+            "observedKnown": 0.0081776,
+            "coldKnown": 0.05244,
+            "elapsedMsKnown": 53134,
+            "elapsedCount": 3,
+            "followupBytesKnown": 365,
+            "phases": {
+              "connect": {
+                "count": 3,
+                "elapsedMsKnown": 6695,
+                "failed": 0
+              },
+              "read_checkpoint": {
+                "count": 2,
+                "elapsedMsKnown": 209,
+                "failed": 0
+              },
+              "model_turn": {
+                "count": 3,
+                "elapsedMsKnown": 45616,
+                "failed": 0
+              }
+            }
+          },
+          "observedDeltaPct": -70.18869025051767,
+          "coldDeltaPct": -12.629123625458172,
+          "elapsedDeltaPct": 105.06348655011384
+        }
+      ],
+      "turns": [
+        {
+          "case": "long",
+          "mode": "append",
+          "round": 1,
+          "order": 1,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 61840,
+            "cached_input_tokens": 47616,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 24341,
+          "wireBytes": 52240,
+          "resumed": false,
+          "timings": {
+            "connect": {
+              "elapsedMs": 2591,
+              "succeeded": true
+            },
+            "read_checkpoint": null,
+            "model_turn": {
+              "elapsedMs": 21525,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "09a13a64e7d7c3bb443efb41d7d32b7d6b3803f4b5a90a93713d0762f063c4f0",
+          "userSha256": "c4695be380a04390d45f2f678a485a0623bad9d18b9ce3442afe8360f81baaf8"
+        },
+        {
+          "case": "long",
+          "mode": "snapshot",
+          "round": 1,
+          "order": 2,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 21726,
+            "cached_input_tokens": 0,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 11937,
+          "wireBytes": 52240,
+          "resumed": false,
+          "timings": {
+            "connect": {
+              "elapsedMs": 3229,
+              "succeeded": true
+            },
+            "read_checkpoint": null,
+            "model_turn": {
+              "elapsedMs": 8555,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "09a13a64e7d7c3bb443efb41d7d32b7d6b3803f4b5a90a93713d0762f063c4f0",
+          "userSha256": "c4695be380a04390d45f2f678a485a0623bad9d18b9ce3442afe8360f81baaf8"
+        },
+        {
+          "case": "long",
+          "mode": "snapshot",
+          "round": 2,
+          "order": 1,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 21799,
+            "cached_input_tokens": 21632,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 5870,
+          "wireBytes": 183,
+          "resumed": false,
+          "timings": {
+            "connect": {
+              "elapsedMs": 0,
+              "succeeded": true
+            },
+            "read_checkpoint": null,
+            "model_turn": {
+              "elapsedMs": 5726,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "09a13a64e7d7c3bb443efb41d7d32b7d6b3803f4b5a90a93713d0762f063c4f0",
+          "userSha256": "2017e5df01ede6ebd83a84c283a52cd9bda5e94614217e51e693ccbefd88ebc5"
+        },
+        {
+          "case": "long",
+          "mode": "append",
+          "round": 2,
+          "order": 2,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 20293,
+            "cached_input_tokens": 5504,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 5117,
+          "wireBytes": 182,
+          "resumed": true,
+          "timings": {
+            "connect": {
+              "elapsedMs": 0,
+              "succeeded": true
+            },
+            "read_checkpoint": {
+              "elapsedMs": 12,
+              "succeeded": true
+            },
+            "model_turn": {
+              "elapsedMs": 4951,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "09a13a64e7d7c3bb443efb41d7d32b7d6b3803f4b5a90a93713d0762f063c4f0",
+          "userSha256": "812393de7cd0c8da6179510bfd18d8f36ec1ef0293464b638df35a391ef5bff5"
+        },
+        {
+          "case": "long",
+          "mode": "append",
+          "round": 3,
+          "order": 1,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 20531,
+            "cached_input_tokens": 20096,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 11629,
+          "wireBytes": 183,
+          "resumed": true,
+          "timings": {
+            "connect": {
+              "elapsedMs": 2444,
+              "succeeded": true
+            },
+            "read_checkpoint": {
+              "elapsedMs": 239,
+              "succeeded": true
+            },
+            "model_turn": {
+              "elapsedMs": 8735,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "09a13a64e7d7c3bb443efb41d7d32b7d6b3803f4b5a90a93713d0762f063c4f0",
+          "userSha256": "411fa2c8566366f68771b9be36bf1052a67bb44d2bf1d831f0a51a22227281a5"
+        },
+        {
+          "case": "long",
+          "mode": "snapshot",
+          "round": 3,
+          "order": 2,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 22064,
+            "cached_input_tokens": 21632,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 13993,
+          "wireBytes": 256,
+          "resumed": true,
+          "timings": {
+            "connect": {
+              "elapsedMs": 3659,
+              "succeeded": true
+            },
+            "read_checkpoint": {
+              "elapsedMs": 236,
+              "succeeded": true
+            },
+            "model_turn": {
+              "elapsedMs": 9886,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "09a13a64e7d7c3bb443efb41d7d32b7d6b3803f4b5a90a93713d0762f063c4f0",
+          "userSha256": "85ae28bffd57b282db095321cd2bd4da1d4b4efa3a5f32c03d043ab5c1632cf5"
+        },
+        {
+          "case": "short",
+          "mode": "append",
+          "round": 1,
+          "order": 1,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 8491,
+            "cached_input_tokens": 6528,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 29513,
+          "wireBytes": 1361,
+          "resumed": false,
+          "timings": {
+            "connect": {
+              "elapsedMs": 2472,
+              "succeeded": true
+            },
+            "read_checkpoint": null,
+            "model_turn": {
+              "elapsedMs": 26839,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "3cedf9a9c1493cff63e3e188e931a212e096ff25dd43a67b561eaf5e2829dc78",
+          "userSha256": "ab9fce01a187d584d6e71febac33af0e0e5eeae685a3f75fc6560c53ca33a398"
+        },
+        {
+          "case": "short",
+          "mode": "snapshot",
+          "round": 1,
+          "order": 2,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 8603,
+            "cached_input_tokens": 0,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 11607,
+          "wireBytes": 1361,
+          "resumed": false,
+          "timings": {
+            "connect": {
+              "elapsedMs": 2730,
+              "succeeded": true
+            },
+            "read_checkpoint": null,
+            "model_turn": {
+              "elapsedMs": 8729,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "3cedf9a9c1493cff63e3e188e931a212e096ff25dd43a67b561eaf5e2829dc78",
+          "userSha256": "ab9fce01a187d584d6e71febac33af0e0e5eeae685a3f75fc6560c53ca33a398"
+        },
+        {
+          "case": "short",
+          "mode": "snapshot",
+          "round": 2,
+          "order": 1,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 8676,
+            "cached_input_tokens": 8576,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 4178,
+          "wireBytes": 183,
+          "resumed": false,
+          "timings": {
+            "connect": {
+              "elapsedMs": 0,
+              "succeeded": true
+            },
+            "read_checkpoint": null,
+            "model_turn": {
+              "elapsedMs": 4033,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "3cedf9a9c1493cff63e3e188e931a212e096ff25dd43a67b561eaf5e2829dc78",
+          "userSha256": "2017e5df01ede6ebd83a84c283a52cd9bda5e94614217e51e693ccbefd88ebc5"
+        },
+        {
+          "case": "short",
+          "mode": "append",
+          "round": 2,
+          "order": 2,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 8558,
+            "cached_input_tokens": 8320,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 5272,
+          "wireBytes": 182,
+          "resumed": true,
+          "timings": {
+            "connect": {
+              "elapsedMs": 0,
+              "succeeded": true
+            },
+            "read_checkpoint": {
+              "elapsedMs": 10,
+              "succeeded": true
+            },
+            "model_turn": {
+              "elapsedMs": 5073,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "3cedf9a9c1493cff63e3e188e931a212e096ff25dd43a67b561eaf5e2829dc78",
+          "userSha256": "812393de7cd0c8da6179510bfd18d8f36ec1ef0293464b638df35a391ef5bff5"
+        },
+        {
+          "case": "short",
+          "mode": "append",
+          "round": 3,
+          "order": 1,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 8796,
+            "cached_input_tokens": 8448,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 18349,
+          "wireBytes": 183,
+          "resumed": true,
+          "timings": {
+            "connect": {
+              "elapsedMs": 4223,
+              "succeeded": true
+            },
+            "read_checkpoint": {
+              "elapsedMs": 199,
+              "succeeded": true
+            },
+            "model_turn": {
+              "elapsedMs": 13704,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "3cedf9a9c1493cff63e3e188e931a212e096ff25dd43a67b561eaf5e2829dc78",
+          "userSha256": "411fa2c8566366f68771b9be36bf1052a67bb44d2bf1d831f0a51a22227281a5"
+        },
+        {
+          "case": "short",
+          "mode": "snapshot",
+          "round": 3,
+          "order": 2,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 12356,
+            "cached_input_tokens": 8576,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 10126,
+          "wireBytes": 256,
+          "resumed": true,
+          "timings": {
+            "connect": {
+              "elapsedMs": 2758,
+              "succeeded": true
+            },
+            "read_checkpoint": {
+              "elapsedMs": 184,
+              "succeeded": true
+            },
+            "model_turn": {
+              "elapsedMs": 6963,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "3cedf9a9c1493cff63e3e188e931a212e096ff25dd43a67b561eaf5e2829dc78",
+          "userSha256": "85ae28bffd57b282db095321cd2bd4da1d4b4efa3a5f32c03d043ab5c1632cf5"
+        }
+      ]
+    },
+    {
+      "run": "timed-long-01",
+      "rotation": 0,
+      "revisionRows": 500,
+      "currentRunnerMatches": true,
+      "currentCoordinatorMatches": true,
+      "finalizedSourceFingerprint": true,
+      "scheduled": 12,
+      "recorded": 12,
+      "pairs": [
+        {
+          "case": "short",
+          "comparable": true,
+          "sameThread": true,
+          "hashParity": true,
+          "snapshot": {
+            "rounds": 3,
+            "completed": 3,
+            "passed": 3,
+            "metered": 3,
+            "input": 122551,
+            "cached": 24704,
+            "output": 75,
+            "observed": 0.1989144,
+            "cold": 0.245852,
+            "observedKnown": 0.1989144,
+            "coldKnown": 0.245852,
+            "elapsedMsKnown": 35226,
+            "elapsedCount": 3,
+            "followupBytesKnown": 114610,
+            "phases": {
+              "connect": {
+                "count": 3,
+                "elapsedMsKnown": 5248,
+                "failed": 0
+              },
+              "read_checkpoint": {
+                "count": 1,
+                "elapsedMsKnown": 281,
+                "failed": 0
+              },
+              "model_turn": {
+                "count": 3,
+                "elapsedMsKnown": 29166,
+                "failed": 0
+              }
+            }
+          },
+          "append": {
+            "rounds": 3,
+            "completed": 3,
+            "passed": 3,
+            "metered": 3,
+            "input": 74075,
+            "cached": 39040,
+            "output": 75,
+            "observed": 0.074724,
+            "cold": 0.1489,
+            "observedKnown": 0.074724,
+            "coldKnown": 0.1489,
+            "elapsedMsKnown": 69802,
+            "elapsedCount": 3,
+            "followupBytesKnown": 47024,
+            "phases": {
+              "connect": {
+                "count": 3,
+                "elapsedMsKnown": 7128,
+                "failed": 0
+              },
+              "read_checkpoint": {
+                "count": 2,
+                "elapsedMsKnown": 233,
+                "failed": 0
+              },
+              "model_turn": {
+                "count": 3,
+                "elapsedMsKnown": 61888,
+                "failed": 0
+              }
+            }
+          },
+          "observedDeltaPct": -62.43409225274792,
+          "coldDeltaPct": -39.43510730032702,
+          "elapsedDeltaPct": 98.15477204337706
+        },
+        {
+          "case": "long",
+          "comparable": true,
+          "sameThread": true,
+          "hashParity": true,
+          "snapshot": {
+            "rounds": 3,
+            "completed": 3,
+            "passed": 3,
+            "metered": 3,
+            "input": 125589,
+            "cached": 73472,
+            "output": 75,
+            "observed": 0.11233119999999999,
+            "cold": 0.251928,
+            "observedKnown": 0.11233119999999999,
+            "coldKnown": 0.251928,
+            "elapsedMsKnown": 28363,
+            "elapsedCount": 3,
+            "followupBytesKnown": 114610,
+            "phases": {
+              "connect": {
+                "count": 3,
+                "elapsedMsKnown": 5194,
+                "failed": 0
+              },
+              "read_checkpoint": {
+                "count": 1,
+                "elapsedMsKnown": 202,
+                "failed": 0
+              },
+              "model_turn": {
+                "count": 3,
+                "elapsedMsKnown": 21833,
+                "failed": 0
+              }
+            }
+          },
+          "append": {
+            "rounds": 3,
+            "completed": 3,
+            "passed": 3,
+            "metered": 3,
+            "input": 110029,
+            "cached": 65152,
+            "output": 75,
+            "observed": 0.0970192,
+            "cold": 0.220808,
+            "observedKnown": 0.0970192,
+            "coldKnown": 0.220808,
+            "elapsedMsKnown": 52590,
+            "elapsedCount": 3,
+            "followupBytesKnown": 47024,
+            "phases": {
+              "connect": {
+                "count": 3,
+                "elapsedMsKnown": 6976,
+                "failed": 0
+              },
+              "read_checkpoint": {
+                "count": 2,
+                "elapsedMsKnown": 215,
+                "failed": 0
+              },
+              "model_turn": {
+                "count": 3,
+                "elapsedMsKnown": 43336,
+                "failed": 0
+              }
+            }
+          },
+          "observedDeltaPct": -13.63111940404802,
+          "coldDeltaPct": -12.352735702264129,
+          "elapsedDeltaPct": 85.41762154920143
+        }
+      ],
+      "turns": [
+        {
+          "case": "short",
+          "mode": "snapshot",
+          "round": 1,
+          "order": 1,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 54456,
+            "cached_input_tokens": 0,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 16161,
+          "wireBytes": 24201,
+          "resumed": false,
+          "timings": {
+            "connect": {
+              "elapsedMs": 2669,
+              "succeeded": true
+            },
+            "read_checkpoint": null,
+            "model_turn": {
+              "elapsedMs": 13295,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "3cedf9a9c1493cff63e3e188e931a212e096ff25dd43a67b561eaf5e2829dc78",
+          "userSha256": "7335d3c12dac78f689aa52df973c32641a8b3320ae787bfb885d7797e350f572"
+        },
+        {
+          "case": "short",
+          "mode": "append",
+          "round": 1,
+          "order": 2,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 14752,
+            "cached_input_tokens": 0,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 13208,
+          "wireBytes": 24201,
+          "resumed": false,
+          "timings": {
+            "connect": {
+              "elapsedMs": 3141,
+              "succeeded": true
+            },
+            "read_checkpoint": null,
+            "model_turn": {
+              "elapsedMs": 9928,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "3cedf9a9c1493cff63e3e188e931a212e096ff25dd43a67b561eaf5e2829dc78",
+          "userSha256": "7335d3c12dac78f689aa52df973c32641a8b3320ae787bfb885d7797e350f572"
+        },
+        {
+          "case": "short",
+          "mode": "append",
+          "round": 2,
+          "order": 1,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 24585,
+            "cached_input_tokens": 14720,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 3945,
+          "wireBytes": 23514,
+          "resumed": true,
+          "timings": {
+            "connect": {
+              "elapsedMs": 0,
+              "succeeded": true
+            },
+            "read_checkpoint": {
+              "elapsedMs": 12,
+              "succeeded": true
+            },
+            "model_turn": {
+              "elapsedMs": 3783,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "3cedf9a9c1493cff63e3e188e931a212e096ff25dd43a67b561eaf5e2829dc78",
+          "userSha256": "51288d29f748dcd38deab62a9bb1a76c0a013a668df634273b0851b2d6a275ff"
+        },
+        {
+          "case": "short",
+          "mode": "snapshot",
+          "round": 2,
+          "order": 2,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 24915,
+            "cached_input_tokens": 0,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 6642,
+          "wireBytes": 45855,
+          "resumed": false,
+          "timings": {
+            "connect": {
+              "elapsedMs": 0,
+              "succeeded": true
+            },
+            "read_checkpoint": null,
+            "model_turn": {
+              "elapsedMs": 6514,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "3cedf9a9c1493cff63e3e188e931a212e096ff25dd43a67b561eaf5e2829dc78",
+          "userSha256": "61c0059b0a4c13d5a1314cfd296fb7da74f10b8f76d617012c4dfb446244e006"
+        },
+        {
+          "case": "short",
+          "mode": "snapshot",
+          "round": 3,
+          "order": 1,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 43180,
+            "cached_input_tokens": 24704,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 12423,
+          "wireBytes": 68755,
+          "resumed": true,
+          "timings": {
+            "connect": {
+              "elapsedMs": 2579,
+              "succeeded": true
+            },
+            "read_checkpoint": {
+              "elapsedMs": 281,
+              "succeeded": true
+            },
+            "model_turn": {
+              "elapsedMs": 9357,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "3cedf9a9c1493cff63e3e188e931a212e096ff25dd43a67b561eaf5e2829dc78",
+          "userSha256": "8eec6aa42ccf6309897811f75fe2b121f02a477dc2ed540bb28b30011e4fdd4f"
+        },
+        {
+          "case": "short",
+          "mode": "append",
+          "round": 3,
+          "order": 2,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 34738,
+            "cached_input_tokens": 24320,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 52649,
+          "wireBytes": 23510,
+          "resumed": true,
+          "timings": {
+            "connect": {
+              "elapsedMs": 3987,
+              "succeeded": true
+            },
+            "read_checkpoint": {
+              "elapsedMs": 221,
+              "succeeded": true
+            },
+            "model_turn": {
+              "elapsedMs": 48177,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "3cedf9a9c1493cff63e3e188e931a212e096ff25dd43a67b561eaf5e2829dc78",
+          "userSha256": "31cef358be3e1fe1a7d40ad59f225154aaf073a275ebecc53cc29add85f4f02c"
+        },
+        {
+          "case": "long",
+          "mode": "snapshot",
+          "round": 1,
+          "order": 1,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 27726,
+            "cached_input_tokens": 6272,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 11153,
+          "wireBytes": 75080,
+          "resumed": false,
+          "timings": {
+            "connect": {
+              "elapsedMs": 2668,
+              "succeeded": true
+            },
+            "read_checkpoint": null,
+            "model_turn": {
+              "elapsedMs": 7761,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "09a13a64e7d7c3bb443efb41d7d32b7d6b3803f4b5a90a93713d0762f063c4f0",
+          "userSha256": "b131421b3a85b64d0eac718774d2cf35d6b6a651cd212c59de615f3c38ff4879"
+        },
+        {
+          "case": "long",
+          "mode": "append",
+          "round": 1,
+          "order": 2,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 27875,
+            "cached_input_tokens": 0,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 31237,
+          "wireBytes": 75080,
+          "resumed": false,
+          "timings": {
+            "connect": {
+              "elapsedMs": 3694,
+              "succeeded": true
+            },
+            "read_checkpoint": null,
+            "model_turn": {
+              "elapsedMs": 27395,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "09a13a64e7d7c3bb443efb41d7d32b7d6b3803f4b5a90a93713d0762f063c4f0",
+          "userSha256": "b131421b3a85b64d0eac718774d2cf35d6b6a651cd212c59de615f3c38ff4879"
+        },
+        {
+          "case": "long",
+          "mode": "append",
+          "round": 2,
+          "order": 1,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 37708,
+            "cached_input_tokens": 27776,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 8377,
+          "wireBytes": 23514,
+          "resumed": true,
+          "timings": {
+            "connect": {
+              "elapsedMs": 0,
+              "succeeded": true
+            },
+            "read_checkpoint": {
+              "elapsedMs": 13,
+              "succeeded": true
+            },
+            "model_turn": {
+              "elapsedMs": 6656,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "09a13a64e7d7c3bb443efb41d7d32b7d6b3803f4b5a90a93713d0762f063c4f0",
+          "userSha256": "51288d29f748dcd38deab62a9bb1a76c0a013a668df634273b0851b2d6a275ff"
+        },
+        {
+          "case": "long",
+          "mode": "snapshot",
+          "round": 2,
+          "order": 2,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 39799,
+            "cached_input_tokens": 27520,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 6477,
+          "wireBytes": 45855,
+          "resumed": false,
+          "timings": {
+            "connect": {
+              "elapsedMs": 0,
+              "succeeded": true
+            },
+            "read_checkpoint": null,
+            "model_turn": {
+              "elapsedMs": 6290,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "09a13a64e7d7c3bb443efb41d7d32b7d6b3803f4b5a90a93713d0762f063c4f0",
+          "userSha256": "61c0059b0a4c13d5a1314cfd296fb7da74f10b8f76d617012c4dfb446244e006"
+        },
+        {
+          "case": "long",
+          "mode": "snapshot",
+          "round": 3,
+          "order": 1,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 58064,
+            "cached_input_tokens": 39680,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 10733,
+          "wireBytes": 68755,
+          "resumed": true,
+          "timings": {
+            "connect": {
+              "elapsedMs": 2526,
+              "succeeded": true
+            },
+            "read_checkpoint": {
+              "elapsedMs": 202,
+              "succeeded": true
+            },
+            "model_turn": {
+              "elapsedMs": 7782,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "09a13a64e7d7c3bb443efb41d7d32b7d6b3803f4b5a90a93713d0762f063c4f0",
+          "userSha256": "8eec6aa42ccf6309897811f75fe2b121f02a477dc2ed540bb28b30011e4fdd4f"
+        },
+        {
+          "case": "long",
+          "mode": "append",
+          "round": 3,
+          "order": 2,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 44446,
+            "cached_input_tokens": 37376,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 12976,
+          "wireBytes": 23510,
+          "resumed": true,
+          "timings": {
+            "connect": {
+              "elapsedMs": 3282,
+              "succeeded": true
+            },
+            "read_checkpoint": {
+              "elapsedMs": 202,
+              "succeeded": true
+            },
+            "model_turn": {
+              "elapsedMs": 9285,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "09a13a64e7d7c3bb443efb41d7d32b7d6b3803f4b5a90a93713d0762f063c4f0",
+          "userSha256": "31cef358be3e1fe1a7d40ad59f225154aaf073a275ebecc53cc29add85f4f02c"
+        }
+      ]
+    },
+    {
+      "run": "timed-long-02",
+      "rotation": 1,
+      "revisionRows": 500,
+      "currentRunnerMatches": true,
+      "currentCoordinatorMatches": true,
+      "finalizedSourceFingerprint": true,
+      "scheduled": 12,
+      "recorded": 12,
+      "pairs": [
+        {
+          "case": "long",
+          "comparable": true,
+          "sameThread": true,
+          "hashParity": true,
+          "snapshot": {
+            "rounds": 3,
+            "completed": 3,
+            "passed": 3,
+            "metered": 3,
+            "input": 125589,
+            "cached": 88832,
+            "output": 75,
+            "observed": 0.08314719999999999,
+            "cold": 0.251928,
+            "observedKnown": 0.08314719999999999,
+            "coldKnown": 0.251928,
+            "elapsedMsKnown": 39160,
+            "elapsedCount": 3,
+            "followupBytesKnown": 114610,
+            "phases": {
+              "connect": {
+                "count": 3,
+                "elapsedMsKnown": 9060,
+                "failed": 0
+              },
+              "read_checkpoint": {
+                "count": 1,
+                "elapsedMsKnown": 237,
+                "failed": 0
+              },
+              "model_turn": {
+                "count": 3,
+                "elapsedMsKnown": 29343,
+                "failed": 0
+              }
+            }
+          },
+          "append": {
+            "rounds": 3,
+            "completed": 3,
+            "passed": 3,
+            "metered": 3,
+            "input": 103050,
+            "cached": 61568,
+            "output": 75,
+            "observed": 0.0898708,
+            "cold": 0.20685,
+            "observedKnown": 0.0898708,
+            "coldKnown": 0.20685,
+            "elapsedMsKnown": 29922,
+            "elapsedCount": 3,
+            "followupBytesKnown": 47024,
+            "phases": {
+              "connect": {
+                "count": 3,
+                "elapsedMsKnown": 6576,
+                "failed": 0
+              },
+              "read_checkpoint": {
+                "count": 2,
+                "elapsedMsKnown": 265,
+                "failed": 0
+              },
+              "model_turn": {
+                "count": 3,
+                "elapsedMsKnown": 22511,
+                "failed": 0
+              }
+            }
+          },
+          "observedDeltaPct": 8.08638174225953,
+          "coldDeltaPct": -17.893207583118976,
+          "elapsedDeltaPct": -23.590398365679267
+        },
+        {
+          "case": "short",
+          "comparable": false,
+          "sameThread": false,
+          "hashParity": false,
+          "snapshot": {
+            "rounds": 3,
+            "completed": 1,
+            "passed": 1,
+            "metered": 1,
+            "input": 14603,
+            "cached": 0,
+            "output": 25,
+            "observed": null,
+            "cold": null,
+            "observedKnown": 0.029456,
+            "coldKnown": 0.029456,
+            "elapsedMsKnown": 195156,
+            "elapsedCount": 3,
+            "followupBytesKnown": 45855,
+            "phases": {
+              "connect": {
+                "count": 2,
+                "elapsedMsKnown": 4034,
+                "failed": 0
+              },
+              "read_checkpoint": {
+                "count": 0,
+                "elapsedMsKnown": 0,
+                "failed": 0
+              },
+              "model_turn": {
+                "count": 2,
+                "elapsedMsKnown": 190676,
+                "failed": 1
+              }
+            }
+          },
+          "append": {
+            "rounds": 3,
+            "completed": 3,
+            "passed": 3,
+            "metered": 3,
+            "input": 119166,
+            "cached": 14720,
+            "output": 92,
+            "observed": 0.211284,
+            "cold": 0.239252,
+            "observedKnown": 0.211284,
+            "coldKnown": 0.239252,
+            "elapsedMsKnown": 58452,
+            "elapsedCount": 3,
+            "followupBytesKnown": 47024,
+            "phases": {
+              "connect": {
+                "count": 3,
+                "elapsedMsKnown": 6568,
+                "failed": 0
+              },
+              "read_checkpoint": {
+                "count": 2,
+                "elapsedMsKnown": 1361,
+                "failed": 0
+              },
+              "model_turn": {
+                "count": 3,
+                "elapsedMsKnown": 49908,
+                "failed": 0
+              }
+            }
+          },
+          "observedDeltaPct": null,
+          "coldDeltaPct": null,
+          "elapsedDeltaPct": null
+        }
+      ],
+      "turns": [
+        {
+          "case": "long",
+          "mode": "append",
+          "round": 1,
+          "order": 1,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 27726,
+            "cached_input_tokens": 0,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 11684,
+          "wireBytes": 75080,
+          "resumed": false,
+          "timings": {
+            "connect": {
+              "elapsedMs": 3550,
+              "succeeded": true
+            },
+            "read_checkpoint": null,
+            "model_turn": {
+              "elapsedMs": 7982,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "09a13a64e7d7c3bb443efb41d7d32b7d6b3803f4b5a90a93713d0762f063c4f0",
+          "userSha256": "b131421b3a85b64d0eac718774d2cf35d6b6a651cd212c59de615f3c38ff4879"
+        },
+        {
+          "case": "long",
+          "mode": "snapshot",
+          "round": 1,
+          "order": 2,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 27726,
+            "cached_input_tokens": 21632,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 20526,
+          "wireBytes": 75080,
+          "resumed": false,
+          "timings": {
+            "connect": {
+              "elapsedMs": 6464,
+              "succeeded": true
+            },
+            "read_checkpoint": null,
+            "model_turn": {
+              "elapsedMs": 13914,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "09a13a64e7d7c3bb443efb41d7d32b7d6b3803f4b5a90a93713d0762f063c4f0",
+          "userSha256": "b131421b3a85b64d0eac718774d2cf35d6b6a651cd212c59de615f3c38ff4879"
+        },
+        {
+          "case": "long",
+          "mode": "snapshot",
+          "round": 2,
+          "order": 1,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 39799,
+            "cached_input_tokens": 27520,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 6100,
+          "wireBytes": 45855,
+          "resumed": false,
+          "timings": {
+            "connect": {
+              "elapsedMs": 0,
+              "succeeded": true
+            },
+            "read_checkpoint": null,
+            "model_turn": {
+              "elapsedMs": 5982,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "09a13a64e7d7c3bb443efb41d7d32b7d6b3803f4b5a90a93713d0762f063c4f0",
+          "userSha256": "61c0059b0a4c13d5a1314cfd296fb7da74f10b8f76d617012c4dfb446244e006"
+        },
+        {
+          "case": "long",
+          "mode": "append",
+          "round": 2,
+          "order": 2,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 34293,
+            "cached_input_tokens": 27520,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 5637,
+          "wireBytes": 23514,
+          "resumed": true,
+          "timings": {
+            "connect": {
+              "elapsedMs": 0,
+              "succeeded": true
+            },
+            "read_checkpoint": {
+              "elapsedMs": 14,
+              "succeeded": true
+            },
+            "model_turn": {
+              "elapsedMs": 5464,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "09a13a64e7d7c3bb443efb41d7d32b7d6b3803f4b5a90a93713d0762f063c4f0",
+          "userSha256": "51288d29f748dcd38deab62a9bb1a76c0a013a668df634273b0851b2d6a275ff"
+        },
+        {
+          "case": "long",
+          "mode": "append",
+          "round": 3,
+          "order": 1,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 41031,
+            "cached_input_tokens": 34048,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 12601,
+          "wireBytes": 23510,
+          "resumed": true,
+          "timings": {
+            "connect": {
+              "elapsedMs": 3026,
+              "succeeded": true
+            },
+            "read_checkpoint": {
+              "elapsedMs": 251,
+              "succeeded": true
+            },
+            "model_turn": {
+              "elapsedMs": 9065,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "09a13a64e7d7c3bb443efb41d7d32b7d6b3803f4b5a90a93713d0762f063c4f0",
+          "userSha256": "31cef358be3e1fe1a7d40ad59f225154aaf073a275ebecc53cc29add85f4f02c"
+        },
+        {
+          "case": "long",
+          "mode": "snapshot",
+          "round": 3,
+          "order": 2,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 58064,
+            "cached_input_tokens": 39680,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 12534,
+          "wireBytes": 68755,
+          "resumed": true,
+          "timings": {
+            "connect": {
+              "elapsedMs": 2596,
+              "succeeded": true
+            },
+            "read_checkpoint": {
+              "elapsedMs": 237,
+              "succeeded": true
+            },
+            "model_turn": {
+              "elapsedMs": 9447,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "09a13a64e7d7c3bb443efb41d7d32b7d6b3803f4b5a90a93713d0762f063c4f0",
+          "userSha256": "8eec6aa42ccf6309897811f75fe2b121f02a477dc2ed540bb28b30011e4fdd4f"
+        },
+        {
+          "case": "short",
+          "mode": "append",
+          "round": 1,
+          "order": 1,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 14752,
+            "cached_input_tokens": 0,
+            "output_tokens": 42,
+            "reasoning_output_tokens": 15,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 21291,
+          "wireBytes": 24201,
+          "resumed": false,
+          "timings": {
+            "connect": {
+              "elapsedMs": 3761,
+              "succeeded": true
+            },
+            "read_checkpoint": null,
+            "model_turn": {
+              "elapsedMs": 17285,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "3cedf9a9c1493cff63e3e188e931a212e096ff25dd43a67b561eaf5e2829dc78",
+          "userSha256": "7335d3c12dac78f689aa52df973c32641a8b3320ae787bfb885d7797e350f572"
+        },
+        {
+          "case": "short",
+          "mode": "snapshot",
+          "round": 1,
+          "order": 2,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 14603,
+            "cached_input_tokens": 0,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 15022,
+          "wireBytes": 24201,
+          "resumed": false,
+          "timings": {
+            "connect": {
+              "elapsedMs": 4034,
+              "succeeded": true
+            },
+            "read_checkpoint": null,
+            "model_turn": {
+              "elapsedMs": 10664,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "3cedf9a9c1493cff63e3e188e931a212e096ff25dd43a67b561eaf5e2829dc78",
+          "userSha256": "7335d3c12dac78f689aa52df973c32641a8b3320ae787bfb885d7797e350f572"
+        },
+        {
+          "case": "short",
+          "mode": "snapshot",
+          "round": 2,
+          "order": 1,
+          "status": "pending",
+          "pass": false,
+          "usage": null,
+          "usageComplete": false,
+          "elapsedMs": 180131,
+          "wireBytes": 45855,
+          "resumed": false,
+          "timings": {
+            "connect": {
+              "elapsedMs": 0,
+              "succeeded": true
+            },
+            "read_checkpoint": null,
+            "model_turn": {
+              "elapsedMs": 180012,
+              "succeeded": false
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "3cedf9a9c1493cff63e3e188e931a212e096ff25dd43a67b561eaf5e2829dc78",
+          "userSha256": "61c0059b0a4c13d5a1314cfd296fb7da74f10b8f76d617012c4dfb446244e006"
+        },
+        {
+          "case": "short",
+          "mode": "append",
+          "round": 2,
+          "order": 2,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 24602,
+            "cached_input_tokens": 14720,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 3835,
+          "wireBytes": 23514,
+          "resumed": true,
+          "timings": {
+            "connect": {
+              "elapsedMs": 0,
+              "succeeded": true
+            },
+            "read_checkpoint": {
+              "elapsedMs": 12,
+              "succeeded": true
+            },
+            "model_turn": {
+              "elapsedMs": 3687,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "3cedf9a9c1493cff63e3e188e931a212e096ff25dd43a67b561eaf5e2829dc78",
+          "userSha256": "51288d29f748dcd38deab62a9bb1a76c0a013a668df634273b0851b2d6a275ff"
+        },
+        {
+          "case": "short",
+          "mode": "append",
+          "round": 3,
+          "order": 1,
+          "status": "completed",
+          "pass": true,
+          "usage": {
+            "input_tokens": 79812,
+            "cached_input_tokens": 0,
+            "output_tokens": 25,
+            "reasoning_output_tokens": 0,
+            "cache_write_input_tokens": 0
+          },
+          "usageComplete": true,
+          "elapsedMs": 33326,
+          "wireBytes": 23510,
+          "resumed": true,
+          "timings": {
+            "connect": {
+              "elapsedMs": 2807,
+              "succeeded": true
+            },
+            "read_checkpoint": {
+              "elapsedMs": 1349,
+              "succeeded": true
+            },
+            "model_turn": {
+              "elapsedMs": 28936,
+              "succeeded": true
+            }
+          },
+          "traceAvailable": true,
+          "taskHashVerified": true,
+          "evidenceSha256": "3cedf9a9c1493cff63e3e188e931a212e096ff25dd43a67b561eaf5e2829dc78",
+          "userSha256": "31cef358be3e1fe1a7d40ad59f225154aaf073a275ebecc53cc29add85f4f02c"
+        },
+        {
+          "case": "short",
+          "mode": "snapshot",
+          "round": 3,
+          "order": 2,
+          "status": "pending",
+          "pass": false,
+          "usage": null,
+          "usageComplete": false,
+          "elapsedMs": 3,
+          "wireBytes": null,
+          "resumed": false,
+          "timings": null,
+          "traceAvailable": false,
+          "taskHashVerified": false,
+          "evidenceSha256": null,
+          "userSha256": null
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,93 @@
+{
+  "date": "2026-12-13",
+  "platform": "Windows",
+  "model": "gpt-6.2-sol",
+  "effort": "medium",
+  "cachedInputPerMeteredCall": 0,
+  "fixture": {
+    "times": {
+      "L": ["A 23:55 00:10","B 09:30 10:00","C 20:12 20:24","D 12:40 13:31","E 22:00 00:30","F 09:15 09:15"],
+      "R": ["F 0 5 N","E 140 20 N","D 15 5 Y","C 10 5 N","B 32 4 N","A 10 5 Y"],
+      "change": "L",
+      "edit": ["A 23:55 00:10","B 09:30 10:20","C 20:12 20:24","D 12:40 12:50","E 22:00 00:30","F 09:15 09:15"],
+      "rules": ["max(left-right,0)","left > right"]
+    },
+    "returns": {
+      "L": ["B 14 POST","A 30 POST","C 11 VOID","D 9 POST","F 11 POST","B -8 POST","C -5 POST","E 23 POST","A -4 POST","F 17 VOID","E -7 POST"],
+      "R": ["F 11 Y","C 2 N","B 6 Y","D 21 Y","C 3 Y","A 15 Y","E 11 Y","F 6 N","D 1 Y"],
+      "change": "R",
+      "edit": ["F 11 Y","C 2 N","B 6 Y","D 21 Y","C 3 Y","A 15 Y","E 11 Y","F 6 N","D 1 Y","A 8 Y","F 2 Y","C 2 N"],
+      "rules": ["left-right","max(right-left,0)"]
+    },
+    "clock": {
+      "L": ["A 23:45 00:21","B 06:30 06:30","C 07:40 08:45","D 23:59 00:00","E 11:50 12:57","F 17:00 19:00"],
+      "R": ["F 60 12 N","E 52 12 Y","D 1 7 N","C 63 8 N","B 0 1 N","A 35 1 Y"],
+      "change": "L",
+      "edit": ["A 23:45 00:35","B 06:30 06:30","C 07:40 08:45","D 23:59 00:00","E 11:50 12:57","F 17:00 17:15"],
+      "rules": ["max(left-right,0)","left > right"]
+    },
+    "ledger": {
+      "L": ["A 11 POST","F 9 POST","B -2 POST","A -8 POST","C 3 VOID","D 17 POST","C 6 POST","E 12 POST","F 3 POST","D -7 POST"],
+      "R": ["C 6 Y","B 5 Y","F 10 Y","A 2 N","D 9 Y","A 1 Y","F 5 Y","E 10 Y"],
+      "change": "R",
+      "edit": ["C 6 Y","B 5 Y","F 10 Y","A 2 N","D 9 Y","A 1 Y","F 5 Y","E 10 Y","B 2 N","D 4 Y","E 7 Y"],
+      "rules": ["left-right","max(right-left,0)"]
+    }
+  },
+  "series": [
+    {
+      "sdk": "langgraph", "version": "1.2.24", "python": "3.10.11", "plugin": "0.4.3-integrated.17", "fixture": "times",
+      "stages": [
+        {"phase":"first","arm":"managed","ms":50023.176,"usage":{"L":[618,61],"R":[589,61],"main":[1060,259]},"answer":{"left":[15,30,12,51,150,0],"right":[15,32,10,20,140,0],"joint":[0,0,2,31,10,0],"total":43}},
+        {"phase":"edit","arm":"native","ms":66707.268,"usage":{"L":[618,69],"R":[589,50],"main":[1057,236]},"overlapMs":9957,"interrupted":true,"answer":{"left":[15,50,12,10,150,0],"right":[15,32,10,20,140,0],"joint":[0,18,2,0,10,0],"total":30}},
+        {"phase":"edit","arm":"managed","ms":48603.734,"usage":{"L":[618,68],"main":[1067,238]},"reuse":["R"],"answer":{"left":[15,50,12,10,150,0],"right":[15,32,10,20,140,0],"joint":[0,18,2,0,10,0],"total":30}},
+        {"phase":"summary","arm":"managed","ms":20272.046,"usage":{"main":[1074,239]},"reuse":["L","R"],"answer":{"left":[15,50,12,10,150,0],"right":[15,32,10,20,140,0],"joint":[0,1,1,0,1,0],"total":3}},
+        {"phase":"summary","arm":"native","ms":27475.062,"usage":{"L":[618,56],"R":[589,50],"main":[1051,220]},"overlapMs":8582,"answer":{"left":[15,50,12,10,150,0],"right":[15,32,10,20,140,0],"joint":[0,1,1,0,1,0],"total":3}},
+        {"phase":"reopen","arm":"managed","ms":288.636,"usage":{},"answer":{"left":[15,50,12,10,150,0],"right":[15,32,10,20,140,0],"joint":[0,1,1,0,1,0],"total":3}}
+      ]
+    },
+    {
+      "sdk": "crewai", "version": "1.15.44", "python": "3.10.11", "plugin": "0.4.3-integrated.17", "fixture": "returns",
+      "stages": [
+        {"phase":"first","arm":"managed","ms":109003.051,"usage":{"L":[610,67],"R":[596,65],"main":null},"partial":{"L":[26,6,-5,9,16,11],"R":[15,6,3,22,11,11]},"timeout":"main"}
+      ]
+    },
+    {
+      "sdk": "autogen-agentchat", "version": "0.7.5", "python": "3.10.11", "plugin": "0.4.3-integrated.17", "fixture": "times",
+      "stages": [
+        {"phase":"first","arm":"managed","ms":84802.871,"usage":{"L":null,"R":[589,60]},"partial":{"R":[15,32,10,20,140,0]},"timeout":"L"}
+      ]
+    },
+    {
+      "sdk": "google-adk", "version": "2.15.1", "python": "3.13.17", "plugin": "0.4.3-integrated.17", "fixture": "returns",
+      "stages": [
+        {"phase":"first","arm":"managed","ms":46510.756,"usage":{"L":[610,62],"R":[596,61],"main":[1062,234]},"answer":{"left":[26,6,-5,9,16,11],"right":[15,6,3,22,11,11],"joint":[11,0,-8,-13,5,0],"total":-5}},
+        {"phase":"edit","arm":"native","ms":62591.364,"usage":{"L":[610,69],"R":[611,67],"main":[1090,250]},"overlapMs":17975,"answer":{"left":[26,6,-5,9,16,11],"right":[23,6,3,22,11,13],"joint":[3,0,-8,-13,5,-2],"total":-15}},
+        {"phase":"edit","arm":"managed","ms":38345.854,"usage":{"R":[611,67],"main":[1083,243]},"reuse":["L"],"answer":{"left":[26,6,-5,9,16,11],"right":[23,6,3,22,11,13],"joint":[3,0,-8,-13,5,-2],"total":-15}},
+        {"phase":"summary","arm":"managed","ms":25302.282,"usage":{"main":[1080,206]},"reuse":["L","R"],"answer":{"left":[26,6,-5,9,16,11],"right":[23,6,3,22,11,13],"joint":[0,0,8,13,0,2],"total":23}},
+        {"phase":"summary","arm":"native","ms":40656.766,"usage":{"L":[610,64],"R":[611,67],"main":[1082,254]},"overlapMs":10754,"answer":{"left":[26,6,-5,9,16,11],"right":[23,6,3,22,11,13],"joint":[0,0,8,13,0,2],"total":23}},
+        {"phase":"reopen","arm":"managed","ms":267.347,"usage":{},"answer":{"left":[26,6,-5,9,16,11],"right":[23,6,3,22,11,13],"joint":[0,0,8,13,0,2],"total":23}}
+      ]
+    },
+    {
+      "sdk": "crewai", "version": "1.15.44", "python": "3.10.11", "plugin": "workspace-patient", "fixture": "clock",
+      "stages": [
+        {"phase":"first","arm":"managed","ms":61804.49,"usage":{"L":[611,53],"R":[591,56],"main":[1046,230]},"answer":{"left":[36,0,65,1,67,120],"right":[36,0,63,1,64,60],"joint":[0,0,2,0,3,60],"total":65}},
+        {"phase":"edit","arm":"native","ms":126385.813,"usage":{"L":[611,69],"R":[591,67],"main":[1073,217]},"overlapMs":13714,"answer":{"left":[50,0,65,1,67,15],"right":[36,0,63,1,64,60],"joint":[14,0,2,0,3,0],"total":19}},
+        {"phase":"edit","arm":"managed","ms":34605.416,"usage":{"L":[611,77],"main":[1070,218]},"reuse":["R"],"answer":{"left":[50,0,65,1,67,15],"right":[36,0,63,1,64,60],"joint":[14,0,2,0,3,0],"total":19}},
+        {"phase":"summary","arm":"managed","ms":56807.517,"usage":{"main":[1073,229]},"reuse":["L","R"],"answer":{"left":[50,0,65,1,67,15],"right":[36,0,63,1,64,60],"joint":[1,0,1,0,1,0],"total":3}},
+        {"phase":"reopen","arm":"managed","ms":240.531,"usage":{},"answer":{"left":[50,0,65,1,67,15],"right":[36,0,63,1,64,60],"joint":[1,0,1,0,1,0],"total":3}}
+      ]
+    },
+    {
+      "sdk": "autogen-agentchat", "version": "0.7.5", "python": "3.10.11", "plugin": "workspace-patient", "fixture": "ledger",
+      "stages": [
+        {"phase":"first","arm":"managed","ms":70451.867,"usage":{"L":[598,71],"R":[583,64],"main":[1043,257]},"answer":{"left":[3,-2,6,10,12,12],"right":[1,5,6,9,10,15],"joint":[2,-7,0,1,2,-3],"total":-5}},
+        {"phase":"edit","arm":"managed","ms":55282.66,"usage":{"R":[598,64],"main":[1058,247]},"reuse":["L"],"answer":{"left":[3,-2,6,10,12,12],"right":[1,5,6,13,17,15],"joint":[2,-7,0,-3,-5,-3],"total":-16}},
+        {"phase":"summary","arm":"managed","ms":16114.808,"usage":{"main":[1061,259]},"reuse":["L","R"],"answer":{"left":[3,-2,6,10,12,12],"right":[1,5,6,13,17,15],"joint":[0,7,0,3,5,3],"total":18}},
+        {"phase":"summary","arm":"native","ms":52166.442,"usage":{"L":[598,71],"R":[598,69],"main":[1066,249]},"overlapMs":17803,"answer":{"left":[3,-2,6,10,12,12],"right":[1,5,6,13,17,15],"joint":[0,7,0,3,5,3],"total":18}},
+        {"phase":"reopen","arm":"managed","ms":180.543,"usage":{},"answer":{"left":[3,-2,6,10,12,12],"right":[1,5,6,13,17,15],"joint":[0,7,0,3,5,3],"total":18}}
+      ]
+    }
+  ]
+}

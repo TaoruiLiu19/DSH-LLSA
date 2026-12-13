@@ -1,0 +1,50 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 984 264" width="984" height="264" role="img" aria-labelledby="title desc">
+<title id="title">网页修订 · 每轮发给执行 Agent 的字节数</title>
+<desc id="desc">93,372 → 17,961 UTF-8 bytes</desc>
+<rect width="984" height="264" rx="14" fill="#f4f7fb"/>
+<path d="M720 0h250q14 0 14 14v236q0 14-14 14H720Z" fill="#0c3441"/>
+<g font-family="Segoe UI, Arial, Microsoft YaHei, sans-serif">
+<text x="24" y="37" font-size="20" fill="#142841" font-weight="700">网页修订 · 每轮发给执行 Agent 的字节数</text>
+<g font-size="16" fill="#30425e">
+<rect x="504" y="24" width="13" height="13" rx="2" fill="#566886"/>
+<text x="524" y="37">原生</text>
+<rect x="600" y="24" width="13" height="13" rx="2" fill="#008477"/>
+<text x="620" y="37">LeanLink</text></g>
+<path d="M22 211.5H698M22 56H698" stroke="#ccd6e4"/>
+<g text-anchor="middle">
+<rect x="30" y="98.84" width="32" height="112.16" fill="#566886"/>
+<text x="46" y="89.84" font-size="15" font-weight="600" fill="#566886">15,742</text>
+<rect x="86" y="98.84" width="32" height="112.16" fill="#008477"/>
+<text x="102" y="89.84" font-size="15" font-weight="600" fill="#008477">15,742</text>
+<text x="74" y="239" fill="#435269" font-size="16">第 1 轮</text>
+<rect x="146" y="100.37" width="32" height="110.63" fill="#566886"/>
+<text x="162" y="91.37" font-size="15" font-weight="600" fill="#566886">15,527</text>
+<rect x="202" y="208.36" width="32" height="2.64" fill="#008477"/>
+<text x="218" y="199.36" font-size="15" font-weight="600" fill="#008477">370</text>
+<text x="190" y="239" fill="#435269" font-size="16">第 2 轮</text>
+<rect x="262" y="100.63" width="32" height="110.37" fill="#566886"/>
+<text x="278" y="91.63" font-size="15" font-weight="600" fill="#566886">15,491</text>
+<rect x="318" y="208.55" width="32" height="2.45" fill="#008477"/>
+<text x="334" y="199.55" font-size="15" font-weight="600" fill="#008477">344</text>
+<text x="306" y="239" fill="#435269" font-size="16">第 3 轮</text>
+<rect x="378" y="100.29" width="32" height="110.71" fill="#566886"/>
+<text x="394" y="91.29" font-size="15" font-weight="600" fill="#566886">15,538</text>
+<rect x="434" y="205.52" width="32" height="5.48" fill="#008477"/>
+<text x="450" y="196.52" font-size="15" font-weight="600" fill="#008477">769</text>
+<text x="422" y="239" fill="#435269" font-size="16">第 4 轮</text>
+<rect x="494" y="100.47" width="32" height="110.53" fill="#566886"/>
+<text x="510" y="91.47" font-size="15" font-weight="600" fill="#566886">15,513</text>
+<rect x="550" y="208.61" width="32" height="2.39" fill="#008477"/>
+<text x="566" y="199.61" font-size="15" font-weight="600" fill="#008477">335</text>
+<text x="538" y="239" fill="#435269" font-size="16">第 5 轮</text>
+<rect x="610" y="100.13" width="32" height="110.87" fill="#566886"/>
+<text x="626" y="91.13" font-size="15" font-weight="600" fill="#566886">15,561</text>
+<rect x="666" y="208.14" width="32" height="2.86" fill="#008477"/>
+<text x="682" y="199.14" font-size="15" font-weight="600" fill="#008477">401</text>
+<text x="654" y="239" fill="#435269" font-size="16">第 6 轮</text>
+<text x="852" y="60" fill="#e4f2f6" font-weight="600" font-size="19">六轮交接正文</text>
+<text x="852" y="129" fill="#6de9c9" font-weight="700" font-size="51">−80.76%</text>
+<text x="852" y="179" fill="#fff" font-size="23" font-weight="600">93,372 → 17,961</text>
+<text x="852" y="211" fill="#bdd6df" font-size="16">UTF-8 字节</text>
+</g></g>
+</svg>

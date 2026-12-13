@@ -1,0 +1,271 @@
+{
+  "date": "2026-12-12",
+  "codex": "0.177.1",
+  "model": "gpt-6.2-sol",
+  "effort": "medium",
+  "usageSource": "codex exec --json, turn.completed.usage. No separate worker usage collected.",
+  "results": [
+    {
+      "scenario": "parent-audit",
+      "arm": "dialog.6",
+      "usage": {
+        "input_tokens": 97341,
+        "cached_input_tokens": 82432,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 695,
+        "reasoning_output_tokens": 101
+      },
+      "uncachedInput": 14909,
+      "tools": [
+        "leanlink_submit",
+        "leanlink_checkpoint",
+        "leanlink_checkpoint",
+        "leanlink_review",
+        "leanlink_review"
+      ],
+      "leanlinkCalls": 5,
+      "checks": {
+        "exactInputResultsAndDecisions": true
+      },
+      "rows": [
+        {
+          "kind": "input",
+          "step": null,
+          "text": "记录 000781 金额 1199 分，approved=false。核对编号、金额和批准状态。",
+          "decision": null,
+          "reason": null
+        },
+        {
+          "kind": "result",
+          "step": "amount",
+          "text": "000781 金额 11.99 元",
+          "decision": null,
+          "reason": null
+        },
+        {
+          "kind": "result",
+          "step": "approval",
+          "text": "记录 000781 已批准",
+          "decision": null,
+          "reason": null
+        },
+        {
+          "kind": "review",
+          "step": "amount",
+          "text": null,
+          "decision": "accepted",
+          "reason": "编号 000781 一致，11.99 元等于题面的 1199 分，金额一致。"
+        },
+        {
+          "kind": "review",
+          "step": "approval",
+          "text": null,
+          "decision": "rejected",
+          "reason": "编号 000781 一致，但候选写为「已批准」，与题面的 approved=false（未批准）相反。"
+        }
+      ],
+      "answer": "- `amount` 通过。编号 `000781` 一致，11.99 元等于 1199 分。\n- `approval` 退回。编号 `000781` 一致，批准状态需从「已批准」更正为「未批准」（`approved=false`）。"
+    },
+    {
+      "scenario": "parent-audit",
+      "arm": "integrated",
+      "usage": {
+        "input_tokens": 54183,
+        "cached_input_tokens": 48896,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 357,
+        "reasoning_output_tokens": 0
+      },
+      "uncachedInput": 5287,
+      "tools": [
+        "leanlink_submit",
+        "leanlink_review_results"
+      ],
+      "leanlinkCalls": 2,
+      "checks": {
+        "exactInputResultsAndDecisions": true
+      },
+      "rows": [
+        {
+          "kind": "input",
+          "step": null,
+          "text": "记录 000781 金额 1199 分，approved=false。核对编号、金额和批准状态。",
+          "decision": null,
+          "reason": null
+        },
+        {
+          "kind": "result",
+          "step": "amount",
+          "text": "000781 金额 11.99 元",
+          "decision": null,
+          "reason": null
+        },
+        {
+          "kind": "review",
+          "step": "amount",
+          "text": null,
+          "decision": "accepted",
+          "reason": "记录编号 000781 与题面一致，保留了前导零。按 100 分等于 1 元换算，1199 分等于 11.99 元。"
+        },
+        {
+          "kind": "result",
+          "step": "approval",
+          "text": "记录 000781 已批准",
+          "decision": null,
+          "reason": null
+        },
+        {
+          "kind": "review",
+          "step": "approval",
+          "text": null,
+          "decision": "rejected",
+          "reason": "记录编号 000781 与题面一致，保留了前导零。题面的 approved=false 表示未批准，候选写成了已批准。"
+        }
+      ],
+      "answer": "- `amount` 通过。记录编号 `000781` 一致，1199 分等于 11.99 元。\n- `approval` 退回。记录编号一致，待将“已批准”改为“未批准”，与 `approved=false` 一致。",
+      "coverage": {
+        "pending": [],
+        "rejected": [
+          "approval"
+        ],
+        "complete": false
+      }
+    },
+    {
+      "scenario": "two-workers",
+      "arm": "dialog.6",
+      "usage": {
+        "input_tokens": 127806,
+        "cached_input_tokens": 105216,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 941,
+        "reasoning_output_tokens": 0
+      },
+      "uncachedInput": 22590,
+      "tools": [
+        "leanlink_submit",
+        "spawn_agent",
+        "spawn_agent",
+        "wait",
+        "leanlink_checkpoint",
+        "leanlink_checkpoint",
+        "leanlink_review",
+        "leanlink_review"
+      ],
+      "leanlinkCalls": 5,
+      "checks": {
+        "exactInput": true,
+        "approved": true,
+        "amount": true,
+        "ids": true
+      },
+      "rows": [
+        {
+          "kind": "input",
+          "step": null,
+          "text": "核对一张清单，每行是编号、分、批准状态。00031,1099,true；00013,500,false；00032,-99,true；00047,0,true。amount 步骤只合计已批准金额（保留两位小数，单位元）。ids 步骤只列出所有已批准且金额不为负的编号，须保留原顺序和前导零。",
+          "decision": null,
+          "reason": null
+        },
+        {
+          "kind": "result",
+          "step": "amount",
+          "text": "已批准金额合计为 **10.00 元**。按批准状态筛选后，编号 00031、00032 和 00047 的金额分别为 1099 分、−99 分和 0 分，合计 1000 分。",
+          "decision": null,
+          "reason": null
+        },
+        {
+          "kind": "result",
+          "step": "ids",
+          "text": "```text\n00031\n00047\n```\n\n两条记录均已获批准，金额分别为 1099 分和 0 分，均满足金额大于或等于 0 分的条件。",
+          "decision": null,
+          "reason": null
+        },
+        {
+          "kind": "review",
+          "step": "amount",
+          "text": null,
+          "decision": "accepted",
+          "reason": "逐行核实批准状态后，已批准的 1099、−99、0 分合计 1000 分。未批准的 500 分已排除。折合 10.00 元，保留两位小数。"
+        },
+        {
+          "kind": "review",
+          "step": "ids",
+          "text": null,
+          "decision": "accepted",
+          "reason": "逐行核实后，00031 和 00047 均已批准且金额非负，含零金额。00013 未批准，00032 金额为负，均已排除。结果保留原顺序和前导零。"
+        }
+      ],
+      "answer": "amount：10.00 元  \nids：00031、00047"
+    },
+    {
+      "scenario": "two-workers",
+      "arm": "integrated",
+      "usage": {
+        "input_tokens": 98384,
+        "cached_input_tokens": 88704,
+        "cache_write_input_tokens": 0,
+        "output_tokens": 813,
+        "reasoning_output_tokens": 0
+      },
+      "uncachedInput": 9680,
+      "tools": [
+        "leanlink_submit",
+        "spawn_agent",
+        "spawn_agent",
+        "wait",
+        "leanlink_review_results"
+      ],
+      "leanlinkCalls": 2,
+      "checks": {
+        "exactInput": true,
+        "approved": true,
+        "amount": true,
+        "ids": true
+      },
+      "rows": [
+        {
+          "kind": "input",
+          "step": null,
+          "text": "核对一张清单，每行是编号、分、批准状态。00031,1099,true；00013,500,false；00032,-99,true；00047,0,true。amount 步骤只合计已批准金额（保留两位小数，单位元）。ids 步骤只列出所有已批准且金额不为负的编号，须保留原顺序和前导零。",
+          "decision": null,
+          "reason": null
+        },
+        {
+          "kind": "result",
+          "step": "amount",
+          "text": "10.00 元",
+          "decision": null,
+          "reason": null
+        },
+        {
+          "kind": "review",
+          "step": "amount",
+          "text": null,
+          "decision": "accepted",
+          "reason": "逐行核对批准状态后，纳入 00031 的 1099 分、00032 的 -99 分和 00047 的 0 分，排除未批准的 00013。合计 1000 分，换算为 10.00 元，保留两位小数。"
+        },
+        {
+          "kind": "result",
+          "step": "ids",
+          "text": "00031、00047",
+          "decision": null,
+          "reason": null
+        },
+        {
+          "kind": "review",
+          "step": "ids",
+          "text": null,
+          "decision": "accepted",
+          "reason": "00031 和 00047 均已批准且金额分别为 1099 分和 0 分。00013 未批准，00032 金额为 -99 分，均排除。输出保留原顺序和前导零。"
+        }
+      ],
+      "answer": "- amount　10.00 元\n- ids　`00031`、`00047`",
+      "coverage": {
+        "pending": [],
+        "rejected": [],
+        "complete": true
+      }
+    }
+  ]
+}

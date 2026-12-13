@@ -1,0 +1,1558 @@
+{
+  "study": "Codex LeanLink repeated end-to-end comparisons",
+  "date": "2026-12-08",
+  "pairs": [
+    {
+      "scenario": "csv-task",
+      "batch": "stability-01",
+      "comparable": true,
+      "meteringComplete": true,
+      "deliveryComplete": true,
+      "scoresMatch": true,
+      "observedDeltaPct": 28.546687711520356,
+      "coldDeltaPct": -17.09007561404291,
+      "previous": {
+        "scenario": "csv-task",
+        "batch": "stability-01",
+        "arm": "previous",
+        "status": "completed",
+        "score": 32,
+        "maxScore": 32,
+        "delivered": 4,
+        "expected": 4,
+        "usageStatus": "recorded",
+        "modelSettingsVerified": true,
+        "calls": 14,
+        "solCalls": 8,
+        "solInput": 143871,
+        "totalTokens": 228927,
+        "usageByRole": {
+          "sol": {
+            "input_tokens": 143871,
+            "cached_input_tokens": 123008,
+            "output_tokens": 2423,
+            "reasoning_output_tokens": 277,
+            "total_tokens": 146294
+          },
+          "luna": {
+            "input_tokens": 79366,
+            "cached_input_tokens": 61312,
+            "output_tokens": 3267,
+            "reasoning_output_tokens": 0,
+            "total_tokens": 82633
+          }
+        },
+        "estimatesByRole": {
+          "sol": {
+            "reportedCache": 0.0782568,
+            "fullMiss": 0.311972
+          },
+          "luna": {
+            "reportedCache": 0.0162081,
+            "fullMiss": 0.0382804
+          }
+        },
+        "artifactHashes": {
+          "README.md": "38d8da5d4e92219d6879ef763e0e152d36d9bdada73bc04813052b0d706d7f94",
+          "cli.mjs": "c762c505b7270cf2c5c2d7bd0b75473e846c80d692386e7e8905d1414e2bdcea",
+          "csv.mjs": "48db782e33e5236a832e58547ebe225b98f8284258fc75ede1e6eb0a35dae7cb",
+          "reconcile.mjs": "9d5cfb1165cdba4d3ec8bcebacae1d11e18dc57c44fd1f35994035ac3cb2436a"
+        },
+        "observed": 0.0944649,
+        "cold": 0.3502524,
+        "durationSeconds": 112.27,
+        "validationCalls": 1,
+        "validationStatuses": [
+          "passed"
+        ],
+        "rejected": 0,
+        "taskSha256": "ca316faa37ee6be50442c829ca298fc7adf260c5b48c70d552e3b2542d4fc475",
+        "sourceSha256": "20d0ed2c8159f7a79a239911b74f69bf3ce64cb343991f23db39c378f2489e8b"
+      },
+      "latest": {
+        "scenario": "csv-task",
+        "batch": "stability-01",
+        "arm": "latest",
+        "status": "completed",
+        "score": 32,
+        "maxScore": 32,
+        "delivered": 4,
+        "expected": 4,
+        "usageStatus": "recorded",
+        "modelSettingsVerified": true,
+        "calls": 11,
+        "solCalls": 7,
+        "solInput": 121263,
+        "totalTokens": 176405,
+        "usageByRole": {
+          "sol": {
+            "input_tokens": 121263,
+            "cached_input_tokens": 82816,
+            "output_tokens": 2426,
+            "reasoning_output_tokens": 325,
+            "total_tokens": 123689
+          },
+          "luna": {
+            "input_tokens": 51140,
+            "cached_input_tokens": 32256,
+            "output_tokens": 1576,
+            "reasoning_output_tokens": 0,
+            "total_tokens": 52716
+          }
+        },
+        "estimatesByRole": {
+          "sol": {
+            "reportedCache": 0.1094356,
+            "fullMiss": 0.266786
+          },
+          "luna": {
+            "reportedCache": 0.0119959,
+            "fullMiss": 0.023608
+          }
+        },
+        "artifactHashes": {
+          "README.md": "01d1c6aba5da97703a1582978b87136a29e1079b5501aebb84e67b2789ed6fef",
+          "cli.mjs": "5e98a0e6566e2c4c4870e0e3a240f0017754619dffc09112fa8257c8aa01300d",
+          "csv.mjs": "7155fa7b43fc612ded89d7668e97ec143d99b7dd6e8106c2275ed0327eeb76be",
+          "reconcile.mjs": "a1d5e2dd8f7d74d80db75fbdc5334d3b47fa18a767fe8303e4ed6e15de80992b"
+        },
+        "observed": 0.1214315,
+        "cold": 0.290394,
+        "durationSeconds": 101.27,
+        "validationCalls": 1,
+        "validationStatuses": [
+          "passed"
+        ],
+        "rejected": 0,
+        "taskSha256": "ca316faa37ee6be50442c829ca298fc7adf260c5b48c70d552e3b2542d4fc475",
+        "sourceSha256": "74a3267c21a912844ced2584c3f04229961833cb73666fddef926cf6d3e5bed2"
+      }
+    },
+    {
+      "scenario": "csv-task",
+      "batch": "stability-02",
+      "comparable": true,
+      "meteringComplete": true,
+      "deliveryComplete": true,
+      "scoresMatch": true,
+      "observedDeltaPct": 2.1235554385342192,
+      "coldDeltaPct": -50.362408425544444,
+      "previous": {
+        "scenario": "csv-task",
+        "batch": "stability-02",
+        "arm": "previous",
+        "status": "completed",
+        "score": 32,
+        "maxScore": 32,
+        "delivered": 4,
+        "expected": 4,
+        "usageStatus": "recorded",
+        "modelSettingsVerified": true,
+        "calls": 19,
+        "solCalls": 10,
+        "solInput": 173741,
+        "totalTokens": 300651,
+        "usageByRole": {
+          "sol": {
+            "input_tokens": 173741,
+            "cached_input_tokens": 152960,
+            "output_tokens": 2925,
+            "reasoning_output_tokens": 551,
+            "total_tokens": 176666
+          },
+          "luna": {
+            "input_tokens": 120474,
+            "cached_input_tokens": 101376,
+            "output_tokens": 3511,
+            "reasoning_output_tokens": 0,
+            "total_tokens": 123985
+          }
+        },
+        "estimatesByRole": {
+          "sol": {
+            "reportedCache": 0.086108,
+            "fullMiss": 0.376732
+          },
+          "luna": {
+            "reportedCache": 0.0187162,
+            "fullMiss": 0.0552116
+          }
+        },
+        "artifactHashes": {
+          "README.md": "55536fc4d9c365af22e6fa6b2fa8db61eeceb3c2cbdd7347d2dcb412b4583bdb",
+          "cli.mjs": "7718b001a9e31e67ec2ea625607f33508f4ddc20674d6c94cd5e12859c362fa3",
+          "csv.mjs": "2298017f685a1df97eed03bc41226bde78f05992922fae1cad835b94c59d8022",
+          "reconcile.mjs": "d9e8eb983a16c7f5eaf9849d06862ad8e43891909e599d93aa7f23c77e4b5d39"
+        },
+        "observed": 0.1048242,
+        "cold": 0.4319436,
+        "durationSeconds": 158.55,
+        "validationCalls": 1,
+        "validationStatuses": [
+          "passed"
+        ],
+        "rejected": 0,
+        "taskSha256": "ca316faa37ee6be50442c829ca298fc7adf260c5b48c70d552e3b2542d4fc475",
+        "sourceSha256": "20d0ed2c8159f7a79a239911b74f69bf3ce64cb343991f23db39c378f2489e8b"
+      },
+      "latest": {
+        "scenario": "csv-task",
+        "batch": "stability-02",
+        "arm": "latest",
+        "status": "completed",
+        "score": 32,
+        "maxScore": 32,
+        "delivered": 4,
+        "expected": 4,
+        "usageStatus": "recorded",
+        "modelSettingsVerified": true,
+        "calls": 11,
+        "solCalls": 6,
+        "solInput": 78567,
+        "totalTokens": 149128,
+        "usageByRole": {
+          "sol": {
+            "input_tokens": 78567,
+            "cached_input_tokens": 49664,
+            "output_tokens": 2601,
+            "reasoning_output_tokens": 448,
+            "total_tokens": 81168
+          },
+          "luna": {
+            "input_tokens": 65411,
+            "cached_input_tokens": 36096,
+            "output_tokens": 2549,
+            "reasoning_output_tokens": 0,
+            "total_tokens": 67960
+          }
+        },
+        "estimatesByRole": {
+          "sol": {
+            "reportedCache": 0.0887824,
+            "fullMiss": 0.183144
+          },
+          "luna": {
+            "reportedCache": 0.0182678,
+            "fullMiss": 0.0312624
+          }
+        },
+        "artifactHashes": {
+          "README.md": "740cd23aa71ab502515bb5c3621aa3cd43097cda9c8aa4b3bf01212d9c5055b1",
+          "cli.mjs": "b05fd3c4eb0f5807c859af1e853de0f553682326506070d6d9fecf6dd32383d6",
+          "csv.mjs": "6263881099668ebedfdc7855ed9dac447566976e2857be5b4bcf51e33161ef9d",
+          "reconcile.mjs": "22b827a6a48b43a9d1e20014d74cb187d3ea52355e3cc9fad6fd3207a8360159"
+        },
+        "observed": 0.1070502,
+        "cold": 0.2144064,
+        "durationSeconds": 94.8,
+        "validationCalls": 1,
+        "validationStatuses": [
+          "passed"
+        ],
+        "rejected": 0,
+        "taskSha256": "ca316faa37ee6be50442c829ca298fc7adf260c5b48c70d552e3b2542d4fc475",
+        "sourceSha256": "74a3267c21a912844ced2584c3f04229961833cb73666fddef926cf6d3e5bed2"
+      }
+    },
+    {
+      "scenario": "csv-task",
+      "batch": "stability-03",
+      "comparable": true,
+      "meteringComplete": true,
+      "deliveryComplete": true,
+      "scoresMatch": true,
+      "observedDeltaPct": 6.646436205372086,
+      "coldDeltaPct": 50.398369491319485,
+      "previous": {
+        "scenario": "csv-task",
+        "batch": "stability-03",
+        "arm": "previous",
+        "status": "completed",
+        "score": 32,
+        "maxScore": 32,
+        "delivered": 4,
+        "expected": 4,
+        "usageStatus": "recorded",
+        "modelSettingsVerified": true,
+        "calls": 13,
+        "solCalls": 6,
+        "solInput": 104976,
+        "totalTokens": 200518,
+        "usageByRole": {
+          "sol": {
+            "input_tokens": 104976,
+            "cached_input_tokens": 84608,
+            "output_tokens": 2541,
+            "reasoning_output_tokens": 391,
+            "total_tokens": 107517
+          },
+          "luna": {
+            "input_tokens": 90523,
+            "cached_input_tokens": 62720,
+            "output_tokens": 2478,
+            "reasoning_output_tokens": 0,
+            "total_tokens": 93001
+          }
+        },
+        "estimatesByRole": {
+          "sol": {
+            "reportedCache": 0.0746068,
+            "fullMiss": 0.235362
+          },
+          "luna": {
+            "reportedCache": 0.018586,
+            "fullMiss": 0.0411652
+          }
+        },
+        "artifactHashes": {
+          "README.md": "282032e7224614786583b49da7b81be2f2ab0732fc83c2fdd9b79045700cb8f0",
+          "cli.mjs": "c762c505b7270cf2c5c2d7bd0b75473e846c80d692386e7e8905d1414e2bdcea",
+          "csv.mjs": "9e0c50417a49cbe0ddec207b2fd6d04066417725d76cb06349e53f1cb9645dd6",
+          "reconcile.mjs": "a480947b6f3c5f8ace40d7863de134ddff8cb0704a39909c061e6160c884af9c"
+        },
+        "observed": 0.0931928,
+        "cold": 0.2765272,
+        "durationSeconds": 103.93,
+        "validationCalls": 1,
+        "validationStatuses": [
+          "passed"
+        ],
+        "rejected": 0,
+        "taskSha256": "ca316faa37ee6be50442c829ca298fc7adf260c5b48c70d552e3b2542d4fc475",
+        "sourceSha256": "20d0ed2c8159f7a79a239911b74f69bf3ce64cb343991f23db39c378f2489e8b"
+      },
+      "latest": {
+        "scenario": "csv-task",
+        "batch": "stability-03",
+        "arm": "latest",
+        "status": "completed",
+        "score": 32,
+        "maxScore": 32,
+        "delivered": 4,
+        "expected": 4,
+        "usageStatus": "recorded",
+        "modelSettingsVerified": true,
+        "calls": 15,
+        "solCalls": 10,
+        "solInput": 180672,
+        "totalTokens": 250099,
+        "usageByRole": {
+          "sol": {
+            "input_tokens": 180672,
+            "cached_input_tokens": 158336,
+            "output_tokens": 2423,
+            "reasoning_output_tokens": 158,
+            "total_tokens": 183095
+          },
+          "luna": {
+            "input_tokens": 64806,
+            "cached_input_tokens": 43520,
+            "output_tokens": 2198,
+            "reasoning_output_tokens": 0,
+            "total_tokens": 67004
+          }
+        },
+        "estimatesByRole": {
+          "sol": {
+            "reportedCache": 0.0847356,
+            "fullMiss": 0.385574
+          },
+          "luna": {
+            "reportedCache": 0.0146512,
+            "fullMiss": 0.0303184
+          }
+        },
+        "artifactHashes": {
+          "README.md": "780ab93a2111ef33673286c0e1c654873e33479ada57dc086721f5111d81c574",
+          "cli.mjs": "1650d538ba41ab754c156b2727254ba825d0c2fcc6e8281953a685c25d7c0a7b",
+          "csv.mjs": "ae10bc525db9e201fd0c03c1da5099c91ec9be67f6b4009f1498be6c8a1f7832",
+          "reconcile.mjs": "72f02d3d554650dc41cd846f8081489bd9788a895ee6db10922b4f5248404ec3"
+        },
+        "observed": 0.0993868,
+        "cold": 0.4158924,
+        "durationSeconds": 105.62,
+        "validationCalls": 1,
+        "validationStatuses": [
+          "passed"
+        ],
+        "rejected": 0,
+        "taskSha256": "ca316faa37ee6be50442c829ca298fc7adf260c5b48c70d552e3b2542d4fc475",
+        "sourceSha256": "74a3267c21a912844ced2584c3f04229961833cb73666fddef926cf6d3e5bed2"
+      }
+    },
+    {
+      "scenario": "cleanup-task",
+      "batch": "stability-01",
+      "comparable": true,
+      "meteringComplete": true,
+      "deliveryComplete": true,
+      "scoresMatch": true,
+      "observedDeltaPct": -40.43424265243566,
+      "coldDeltaPct": -11.218576517511892,
+      "previous": {
+        "scenario": "cleanup-task",
+        "batch": "stability-01",
+        "arm": "previous",
+        "status": "completed",
+        "score": 35,
+        "maxScore": 36,
+        "delivered": 4,
+        "expected": 4,
+        "usageStatus": "recorded",
+        "modelSettingsVerified": true,
+        "calls": 17,
+        "solCalls": 10,
+        "solInput": 157565,
+        "totalTokens": 258490,
+        "usageByRole": {
+          "sol": {
+            "input_tokens": 157565,
+            "cached_input_tokens": 119296,
+            "output_tokens": 3517,
+            "reasoning_output_tokens": 587,
+            "total_tokens": 161082
+          },
+          "luna": {
+            "input_tokens": 94365,
+            "cached_input_tokens": 57216,
+            "output_tokens": 3043,
+            "reasoning_output_tokens": 0,
+            "total_tokens": 97408
+          }
+        },
+        "estimatesByRole": {
+          "sol": {
+            "reportedCache": 0.1236376,
+            "fullMiss": 0.3503
+          },
+          "luna": {
+            "reportedCache": 0.0232342,
+            "fullMiss": 0.043832
+          }
+        },
+        "artifactHashes": {
+          "README.md": "05a5c7ed809a42bb8bfd79aabb1e0b21b9dd6cb850eb87a4d1317b87e93b5e7e",
+          "cli.mjs": "c24e11a312db987ca12a9da435a792ffcf640f33003fe2ecbc7196e94aef1112",
+          "scan.mjs": "64b35aa17d614af33496ec2fab9b0ce46504396919dfa57ad51e9e63d8acb077",
+          "schedule.mjs": "f6a51e78bfa662b2ce195195bbbb4d4e49c405cd13bcb362f4fdf00d57202d19"
+        },
+        "observed": 0.1468718,
+        "cold": 0.394132,
+        "durationSeconds": 162.22,
+        "validationCalls": 2,
+        "validationStatuses": [
+          "failed",
+          "needs-review"
+        ],
+        "rejected": 1,
+        "taskSha256": "cf9ad3d5c10b8912c19f727932233261441b093af68697b8bbc33181f270979c",
+        "sourceSha256": "20d0ed2c8159f7a79a239911b74f69bf3ce64cb343991f23db39c378f2489e8b"
+      },
+      "latest": {
+        "scenario": "cleanup-task",
+        "batch": "stability-01",
+        "arm": "latest",
+        "status": "completed",
+        "score": 35,
+        "maxScore": 36,
+        "delivered": 4,
+        "expected": 4,
+        "usageStatus": "recorded",
+        "modelSettingsVerified": true,
+        "calls": 14,
+        "solCalls": 8,
+        "solInput": 142131,
+        "totalTokens": 225030,
+        "usageByRole": {
+          "sol": {
+            "input_tokens": 142131,
+            "cached_input_tokens": 127232,
+            "output_tokens": 2981,
+            "reasoning_output_tokens": 660,
+            "total_tokens": 145112
+          },
+          "luna": {
+            "input_tokens": 77495,
+            "cached_input_tokens": 57472,
+            "output_tokens": 2423,
+            "reasoning_output_tokens": 0,
+            "total_tokens": 79918
+          }
+        },
+        "estimatesByRole": {
+          "sol": {
+            "reportedCache": 0.0723312,
+            "fullMiss": 0.314072
+          },
+          "luna": {
+            "reportedCache": 0.0151541,
+            "fullMiss": 0.035844
+          }
+        },
+        "artifactHashes": {
+          "README.md": "17a5b39f69ed6be51e3b99ab79b5b668de9235daf2f593c0ebe2f83492cfe638",
+          "cli.mjs": "7ffb99acbca2ebf84ce3b59b0b2268aa0801dbd62f1537c2c63dc78b96a5d246",
+          "scan.mjs": "f71dd428c409533af91898544946bed7146070ce7496348ea732193d73de0312",
+          "schedule.mjs": "629273e0a7e076b233576ea68aef000b81840d8c2a88ffabba6c0c7fc49c453c"
+        },
+        "observed": 0.0874853,
+        "cold": 0.349916,
+        "durationSeconds": 111.15,
+        "validationCalls": 1,
+        "validationStatuses": [
+          "needs-review"
+        ],
+        "rejected": 0,
+        "taskSha256": "cf9ad3d5c10b8912c19f727932233261441b093af68697b8bbc33181f270979c",
+        "sourceSha256": "74a3267c21a912844ced2584c3f04229961833cb73666fddef926cf6d3e5bed2"
+      }
+    },
+    {
+      "scenario": "cleanup-task",
+      "batch": "stability-02",
+      "comparable": false,
+      "meteringComplete": true,
+      "deliveryComplete": true,
+      "scoresMatch": false,
+      "observedDeltaPct": -17.329328316058945,
+      "coldDeltaPct": 18.656527731120363,
+      "previous": {
+        "scenario": "cleanup-task",
+        "batch": "stability-02",
+        "arm": "previous",
+        "status": "completed",
+        "score": 36,
+        "maxScore": 36,
+        "delivered": 4,
+        "expected": 4,
+        "usageStatus": "recorded",
+        "modelSettingsVerified": true,
+        "calls": 12,
+        "solCalls": 8,
+        "solInput": 139477,
+        "totalTokens": 192245,
+        "usageByRole": {
+          "sol": {
+            "input_tokens": 139477,
+            "cached_input_tokens": 100096,
+            "output_tokens": 3533,
+            "reasoning_output_tokens": 1050,
+            "total_tokens": 143010
+          },
+          "luna": {
+            "input_tokens": 47364,
+            "cached_input_tokens": 29056,
+            "output_tokens": 1871,
+            "reasoning_output_tokens": 0,
+            "total_tokens": 49235
+          }
+        },
+        "estimatesByRole": {
+          "sol": {
+            "reportedCache": 0.1241016,
+            "fullMiss": 0.314284
+          },
+          "luna": {
+            "reportedCache": 0.0122274,
+            "fullMiss": 0.0226876
+          }
+        },
+        "artifactHashes": {
+          "README.md": "f2441da96e4b6bcb12c2e391bd939bfb7d48ead6a8b98838c47d5cc472092c08",
+          "cli.mjs": "de77f0bcd2535ab8b6a7b76dd3622f1484034df878a39acbfcf86d4a609a0955",
+          "scan.mjs": "1e5d64806708d420b3b2fb986b331efa8c281aff3be8a93564e7906e615f1714",
+          "schedule.mjs": "640b84a3fb64d497b43b2aa7a1c42308b3ed9ef06c7a07488d353b1b1c23d253"
+        },
+        "observed": 0.136329,
+        "cold": 0.3369716,
+        "durationSeconds": 119.48,
+        "validationCalls": 1,
+        "validationStatuses": [
+          "passed"
+        ],
+        "rejected": 0,
+        "taskSha256": "cf9ad3d5c10b8912c19f727932233261441b093af68697b8bbc33181f270979c",
+        "sourceSha256": "20d0ed2c8159f7a79a239911b74f69bf3ce64cb343991f23db39c378f2489e8b"
+      },
+      "latest": {
+        "scenario": "cleanup-task",
+        "batch": "stability-02",
+        "arm": "latest",
+        "status": "completed",
+        "score": 35,
+        "maxScore": 36,
+        "delivered": 4,
+        "expected": 4,
+        "usageStatus": "recorded",
+        "modelSettingsVerified": true,
+        "calls": 15,
+        "solCalls": 9,
+        "solInput": 163913,
+        "totalTokens": 249181,
+        "usageByRole": {
+          "sol": {
+            "input_tokens": 163913,
+            "cached_input_tokens": 141568,
+            "output_tokens": 3467,
+            "reasoning_output_tokens": 905,
+            "total_tokens": 167380
+          },
+          "luna": {
+            "input_tokens": 78912,
+            "cached_input_tokens": 50432,
+            "output_tokens": 2889,
+            "reasoning_output_tokens": 0,
+            "total_tokens": 81801
+          }
+        },
+        "estimatesByRole": {
+          "sol": {
+            "reportedCache": 0.0935168,
+            "fullMiss": 0.362496
+          },
+          "luna": {
+            "reportedCache": 0.0191873,
+            "fullMiss": 0.0373428
+          }
+        },
+        "artifactHashes": {
+          "README.md": "1fa008789c89daa0389f401055b55189469b443a57213ee25ca4f1a55b89c9b6",
+          "cli.mjs": "e1b87fe1eb92329ed5af363e9527b5248285dff97305a642fe7426d4eb4d1cd8",
+          "scan.mjs": "d75a8ce573060e1406cac78c45d352b35b83d15d34a5c26c75a96b1053d65d9a",
+          "schedule.mjs": "892ce6731373a4b04675c477bec75f1b5962887408e001030a3bbca45631df9b"
+        },
+        "observed": 0.1127041,
+        "cold": 0.3998388,
+        "durationSeconds": 135.55,
+        "validationCalls": 1,
+        "validationStatuses": [
+          "needs-review"
+        ],
+        "rejected": 0,
+        "taskSha256": "cf9ad3d5c10b8912c19f727932233261441b093af68697b8bbc33181f270979c",
+        "sourceSha256": "74a3267c21a912844ced2584c3f04229961833cb73666fddef926cf6d3e5bed2"
+      }
+    },
+    {
+      "scenario": "cleanup-task",
+      "batch": "stability-03",
+      "comparable": true,
+      "meteringComplete": true,
+      "deliveryComplete": true,
+      "scoresMatch": true,
+      "observedDeltaPct": 18.019207421103168,
+      "coldDeltaPct": 40.70208908532902,
+      "previous": {
+        "scenario": "cleanup-task",
+        "batch": "stability-03",
+        "arm": "previous",
+        "status": "completed",
+        "score": 35,
+        "maxScore": 36,
+        "delivered": 4,
+        "expected": 4,
+        "usageStatus": "recorded",
+        "modelSettingsVerified": true,
+        "calls": 13,
+        "solCalls": 8,
+        "solInput": 137646,
+        "totalTokens": 208246,
+        "usageByRole": {
+          "sol": {
+            "input_tokens": 137646,
+            "cached_input_tokens": 116480,
+            "output_tokens": 3156,
+            "reasoning_output_tokens": 680,
+            "total_tokens": 140802
+          },
+          "luna": {
+            "input_tokens": 65110,
+            "cached_input_tokens": 42880,
+            "output_tokens": 2334,
+            "reasoning_output_tokens": 0,
+            "total_tokens": 67444
+          }
+        },
+        "estimatesByRole": {
+          "sol": {
+            "reportedCache": 0.08554,
+            "fullMiss": 0.306852
+          },
+          "luna": {
+            "reportedCache": 0.0152752,
+            "fullMiss": 0.030712
+          }
+        },
+        "artifactHashes": {
+          "README.md": "ba6eb517bd161d459307213fe1638037813ff2d40bf7e935562070507d6ef2e6",
+          "cli.mjs": "57df51c96b49843be45823dcdc9e71f4d63f8899b81d139585062e582e19832a",
+          "scan.mjs": "154a107130900de5f8df7f5dffc149ab61d2aeb30a4b9a8c96191d45b04ef54c",
+          "schedule.mjs": "0ca6d0cd326e7562e0847731308e0e0b8034b7c4a94f73deffc11e2ac33256ff"
+        },
+        "observed": 0.1008152,
+        "cold": 0.337564,
+        "durationSeconds": 105.49,
+        "validationCalls": 1,
+        "validationStatuses": [
+          "needs-review"
+        ],
+        "rejected": 0,
+        "taskSha256": "cf9ad3d5c10b8912c19f727932233261441b093af68697b8bbc33181f270979c",
+        "sourceSha256": "20d0ed2c8159f7a79a239911b74f69bf3ce64cb343991f23db39c378f2489e8b"
+      },
+      "latest": {
+        "scenario": "cleanup-task",
+        "batch": "stability-03",
+        "arm": "latest",
+        "status": "completed",
+        "score": 35,
+        "maxScore": 36,
+        "delivered": 4,
+        "expected": 4,
+        "usageStatus": "recorded",
+        "modelSettingsVerified": true,
+        "calls": 19,
+        "solCalls": 10,
+        "solInput": 190397,
+        "totalTokens": 315087,
+        "usageByRole": {
+          "sol": {
+            "input_tokens": 190397,
+            "cached_input_tokens": 166912,
+            "output_tokens": 4151,
+            "reasoning_output_tokens": 457,
+            "total_tokens": 194548
+          },
+          "luna": {
+            "input_tokens": 117764,
+            "cached_input_tokens": 107904,
+            "output_tokens": 2775,
+            "reasoning_output_tokens": 0,
+            "total_tokens": 120539
+          }
+        },
+        "estimatesByRole": {
+          "sol": {
+            "reportedCache": 0.1051712,
+            "fullMiss": 0.422304
+          },
+          "luna": {
+            "reportedCache": 0.0138101,
+            "fullMiss": 0.0526556
+          }
+        },
+        "artifactHashes": {
+          "README.md": "b2a57a1aa48a88d1903a6486bae276a1e686ebf451f95019d6d117e799e76baa",
+          "cli.mjs": "802d601cb7bba36d0c02465b3ff0b427d3de583d86080429288ec983296c44d5",
+          "scan.mjs": "ae2072c56ac37ef1aaec9bb7e85d18262b71c5e185252d027c5793c2cd5db13f",
+          "schedule.mjs": "cf856d7212878179152871804c0ab72e167506c0eec141a865b30578ed1b02d3"
+        },
+        "observed": 0.1189813,
+        "cold": 0.4749596,
+        "durationSeconds": 132.56,
+        "validationCalls": 1,
+        "validationStatuses": [
+          "needs-review"
+        ],
+        "rejected": 0,
+        "taskSha256": "cf9ad3d5c10b8912c19f727932233261441b093af68697b8bbc33181f270979c",
+        "sourceSha256": "74a3267c21a912844ced2584c3f04229961833cb73666fddef926cf6d3e5bed2"
+      }
+    }
+  ],
+  "trials": [
+    {
+      "scenario": "csv-task",
+      "batch": "stability-01",
+      "arm": "previous",
+      "status": "completed",
+      "score": 32,
+      "maxScore": 32,
+      "delivered": 4,
+      "expected": 4,
+      "usageStatus": "recorded",
+      "modelSettingsVerified": true,
+      "calls": 14,
+      "solCalls": 8,
+      "solInput": 143871,
+      "totalTokens": 228927,
+      "usageByRole": {
+        "sol": {
+          "input_tokens": 143871,
+          "cached_input_tokens": 123008,
+          "output_tokens": 2423,
+          "reasoning_output_tokens": 277,
+          "total_tokens": 146294
+        },
+        "luna": {
+          "input_tokens": 79366,
+          "cached_input_tokens": 61312,
+          "output_tokens": 3267,
+          "reasoning_output_tokens": 0,
+          "total_tokens": 82633
+        }
+      },
+      "estimatesByRole": {
+        "sol": {
+          "reportedCache": 0.0782568,
+          "fullMiss": 0.311972
+        },
+        "luna": {
+          "reportedCache": 0.0162081,
+          "fullMiss": 0.0382804
+        }
+      },
+      "artifactHashes": {
+        "README.md": "38d8da5d4e92219d6879ef763e0e152d36d9bdada73bc04813052b0d706d7f94",
+        "cli.mjs": "c762c505b7270cf2c5c2d7bd0b75473e846c80d692386e7e8905d1414e2bdcea",
+        "csv.mjs": "48db782e33e5236a832e58547ebe225b98f8284258fc75ede1e6eb0a35dae7cb",
+        "reconcile.mjs": "9d5cfb1165cdba4d3ec8bcebacae1d11e18dc57c44fd1f35994035ac3cb2436a"
+      },
+      "observed": 0.0944649,
+      "cold": 0.3502524,
+      "durationSeconds": 112.27,
+      "validationCalls": 1,
+      "validationStatuses": [
+        "passed"
+      ],
+      "rejected": 0,
+      "taskSha256": "ca316faa37ee6be50442c829ca298fc7adf260c5b48c70d552e3b2542d4fc475",
+      "sourceSha256": "20d0ed2c8159f7a79a239911b74f69bf3ce64cb343991f23db39c378f2489e8b"
+    },
+    {
+      "scenario": "csv-task",
+      "batch": "stability-01",
+      "arm": "latest",
+      "status": "completed",
+      "score": 32,
+      "maxScore": 32,
+      "delivered": 4,
+      "expected": 4,
+      "usageStatus": "recorded",
+      "modelSettingsVerified": true,
+      "calls": 11,
+      "solCalls": 7,
+      "solInput": 121263,
+      "totalTokens": 176405,
+      "usageByRole": {
+        "sol": {
+          "input_tokens": 121263,
+          "cached_input_tokens": 82816,
+          "output_tokens": 2426,
+          "reasoning_output_tokens": 325,
+          "total_tokens": 123689
+        },
+        "luna": {
+          "input_tokens": 51140,
+          "cached_input_tokens": 32256,
+          "output_tokens": 1576,
+          "reasoning_output_tokens": 0,
+          "total_tokens": 52716
+        }
+      },
+      "estimatesByRole": {
+        "sol": {
+          "reportedCache": 0.1094356,
+          "fullMiss": 0.266786
+        },
+        "luna": {
+          "reportedCache": 0.0119959,
+          "fullMiss": 0.023608
+        }
+      },
+      "artifactHashes": {
+        "README.md": "01d1c6aba5da97703a1582978b87136a29e1079b5501aebb84e67b2789ed6fef",
+        "cli.mjs": "5e98a0e6566e2c4c4870e0e3a240f0017754619dffc09112fa8257c8aa01300d",
+        "csv.mjs": "7155fa7b43fc612ded89d7668e97ec143d99b7dd6e8106c2275ed0327eeb76be",
+        "reconcile.mjs": "a1d5e2dd8f7d74d80db75fbdc5334d3b47fa18a767fe8303e4ed6e15de80992b"
+      },
+      "observed": 0.1214315,
+      "cold": 0.290394,
+      "durationSeconds": 101.27,
+      "validationCalls": 1,
+      "validationStatuses": [
+        "passed"
+      ],
+      "rejected": 0,
+      "taskSha256": "ca316faa37ee6be50442c829ca298fc7adf260c5b48c70d552e3b2542d4fc475",
+      "sourceSha256": "74a3267c21a912844ced2584c3f04229961833cb73666fddef926cf6d3e5bed2"
+    },
+    {
+      "scenario": "csv-task",
+      "batch": "stability-02",
+      "arm": "previous",
+      "status": "completed",
+      "score": 32,
+      "maxScore": 32,
+      "delivered": 4,
+      "expected": 4,
+      "usageStatus": "recorded",
+      "modelSettingsVerified": true,
+      "calls": 19,
+      "solCalls": 10,
+      "solInput": 173741,
+      "totalTokens": 300651,
+      "usageByRole": {
+        "sol": {
+          "input_tokens": 173741,
+          "cached_input_tokens": 152960,
+          "output_tokens": 2925,
+          "reasoning_output_tokens": 551,
+          "total_tokens": 176666
+        },
+        "luna": {
+          "input_tokens": 120474,
+          "cached_input_tokens": 101376,
+          "output_tokens": 3511,
+          "reasoning_output_tokens": 0,
+          "total_tokens": 123985
+        }
+      },
+      "estimatesByRole": {
+        "sol": {
+          "reportedCache": 0.086108,
+          "fullMiss": 0.376732
+        },
+        "luna": {
+          "reportedCache": 0.0187162,
+          "fullMiss": 0.0552116
+        }
+      },
+      "artifactHashes": {
+        "README.md": "55536fc4d9c365af22e6fa6b2fa8db61eeceb3c2cbdd7347d2dcb412b4583bdb",
+        "cli.mjs": "7718b001a9e31e67ec2ea625607f33508f4ddc20674d6c94cd5e12859c362fa3",
+        "csv.mjs": "2298017f685a1df97eed03bc41226bde78f05992922fae1cad835b94c59d8022",
+        "reconcile.mjs": "d9e8eb983a16c7f5eaf9849d06862ad8e43891909e599d93aa7f23c77e4b5d39"
+      },
+      "observed": 0.1048242,
+      "cold": 0.4319436,
+      "durationSeconds": 158.55,
+      "validationCalls": 1,
+      "validationStatuses": [
+        "passed"
+      ],
+      "rejected": 0,
+      "taskSha256": "ca316faa37ee6be50442c829ca298fc7adf260c5b48c70d552e3b2542d4fc475",
+      "sourceSha256": "20d0ed2c8159f7a79a239911b74f69bf3ce64cb343991f23db39c378f2489e8b"
+    },
+    {
+      "scenario": "csv-task",
+      "batch": "stability-02",
+      "arm": "latest",
+      "status": "completed",
+      "score": 32,
+      "maxScore": 32,
+      "delivered": 4,
+      "expected": 4,
+      "usageStatus": "recorded",
+      "modelSettingsVerified": true,
+      "calls": 11,
+      "solCalls": 6,
+      "solInput": 78567,
+      "totalTokens": 149128,
+      "usageByRole": {
+        "sol": {
+          "input_tokens": 78567,
+          "cached_input_tokens": 49664,
+          "output_tokens": 2601,
+          "reasoning_output_tokens": 448,
+          "total_tokens": 81168
+        },
+        "luna": {
+          "input_tokens": 65411,
+          "cached_input_tokens": 36096,
+          "output_tokens": 2549,
+          "reasoning_output_tokens": 0,
+          "total_tokens": 67960
+        }
+      },
+      "estimatesByRole": {
+        "sol": {
+          "reportedCache": 0.0887824,
+          "fullMiss": 0.183144
+        },
+        "luna": {
+          "reportedCache": 0.0182678,
+          "fullMiss": 0.0312624
+        }
+      },
+      "artifactHashes": {
+        "README.md": "740cd23aa71ab502515bb5c3621aa3cd43097cda9c8aa4b3bf01212d9c5055b1",
+        "cli.mjs": "b05fd3c4eb0f5807c859af1e853de0f553682326506070d6d9fecf6dd32383d6",
+        "csv.mjs": "6263881099668ebedfdc7855ed9dac447566976e2857be5b4bcf51e33161ef9d",
+        "reconcile.mjs": "22b827a6a48b43a9d1e20014d74cb187d3ea52355e3cc9fad6fd3207a8360159"
+      },
+      "observed": 0.1070502,
+      "cold": 0.2144064,
+      "durationSeconds": 94.8,
+      "validationCalls": 1,
+      "validationStatuses": [
+        "passed"
+      ],
+      "rejected": 0,
+      "taskSha256": "ca316faa37ee6be50442c829ca298fc7adf260c5b48c70d552e3b2542d4fc475",
+      "sourceSha256": "74a3267c21a912844ced2584c3f04229961833cb73666fddef926cf6d3e5bed2"
+    },
+    {
+      "scenario": "csv-task",
+      "batch": "stability-03",
+      "arm": "previous",
+      "status": "completed",
+      "score": 32,
+      "maxScore": 32,
+      "delivered": 4,
+      "expected": 4,
+      "usageStatus": "recorded",
+      "modelSettingsVerified": true,
+      "calls": 13,
+      "solCalls": 6,
+      "solInput": 104976,
+      "totalTokens": 200518,
+      "usageByRole": {
+        "sol": {
+          "input_tokens": 104976,
+          "cached_input_tokens": 84608,
+          "output_tokens": 2541,
+          "reasoning_output_tokens": 391,
+          "total_tokens": 107517
+        },
+        "luna": {
+          "input_tokens": 90523,
+          "cached_input_tokens": 62720,
+          "output_tokens": 2478,
+          "reasoning_output_tokens": 0,
+          "total_tokens": 93001
+        }
+      },
+      "estimatesByRole": {
+        "sol": {
+          "reportedCache": 0.0746068,
+          "fullMiss": 0.235362
+        },
+        "luna": {
+          "reportedCache": 0.018586,
+          "fullMiss": 0.0411652
+        }
+      },
+      "artifactHashes": {
+        "README.md": "282032e7224614786583b49da7b81be2f2ab0732fc83c2fdd9b79045700cb8f0",
+        "cli.mjs": "c762c505b7270cf2c5c2d7bd0b75473e846c80d692386e7e8905d1414e2bdcea",
+        "csv.mjs": "9e0c50417a49cbe0ddec207b2fd6d04066417725d76cb06349e53f1cb9645dd6",
+        "reconcile.mjs": "a480947b6f3c5f8ace40d7863de134ddff8cb0704a39909c061e6160c884af9c"
+      },
+      "observed": 0.0931928,
+      "cold": 0.2765272,
+      "durationSeconds": 103.93,
+      "validationCalls": 1,
+      "validationStatuses": [
+        "passed"
+      ],
+      "rejected": 0,
+      "taskSha256": "ca316faa37ee6be50442c829ca298fc7adf260c5b48c70d552e3b2542d4fc475",
+      "sourceSha256": "20d0ed2c8159f7a79a239911b74f69bf3ce64cb343991f23db39c378f2489e8b"
+    },
+    {
+      "scenario": "csv-task",
+      "batch": "stability-03",
+      "arm": "latest",
+      "status": "completed",
+      "score": 32,
+      "maxScore": 32,
+      "delivered": 4,
+      "expected": 4,
+      "usageStatus": "recorded",
+      "modelSettingsVerified": true,
+      "calls": 15,
+      "solCalls": 10,
+      "solInput": 180672,
+      "totalTokens": 250099,
+      "usageByRole": {
+        "sol": {
+          "input_tokens": 180672,
+          "cached_input_tokens": 158336,
+          "output_tokens": 2423,
+          "reasoning_output_tokens": 158,
+          "total_tokens": 183095
+        },
+        "luna": {
+          "input_tokens": 64806,
+          "cached_input_tokens": 43520,
+          "output_tokens": 2198,
+          "reasoning_output_tokens": 0,
+          "total_tokens": 67004
+        }
+      },
+      "estimatesByRole": {
+        "sol": {
+          "reportedCache": 0.0847356,
+          "fullMiss": 0.385574
+        },
+        "luna": {
+          "reportedCache": 0.0146512,
+          "fullMiss": 0.0303184
+        }
+      },
+      "artifactHashes": {
+        "README.md": "780ab93a2111ef33673286c0e1c654873e33479ada57dc086721f5111d81c574",
+        "cli.mjs": "1650d538ba41ab754c156b2727254ba825d0c2fcc6e8281953a685c25d7c0a7b",
+        "csv.mjs": "ae10bc525db9e201fd0c03c1da5099c91ec9be67f6b4009f1498be6c8a1f7832",
+        "reconcile.mjs": "72f02d3d554650dc41cd846f8081489bd9788a895ee6db10922b4f5248404ec3"
+      },
+      "observed": 0.0993868,
+      "cold": 0.4158924,
+      "durationSeconds": 105.62,
+      "validationCalls": 1,
+      "validationStatuses": [
+        "passed"
+      ],
+      "rejected": 0,
+      "taskSha256": "ca316faa37ee6be50442c829ca298fc7adf260c5b48c70d552e3b2542d4fc475",
+      "sourceSha256": "74a3267c21a912844ced2584c3f04229961833cb73666fddef926cf6d3e5bed2"
+    },
+    {
+      "scenario": "cleanup-task",
+      "batch": "stability-01",
+      "arm": "previous",
+      "status": "completed",
+      "score": 35,
+      "maxScore": 36,
+      "delivered": 4,
+      "expected": 4,
+      "usageStatus": "recorded",
+      "modelSettingsVerified": true,
+      "calls": 17,
+      "solCalls": 10,
+      "solInput": 157565,
+      "totalTokens": 258490,
+      "usageByRole": {
+        "sol": {
+          "input_tokens": 157565,
+          "cached_input_tokens": 119296,
+          "output_tokens": 3517,
+          "reasoning_output_tokens": 587,
+          "total_tokens": 161082
+        },
+        "luna": {
+          "input_tokens": 94365,
+          "cached_input_tokens": 57216,
+          "output_tokens": 3043,
+          "reasoning_output_tokens": 0,
+          "total_tokens": 97408
+        }
+      },
+      "estimatesByRole": {
+        "sol": {
+          "reportedCache": 0.1236376,
+          "fullMiss": 0.3503
+        },
+        "luna": {
+          "reportedCache": 0.0232342,
+          "fullMiss": 0.043832
+        }
+      },
+      "artifactHashes": {
+        "README.md": "05a5c7ed809a42bb8bfd79aabb1e0b21b9dd6cb850eb87a4d1317b87e93b5e7e",
+        "cli.mjs": "c24e11a312db987ca12a9da435a792ffcf640f33003fe2ecbc7196e94aef1112",
+        "scan.mjs": "64b35aa17d614af33496ec2fab9b0ce46504396919dfa57ad51e9e63d8acb077",
+        "schedule.mjs": "f6a51e78bfa662b2ce195195bbbb4d4e49c405cd13bcb362f4fdf00d57202d19"
+      },
+      "observed": 0.1468718,
+      "cold": 0.394132,
+      "durationSeconds": 162.22,
+      "validationCalls": 2,
+      "validationStatuses": [
+        "failed",
+        "needs-review"
+      ],
+      "rejected": 1,
+      "taskSha256": "cf9ad3d5c10b8912c19f727932233261441b093af68697b8bbc33181f270979c",
+      "sourceSha256": "20d0ed2c8159f7a79a239911b74f69bf3ce64cb343991f23db39c378f2489e8b"
+    },
+    {
+      "scenario": "cleanup-task",
+      "batch": "stability-01",
+      "arm": "latest",
+      "status": "completed",
+      "score": 35,
+      "maxScore": 36,
+      "delivered": 4,
+      "expected": 4,
+      "usageStatus": "recorded",
+      "modelSettingsVerified": true,
+      "calls": 14,
+      "solCalls": 8,
+      "solInput": 142131,
+      "totalTokens": 225030,
+      "usageByRole": {
+        "sol": {
+          "input_tokens": 142131,
+          "cached_input_tokens": 127232,
+          "output_tokens": 2981,
+          "reasoning_output_tokens": 660,
+          "total_tokens": 145112
+        },
+        "luna": {
+          "input_tokens": 77495,
+          "cached_input_tokens": 57472,
+          "output_tokens": 2423,
+          "reasoning_output_tokens": 0,
+          "total_tokens": 79918
+        }
+      },
+      "estimatesByRole": {
+        "sol": {
+          "reportedCache": 0.0723312,
+          "fullMiss": 0.314072
+        },
+        "luna": {
+          "reportedCache": 0.0151541,
+          "fullMiss": 0.035844
+        }
+      },
+      "artifactHashes": {
+        "README.md": "17a5b39f69ed6be51e3b99ab79b5b668de9235daf2f593c0ebe2f83492cfe638",
+        "cli.mjs": "7ffb99acbca2ebf84ce3b59b0b2268aa0801dbd62f1537c2c63dc78b96a5d246",
+        "scan.mjs": "f71dd428c409533af91898544946bed7146070ce7496348ea732193d73de0312",
+        "schedule.mjs": "629273e0a7e076b233576ea68aef000b81840d8c2a88ffabba6c0c7fc49c453c"
+      },
+      "observed": 0.0874853,
+      "cold": 0.349916,
+      "durationSeconds": 111.15,
+      "validationCalls": 1,
+      "validationStatuses": [
+        "needs-review"
+      ],
+      "rejected": 0,
+      "taskSha256": "cf9ad3d5c10b8912c19f727932233261441b093af68697b8bbc33181f270979c",
+      "sourceSha256": "74a3267c21a912844ced2584c3f04229961833cb73666fddef926cf6d3e5bed2"
+    },
+    {
+      "scenario": "cleanup-task",
+      "batch": "stability-02",
+      "arm": "previous",
+      "status": "completed",
+      "score": 36,
+      "maxScore": 36,
+      "delivered": 4,
+      "expected": 4,
+      "usageStatus": "recorded",
+      "modelSettingsVerified": true,
+      "calls": 12,
+      "solCalls": 8,
+      "solInput": 139477,
+      "totalTokens": 192245,
+      "usageByRole": {
+        "sol": {
+          "input_tokens": 139477,
+          "cached_input_tokens": 100096,
+          "output_tokens": 3533,
+          "reasoning_output_tokens": 1050,
+          "total_tokens": 143010
+        },
+        "luna": {
+          "input_tokens": 47364,
+          "cached_input_tokens": 29056,
+          "output_tokens": 1871,
+          "reasoning_output_tokens": 0,
+          "total_tokens": 49235
+        }
+      },
+      "estimatesByRole": {
+        "sol": {
+          "reportedCache": 0.1241016,
+          "fullMiss": 0.314284
+        },
+        "luna": {
+          "reportedCache": 0.0122274,
+          "fullMiss": 0.0226876
+        }
+      },
+      "artifactHashes": {
+        "README.md": "f2441da96e4b6bcb12c2e391bd939bfb7d48ead6a8b98838c47d5cc472092c08",
+        "cli.mjs": "de77f0bcd2535ab8b6a7b76dd3622f1484034df878a39acbfcf86d4a609a0955",
+        "scan.mjs": "1e5d64806708d420b3b2fb986b331efa8c281aff3be8a93564e7906e615f1714",
+        "schedule.mjs": "640b84a3fb64d497b43b2aa7a1c42308b3ed9ef06c7a07488d353b1b1c23d253"
+      },
+      "observed": 0.136329,
+      "cold": 0.3369716,
+      "durationSeconds": 119.48,
+      "validationCalls": 1,
+      "validationStatuses": [
+        "passed"
+      ],
+      "rejected": 0,
+      "taskSha256": "cf9ad3d5c10b8912c19f727932233261441b093af68697b8bbc33181f270979c",
+      "sourceSha256": "20d0ed2c8159f7a79a239911b74f69bf3ce64cb343991f23db39c378f2489e8b"
+    },
+    {
+      "scenario": "cleanup-task",
+      "batch": "stability-02",
+      "arm": "latest",
+      "status": "completed",
+      "score": 35,
+      "maxScore": 36,
+      "delivered": 4,
+      "expected": 4,
+      "usageStatus": "recorded",
+      "modelSettingsVerified": true,
+      "calls": 15,
+      "solCalls": 9,
+      "solInput": 163913,
+      "totalTokens": 249181,
+      "usageByRole": {
+        "sol": {
+          "input_tokens": 163913,
+          "cached_input_tokens": 141568,
+          "output_tokens": 3467,
+          "reasoning_output_tokens": 905,
+          "total_tokens": 167380
+        },
+        "luna": {
+          "input_tokens": 78912,
+          "cached_input_tokens": 50432,
+          "output_tokens": 2889,
+          "reasoning_output_tokens": 0,
+          "total_tokens": 81801
+        }
+      },
+      "estimatesByRole": {
+        "sol": {
+          "reportedCache": 0.0935168,
+          "fullMiss": 0.362496
+        },
+        "luna": {
+          "reportedCache": 0.0191873,
+          "fullMiss": 0.0373428
+        }
+      },
+      "artifactHashes": {
+        "README.md": "1fa008789c89daa0389f401055b55189469b443a57213ee25ca4f1a55b89c9b6",
+        "cli.mjs": "e1b87fe1eb92329ed5af363e9527b5248285dff97305a642fe7426d4eb4d1cd8",
+        "scan.mjs": "d75a8ce573060e1406cac78c45d352b35b83d15d34a5c26c75a96b1053d65d9a",
+        "schedule.mjs": "892ce6731373a4b04675c477bec75f1b5962887408e001030a3bbca45631df9b"
+      },
+      "observed": 0.1127041,
+      "cold": 0.3998388,
+      "durationSeconds": 135.55,
+      "validationCalls": 1,
+      "validationStatuses": [
+        "needs-review"
+      ],
+      "rejected": 0,
+      "taskSha256": "cf9ad3d5c10b8912c19f727932233261441b093af68697b8bbc33181f270979c",
+      "sourceSha256": "74a3267c21a912844ced2584c3f04229961833cb73666fddef926cf6d3e5bed2"
+    },
+    {
+      "scenario": "cleanup-task",
+      "batch": "stability-03",
+      "arm": "previous",
+      "status": "completed",
+      "score": 35,
+      "maxScore": 36,
+      "delivered": 4,
+      "expected": 4,
+      "usageStatus": "recorded",
+      "modelSettingsVerified": true,
+      "calls": 13,
+      "solCalls": 8,
+      "solInput": 137646,
+      "totalTokens": 208246,
+      "usageByRole": {
+        "sol": {
+          "input_tokens": 137646,
+          "cached_input_tokens": 116480,
+          "output_tokens": 3156,
+          "reasoning_output_tokens": 680,
+          "total_tokens": 140802
+        },
+        "luna": {
+          "input_tokens": 65110,
+          "cached_input_tokens": 42880,
+          "output_tokens": 2334,
+          "reasoning_output_tokens": 0,
+          "total_tokens": 67444
+        }
+      },
+      "estimatesByRole": {
+        "sol": {
+          "reportedCache": 0.08554,
+          "fullMiss": 0.306852
+        },
+        "luna": {
+          "reportedCache": 0.0152752,
+          "fullMiss": 0.030712
+        }
+      },
+      "artifactHashes": {
+        "README.md": "ba6eb517bd161d459307213fe1638037813ff2d40bf7e935562070507d6ef2e6",
+        "cli.mjs": "57df51c96b49843be45823dcdc9e71f4d63f8899b81d139585062e582e19832a",
+        "scan.mjs": "154a107130900de5f8df7f5dffc149ab61d2aeb30a4b9a8c96191d45b04ef54c",
+        "schedule.mjs": "0ca6d0cd326e7562e0847731308e0e0b8034b7c4a94f73deffc11e2ac33256ff"
+      },
+      "observed": 0.1008152,
+      "cold": 0.337564,
+      "durationSeconds": 105.49,
+      "validationCalls": 1,
+      "validationStatuses": [
+        "needs-review"
+      ],
+      "rejected": 0,
+      "taskSha256": "cf9ad3d5c10b8912c19f727932233261441b093af68697b8bbc33181f270979c",
+      "sourceSha256": "20d0ed2c8159f7a79a239911b74f69bf3ce64cb343991f23db39c378f2489e8b"
+    },
+    {
+      "scenario": "cleanup-task",
+      "batch": "stability-03",
+      "arm": "latest",
+      "status": "completed",
+      "score": 35,
+      "maxScore": 36,
+      "delivered": 4,
+      "expected": 4,
+      "usageStatus": "recorded",
+      "modelSettingsVerified": true,
+      "calls": 19,
+      "solCalls": 10,
+      "solInput": 190397,
+      "totalTokens": 315087,
+      "usageByRole": {
+        "sol": {
+          "input_tokens": 190397,
+          "cached_input_tokens": 166912,
+          "output_tokens": 4151,
+          "reasoning_output_tokens": 457,
+          "total_tokens": 194548
+        },
+        "luna": {
+          "input_tokens": 117764,
+          "cached_input_tokens": 107904,
+          "output_tokens": 2775,
+          "reasoning_output_tokens": 0,
+          "total_tokens": 120539
+        }
+      },
+      "estimatesByRole": {
+        "sol": {
+          "reportedCache": 0.1051712,
+          "fullMiss": 0.422304
+        },
+        "luna": {
+          "reportedCache": 0.0138101,
+          "fullMiss": 0.0526556
+        }
+      },
+      "artifactHashes": {
+        "README.md": "b2a57a1aa48a88d1903a6486bae276a1e686ebf451f95019d6d117e799e76baa",
+        "cli.mjs": "802d601cb7bba36d0c02465b3ff0b427d3de583d86080429288ec983296c44d5",
+        "scan.mjs": "ae2072c56ac37ef1aaec9bb7e85d18262b71c5e185252d027c5793c2cd5db13f",
+        "schedule.mjs": "cf856d7212878179152871804c0ab72e167506c0eec141a865b30578ed1b02d3"
+      },
+      "observed": 0.1189813,
+      "cold": 0.4749596,
+      "durationSeconds": 132.56,
+      "validationCalls": 1,
+      "validationStatuses": [
+        "needs-review"
+      ],
+      "rejected": 0,
+      "taskSha256": "cf9ad3d5c10b8912c19f727932233261441b093af68697b8bbc33181f270979c",
+      "sourceSha256": "74a3267c21a912844ced2584c3f04229961833cb73666fddef926cf6d3e5bed2"
+    }
+  ],
+  "pricesUsdPerMillion": {
+    "gpt-6.2-sol": {
+      "input": 2,
+      "cached": 0.1,
+      "output": 10,
+      "longInputThreshold": 272000,
+      "longInputMultiplier": 2,
+      "longOutputMultiplier": 1.5
+    },
+    "gpt-6-luna": {
+      "input": 0.4,
+      "cached": 0.04,
+      "output": 2
+    }
+  },
+  "sourceFingerprints": {
+    "previous": "20d0ed2c8159f7a79a239911b74f69bf3ce64cb343991f23db39c378f2489e8b",
+    "latest": "74a3267c21a912844ced2584c3f04229961833cb73666fddef926cf6d3e5bed2"
+  },
+  "totalScheduledPairs": 6,
+  "totalMeteredPairs": 6,
+  "totalComparablePairs": 5,
+  "totals": {
+    "previous": {
+      "observed": 0.6764979,
+      "cold": 2.1273907999999997,
+      "solInput": 857276,
+      "totalTokens": 1389077,
+      "score": 202,
+      "maxScore": 204,
+      "delivered": 24,
+      "expected": 24
+    },
+    "latest": {
+      "observed": 0.6470391999999999,
+      "cold": 2.1454071999999997,
+      "solInput": 876943,
+      "totalTokens": 1364930,
+      "score": 201,
+      "maxScore": 204,
+      "delivered": 24,
+      "expected": 24
+    }
+  },
+  "comparableTotals": {
+    "previous": {
+      "observed": 0.5401689000000001,
+      "cold": 1.7904191999999999,
+      "solInput": 717799,
+      "totalTokens": 1196832,
+      "score": 166,
+      "maxScore": 168,
+      "delivered": 20,
+      "expected": 20
+    },
+    "latest": {
+      "observed": 0.5343351,
+      "cold": 1.7455683999999998,
+      "solInput": 713030,
+      "totalTokens": 1115749,
+      "score": 166,
+      "maxScore": 168,
+      "delivered": 20,
+      "expected": 20
+    }
+  },
+  "totalsAllGradesAndDeliveries": {
+    "previous": {
+      "score": 202,
+      "maxScore": 204,
+      "delivered": 24,
+      "expected": 24
+    },
+    "latest": {
+      "score": 201,
+      "maxScore": 204,
+      "delivered": 24,
+      "expected": 24
+    }
+  },
+  "statistics": {
+    "observedDeltaPct": {
+      "count": 5,
+      "cheaper": 1,
+      "min": -40.43424265243566,
+      "median": 6.646436205372086,
+      "max": 28.546687711520356
+    },
+    "coldDeltaPct": {
+      "count": 5,
+      "cheaper": 3,
+      "min": -50.362408425544444,
+      "median": -11.218576517511892,
+      "max": 50.398369491319485
+    }
+  }
+}
