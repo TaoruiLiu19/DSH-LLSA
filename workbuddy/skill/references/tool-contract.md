@@ -40,6 +40,7 @@
 | `ALREADY_REVIEWED` | 结果已有验收记录 | 提交新结果再验收 |
 | `INVALID_CURSOR` | 游标越界或不在 UTF-8 边界 | 使用返回的 `nextAfterSeq` / `nextStart` |
 | `ARCHIVE_BUSY` | 归档写入冲突 | 用同一 `opId` 重试 |
+| `MANAGED_RUN` | 该工单由 Codex 管理分支、文件或复核状态 | 可查询原文，需在原宿主继续处理或另建普通文本工单 |
 
 ## 写入顺序示例
 

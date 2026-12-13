@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { mkdtempDisposableSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,11 +10,14 @@ const defaultServer = join(here, 'leanlink', 'server.mjs');
 const serverArg = process.argv.find(arg => arg.startsWith('--server='));
 const server = serverArg ? resolve(serverArg.slice('--server='.length)) : defaultServer;
 
-const home = mkdtempSync(join(tmpdir(), 'leanlink-smoke-'));
+const common = { workspace: 'DSH-LLSA', run: 'workbuddy-smoke' };
+const home = mkdtempDisposableSync(join(tmpdir(), 'leanlink-smoke-'));
 const child = spawn(process.execPath, [server], {
-  env: { ...process.env, CODEX_LEANLINK_HOME: home },
+  env: { ...process.env, CODEX_LEANLINK_HOME: home.path, CODEX_LEANLINK_WORKSPACE: common.workspace },
+  windowsHide: true,
   stdio: ['pipe', 'pipe', 'pipe'],
 });
+const closed = new Promise(resolveExit => child.once('close', resolveExit));
 let buffer = '';
 const pending = new Map();
 child.stdout.setEncoding('utf8');
@@ -53,7 +56,6 @@ async function call(name, args) {
   return payload;
 }
 
-const common = { workspace: 'DSH-LLSA', run: 'workbuddy-smoke' };
 try {
   const init = await request('initialize', {
     protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'workbuddy-installer', version: '1.0.0' },
@@ -65,6 +67,14 @@ try {
   assert.deepEqual(listed.result.tools.map(tool => tool.name).sort(), [
     'leanlink_checkpoint', 'leanlink_lookup', 'leanlink_read', 'leanlink_review', 'leanlink_submit',
   ]);
+  for (const name of ['leanlink_consult', 'leanlink_begin_artifact_run', 'leanlink_review_results']) {
+    const reply = await request('tools/call', { name, arguments: {} });
+    assert.equal(reply.error?.code, -32602);
+  }
+  const outside = await request('tools/call', {
+    name: 'leanlink_lookup', arguments: { ...common, workspace: 'other' },
+  });
+  assert.equal(JSON.parse(outside.result.content[0].text).code, 'SCOPE_MISMATCH');
 
   const submitted = await call('leanlink_submit', {
     ...common, opId: 's1', expectedVersion: 0, text: '安装验证输入：核对两份报告并保留出处。',
@@ -88,10 +98,18 @@ try {
     ...common, opId: 'r1', ref: result.ref, decision: 'accepted', reason: '安装冒烟验证通过',
   });
   assert.equal(reviewed.decision, 'accepted');
+  assert.deepEqual(await call('leanlink_review', {
+    ...common, opId: 'r1', ref: result.ref, decision: 'accepted', reason: '安装冒烟验证通过',
+  }), reviewed);
+  assert.equal((await call('leanlink_lookup', common)).throughSeq, 3);
 
   console.log(JSON.stringify({ ok: true, server, ref: result.ref, decision: reviewed.decision }));
 } finally {
   child.stdin.end();
-  await new Promise(resolveExit => child.on('exit', resolveExit));
+  const stop = setTimeout(() => child.kill(), 2000);
+  const exitCode = await closed;
+  clearTimeout(stop);
+  home.remove();
   if (stderr.trim()) console.error(`server stderr: ${stderr.trim()}`);
+  assert.equal(exitCode, 0);
 }

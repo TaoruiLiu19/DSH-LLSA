@@ -1,4 +1,5 @@
-// Generated from packages/codex/leanlink/server.mjs — do not edit.
+// Generated from packages/leanlink-mcp/bin/server.mjs — do not edit.
+// Standalone local archive. No model, broker, or inherited Codex tool registration.
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import manifest from './manifest.json' with { type: 'json' };

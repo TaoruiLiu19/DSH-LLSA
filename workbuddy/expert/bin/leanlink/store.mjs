@@ -1,4 +1,5 @@
-// Generated from packages/codex/leanlink/store.mjs — do not edit.
+// Generated from packages/leanlink-mcp/bin/store.mjs — do not edit.
+// Compatible with the runs and entries tables in the Codex archive.
 import { createHash, randomBytes } from 'node:crypto';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -103,6 +104,20 @@ export class Archive {
     return row;
   }
 
+  // The plugin owns the lifecycle of advanced runs. A five-tool client may
+  // read their evidence but cannot invalidate their plans or approve files.
+  assertPlainRun(workspace, run, version) {
+    const exists = this.db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?");
+    for (const table of ['quick_reviews', 'consult_runs', 'artifact_plans', 'branch_plans']) {
+      if (!exists.get(table)) continue;
+      const scoped = table === 'quick_reviews' ? '' : ' AND input_version=?';
+      const query = this.db.prepare(`SELECT 1 FROM ${table} WHERE workspace=? AND run=?${scoped}`);
+      if (query.get(workspace, run, ...(scoped ? [version] : []))) {
+        throw new ToolError('MANAGED_RUN', 'Review this managed run in its original host or start a new run');
+      }
+    }
+  }
+
   write(tool, args, create) {
     const {workspace, run, opId} = args;
     this.scope(workspace);
@@ -115,6 +130,7 @@ export class Archive {
         return packet(previous);
       }
       const current = this.run(workspace, run);
+      if (current) this.assertPlainRun(workspace, run, current.input_version);
       const entry = create(current);
       const seq = (current?.last_seq ?? 0) + 1;
       const { kind, inputVersion, ref = null, step = null, body = null, summary = null,

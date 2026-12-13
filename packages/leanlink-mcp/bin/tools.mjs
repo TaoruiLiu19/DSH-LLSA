@@ -1,4 +1,4 @@
-// Generated from packages/codex/leanlink/tools.mjs — do not edit.
+// Public contract for the five local tools used by generic MCP hosts.
 import { ID_PATTERN, MAX_PAGE_BYTES, MAX_TEXT_BYTES, REF_PATTERN, ToolError } from './store.mjs';
 
 const id = { type: 'string', pattern: ID_PATTERN };

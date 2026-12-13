@@ -22,15 +22,15 @@ Team 型（多角色协作团队），行业分类：04-DataAI（数据智能 / 
 
 ## 前置条件与自助配置
 
-专家团依赖 `leanlink` MCP 和 `leanlink-collab` 技能；技能随包附带，MCP 服务优先从 npm 获取。首次使用时，主理人会先看工具在不在；若不在，直接运行包内脚本即可：
+专家团已包含本地 `leanlink` MCP 服务和 `leanlink-collab` 技能。首次使用时，若尚未配置工具，请在 Node.js 24.11 或更高版本上运行包内脚本。
 
 ```sh
 node "<expert-dir>/bin/setup.mjs"
 ```
 
-脚本会检查 Node，然后优先安装 `@dsh-llsa/leanlink-mcp` 并让 MCP 指向它；npm 装不上或跑不通时，回退到包内的同一份生成副本。之后合并 `mcp.json`、安装技能并做一次冒烟验证。最后到 WorkBuddy 连接器管理页 → 自定义连接器 → 给 `leanlink` 点 **Trust**，再回来继续。
+脚本会先核对文件哈希，再在临时存档中测试五个本地工具，通过后合并 `mcp.json` 并安装技能。最后到 WorkBuddy 连接器管理页找到 `leanlink`，核对服务路径并点 **Trust**，新开会话即可使用。
 
-发布 npm 包前，包内副本可离线使用；发布后两者由同一份仓库源码生成，版本写在 `bin/leanlink/SOURCES.json`。
+包内服务与独立 npm 服务共用源码，版本写在 `bin/leanlink/SOURCES.json`。安装无需联网，配置完成后请保留专家包目录。
 
 若已有 DSH-LLSA 仓库，也可在仓库根目录运行 `node workbuddy/install.mjs`，效果相同。
 
@@ -42,10 +42,4 @@ node "<expert-dir>/bin/setup.mjs"
 
 ## 头像
 
-头像为轻量 128×128 JPEG，位于 `avatars/`，四张合计约 11 KB。如需替换：PNG/JPG，建议 512×512，单张不超过 500KB。
-
-## 打包分享
-
-```bash
-python3 scripts/package_expert.py <expert-dir>
-```
+头像位于 `avatars/`，四张 JPEG 合计约 11 KB。

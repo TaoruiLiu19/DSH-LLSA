@@ -1,97 +1,84 @@
+// Run the two real installers against temporary profiles only. Each installer
+// probes its selected five-tool server in a separate disposable archive.
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { mkdtempSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempDisposableSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { join, resolve } from 'node:path';
+import { Archive as PluginArchive } from '../packages/codex/leanlink/store.mjs';
+import { Archive as LocalArchive } from '../packages/leanlink-mcp/bin/store.mjs';
+import { Archive as ExpertArchive } from './expert/bin/leanlink/store.mjs';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const defaultServer = resolve(here, '../packages/codex/leanlink/server.mjs');
-const serverArg = process.argv.find(arg => arg.startsWith('--server='));
-const server = serverArg ? resolve(serverArg.slice('--server='.length)) : defaultServer;
-
-const home = mkdtempSync(join(tmpdir(), 'leanlink-smoke-'));
-const child = spawn(process.execPath, [server], {
-  env: { ...process.env, CODEX_LEANLINK_HOME: home },
-  stdio: ['pipe', 'pipe', 'pipe'],
+const root = import.meta.dirname;
+const expert = join(root, 'expert', 'bin');
+const run = (file, args, env) => execFileSync(process.execPath, [file, ...args], {
+  env, encoding: 'utf8', timeout: 30000, windowsHide: true,
 });
-let buffer = '';
-const pending = new Map();
-child.stdout.setEncoding('utf8');
-child.stdout.on('data', chunk => {
-  buffer += chunk;
-  let newline;
-  while ((newline = buffer.indexOf('\n')) !== -1) {
-    const line = buffer.slice(0, newline);
-    buffer = buffer.slice(newline + 1);
-    if (!line.trim()) continue;
-    const message = JSON.parse(line);
-    pending.get(message.id)?.(message);
-    pending.delete(message.id);
+const server = process.argv.find(value => value.startsWith('--server='));
+if (server) {
+  console.log(run(join(expert, 'smoke.mjs'), [server], process.env).trim());
+} else {
+  for (const [setup, path] of [
+    [join(root, 'install.mjs'), resolve(root, '../packages/leanlink-mcp/bin/server.mjs')],
+    [join(expert, 'setup.mjs'), join(expert, 'leanlink', 'server.mjs')],
+  ]) {
+    const profile = mkdtempDisposableSync(join(tmpdir(), 'workbuddy profile-'));
+    try {
+      const config = join(profile.path, 'mcp.json');
+      const env = { CODEX_LEANLINK_HOME: join(profile.path, 'custom'), CODEX_LEANLINK_WORKSPACE: 'pin' };
+      const other = { command: 'unchanged' };
+      const initial = JSON.stringify({ mcpServers: { other, leanlink: { command: 'old', env } } });
+      writeFileSync(config, initial);
+      const install = () => run(setup, [], { ...process.env, ...env, WORKBUDDY_CONFIG_DIR: profile.path });
+      const output = install();
+      assert.match(output, /"ok":true/);
+      const actual = readFileSync(config, 'utf8');
+      assert.deepEqual(JSON.parse(actual), { mcpServers: { other, leanlink: { command: process.execPath, args: [path], env } } });
+      assert(existsSync(join(profile.path, 'skills', 'leanlink-collab', 'SKILL.md')));
+      install();
+      assert.equal(readFileSync(config, 'utf8'), actual);
+      const backups = readdirSync(profile.path).filter(name => name.startsWith('mcp.json.backup-'));
+      assert.equal(backups.length, 1);
+      assert.equal(readFileSync(join(profile.path, backups[0]), 'utf8'), initial);
+      assert.equal(existsSync(env.CODEX_LEANLINK_HOME), false);
+      console.log('PASS isolated installer, idempotence and five local tools', setup);
+    } finally { profile.remove(); }
   }
-});
-let stderr = '';
-child.stderr.on('data', chunk => { stderr += chunk; });
 
-let nextId = 0;
-function request(method, params) {
-  const id = ++nextId;
-  return new Promise((resolveRequest, reject) => {
-    const timer = setTimeout(() => reject(new Error(`timeout waiting for ${method}`)), 5000);
-    pending.set(id, message => { clearTimeout(timer); resolveRequest(message); });
-    child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
-  });
-}
-function notify(method, params) {
-  child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', method, params })}\n`);
-}
-async function call(name, args) {
-  const response = await request('tools/call', { name, arguments: args });
-  assert.equal(response.error, undefined, `call ${name} failed: ${JSON.stringify(response.error)}`);
-  const payload = JSON.parse(response.result.content[0].text);
-  assert.equal(response.result.isError, undefined, `call ${name} errored: ${JSON.stringify(payload)}`);
-  return payload;
-}
-
-const common = { workspace: 'DSH-LLSA', run: 'workbuddy-smoke' };
-try {
-  const init = await request('initialize', {
-    protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'workbuddy-installer', version: '1.0.0' },
-  });
-  assert.equal(init.result.serverInfo.name, 'leanlink');
-  notify('notifications/initialized', {});
-
-  const listed = await request('tools/list', {});
-  assert.deepEqual(listed.result.tools.map(tool => tool.name).sort(), [
-    'leanlink_checkpoint', 'leanlink_lookup', 'leanlink_read', 'leanlink_review', 'leanlink_submit',
-  ]);
-
-  const submitted = await call('leanlink_submit', {
-    ...common, opId: 's1', expectedVersion: 0, text: '安装验证输入：核对两份报告并保留出处。',
-  });
-  assert.equal(submitted.inputVersion, 1);
-
-  const resultText = '结论：两份报告口径不同。证据：A 第 3 页、B 第 5 页原文。未决项：无。';
-  const result = await call('leanlink_checkpoint', {
-    ...common, opId: 'w1', inputVersion: 1, step: 'install-smoke', kind: 'result',
-    text: resultText, summary: '安装冒烟结果',
-  });
-  assert.match(result.ref, /^ll1:[A-Za-z0-9_-]{22}$/);
-
-  const found = await call('leanlink_lookup', { ...common, step: 'install-smoke' });
-  assert.equal(found.entries[0].ref, result.ref);
-
-  const read = await call('leanlink_read', { ...common, ref: result.ref });
-  assert.equal(read.text, resultText);
-
-  const reviewed = await call('leanlink_review', {
-    ...common, opId: 'r1', ref: result.ref, decision: 'accepted', reason: '安装冒烟验证通过',
-  });
-  assert.equal(reviewed.decision, 'accepted');
-
-  console.log(JSON.stringify({ ok: true, server, ref: result.ref, decision: reviewed.decision }));
-} finally {
-  child.stdin.end();
-  await new Promise(resolveExit => child.on('exit', resolveExit));
-  if (stderr.trim()) console.error(`server stderr: ${stderr.trim()}`);
+  // Open the same database in both orders. Import only the plugin's SQLite
+  // implementation, with neither model infrastructure nor a file workspace.
+  for (const [Writer, Reader] of [[LocalArchive, PluginArchive], [PluginArchive, ExpertArchive]]) {
+    const home = mkdtempDisposableSync(join(tmpdir(), 'workbuddy-shared-'));
+    const common = { workspace: 'pin', run: 'plain' };
+    const input = { ...common, opId: 'input', expectedVersion: 0, text: 'old input' };
+    try {
+      const a = new Writer(home.path, 'pin');
+      let ref;
+      try {
+        ref = a.submit(input).ref;
+        a.checkpoint({ ...common, opId: 'result', inputVersion: 1, step: 'left', text: 'answer', kind: 'result' });
+      } finally { a.close(); }
+      const b = new Reader(home.path, 'pin');
+      try {
+        assert.equal(b.submit(input).ref, ref);
+        assert.equal(b.read({ ...common, ref, start: 0, bytes: 96 }).text, input.text);
+        const rows = b.lookup({ ...common, afterSeq: 0, limit: 12 }).entries;
+        assert.equal(rows.length, 2);
+        b.review({ ...common, opId: 'audit', ref: rows[1].ref, decision: 'accepted', reason: 'verified' });
+      } finally { b.close(); }
+      const c = new PluginArchive(home.path, 'pin');
+      let planRef;
+      try {
+        assert.equal(c.lookup(common).entries.at(-1).decision, 'accepted');
+        planRef = c.submit({ ...input, run: 'planned', steps: ['A'] }).ref;
+      } finally { c.close(); }
+      const d = new LocalArchive(home.path, 'pin');
+      try {
+        assert.equal(d.read({ ...common, run: 'planned', ref: planRef, start: 0, bytes: 96 }).text, input.text);
+        assert.throws(() => d.submit({ ...input, run: 'planned', expectedVersion: 1, opId: 'overwrite' }), { code: 'MANAGED_RUN' });
+        assert.equal(d.run('pin', 'planned').input_version, 1);
+      } finally { d.close(); }
+    } finally { home.remove(); }
+  }
+  console.log('PASS shared archive, plain reviews and managed run protection');
 }

@@ -37,7 +37,7 @@ skills: [leanlink-collab]
    ```sh
    node "<expert-dir>/bin/setup.mjs"
    ```
-   脚本先检查 Node ≥ 24.11，然后优先安装 npm 包 `@dsh-llsa/leanlink-mcp`（版本写在 `SOURCES.json`），让 MCP 指向 npm 里的服务；npm 装不上或冒烟失败时，才回退到包内自带的同一份生成副本。接着合并 `mcp.json`、安装 `leanlink-collab` 技能并跑一次冒烟验证。用户不需要事先克隆 DSH-LLSA 仓库。
+   脚本先检查 Node ≥ 24.11 和包内文件哈希，在临时归档里验证五个工具，再合并 `mcp.json` 并安装技能。此过程无需安装 npm 包或运行 Codex。
 3. 脚本完成后，明确告诉用户：到 WorkBuddy 连接器管理页 → 自定义连接器 → 找到 `leanlink` → 点 **Trust**。等用户回复"已信任"后再进入 Phase 0。
 4. 若当前环境不能执行本地命令，给出两条手动路径：① 克隆 DSH-LLSA 后运行 `node workbuddy/install.mjs`；② 提供 MCP 配置片段让用户自行添加。在确认工具可用前，不得假装已经归档或生成引用。
 
