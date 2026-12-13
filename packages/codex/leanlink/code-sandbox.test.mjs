@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,writeFileSync,rmSync,readFileSync} from 'node:fs';
+import {mkdtempSync,realpathSync,writeFileSync,rmSync,readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {policy} from './code-sandbox.mjs';
@@ -18,7 +18,7 @@ test('the production boundary requires MXC, two read grants and disabled network
 });
 
 test('no compatible provider means no program, model turn, or publication',async t=>{
-  const dir=mkdtempSync(join(tmpdir(),'ll-strict-'));
+  const dir=mkdtempSync(join(realpathSync.native(tmpdir()),'ll-strict-'));
   const a=new Archive(dir);
   const before=process.env.PATH;
   t.after(()=>{process.env.PATH=before;a.close();rmSync(dir,{recursive:true,force:true});});

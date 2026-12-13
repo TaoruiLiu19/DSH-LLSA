@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,writeFileSync,readFileSync,rmSync} from 'node:fs';
+import {mkdtempSync,realpathSync,writeFileSync,readFileSync,rmSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {setTimeout as wait} from 'node:timers/promises';
@@ -62,7 +62,7 @@ test('one failed child does not leave an unjoined sibling or launch the next wav
   assert.deepEqual(end,['b']);
 });
 function fixture(t) {
-  const root=mkdtempSync(join(tmpdir(),'leanlink-latency-'));
+  const root=mkdtempSync(join(realpathSync.native(tmpdir()),'leanlink-latency-'));
   const archive=new Archive(root);
   const task={root,targets:['main.mjs'],test:'test.mjs',acceptance:['hidden.mjs'],task:'correct'};
   const write=(name,content)=>writeFileSync(join(root,name),content);

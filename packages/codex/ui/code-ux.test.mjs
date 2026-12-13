@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
+import {mkdtempSync,realpathSync,readFileSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {Readable} from 'node:stream';
@@ -9,7 +9,7 @@ import {runCode} from '../leanlink/code.mjs';
 
 // Exercise the real prompt, archive and file snapshots. No project code or model runs.
 function fixture(t,{loseCoverageOnApply=false}={}){
-  const root=mkdtempSync(join(tmpdir(),'ll project '));
+  const root=mkdtempSync(join(realpathSync.native(tmpdir()),'ll project '));
   const prior=process.env.CODEX_LEANLINK_HOME;
   process.env.CODEX_LEANLINK_HOME=join(root,'home');
   t.after(()=>{

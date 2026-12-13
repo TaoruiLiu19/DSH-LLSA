@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Readable} from 'node:stream';
-import {mkdtempSync,rmSync,readFileSync,writeFileSync} from 'node:fs';
+import {mkdtempSync,realpathSync,rmSync,readFileSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {interactive} from './review.mjs';
@@ -10,7 +10,7 @@ import {checkCode} from '../leanlink/code-check.mjs';
 import {cli,describeCode} from './code.mjs';
 
 function fixture(t){
-  const home=mkdtempSync(join(tmpdir(),'ll-ui-code-'));
+  const home=mkdtempSync(join(realpathSync.native(tmpdir()),'ll-ui-code-'));
   const prior=process.env.CODEX_LEANLINK_HOME;
   process.env.CODEX_LEANLINK_HOME=home;
   t.after(()=>{

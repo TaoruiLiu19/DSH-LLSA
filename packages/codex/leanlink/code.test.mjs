@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
-import {mkdtempSync,writeFileSync,readFileSync,rmSync} from 'node:fs';
+import {mkdtempSync,realpathSync,writeFileSync,readFileSync,rmSync} from 'node:fs';
 import {Archive} from './store.mjs';
 import {runCode,codeHistory} from './code.mjs';
 import {codeRequest} from './code-request.mjs';
@@ -15,7 +15,7 @@ const bad='export function sum(a,b) {return a-b}';
 const answer=(i,source=success)=>({text:JSON.stringify({'sum.mjs':source}),threadId:'t'+i,turnId:'a'+i,profile:'compact',
   usage:{input_tokens:120,cached_input_tokens:50,output_tokens:90,reasoning_output_tokens:15}});
 function fixture(t){
-  const root=mkdtempSync(join(tmpdir(),'leanlink-fix-'));
+  const root=mkdtempSync(join(realpathSync.native(tmpdir()),'leanlink-fix-'));
   const write=(name,body)=>writeFileSync(join(root,name),body);
   const read=()=>readFileSync(join(root,'sum.mjs'),'utf8');
   write('sum.mjs',bad);
