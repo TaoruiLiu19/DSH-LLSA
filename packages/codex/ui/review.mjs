@@ -9,6 +9,7 @@ import { codeDialog, codeError } from './code.mjs';
 import { listRecent, readRecent, formatRecent } from './history.mjs';
 import { readTaskFile, validateText, maxBytes } from './input.mjs';
 import { deadlineHint } from './deadline.mjs';
+import { checkIsolated } from '../leanlink/code-check.mjs';
 
 const clean=text=>stripVTControlCharacters(text).replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\p{Bidi_Control}]/gu,'');
 const oneLine=value=>clean(String(value??'').split(/[\r\n\u0085\u2028\u2029]/u,1)[0]).trim();
@@ -20,7 +21,8 @@ export function formatReceipt(r) {
   if (r.replayed) lines.push('已取回原回执，本次没有调用模型。');
   if (r.historical) lines.push('这份回执属于旧记录，请按工单查看最新进度。');
   if (r.recovery) {
-    lines.push('补缺记录保留了原分支 '+oneLine(r.recovery.kept)+'，未重复调用该审阅者。');
+    if(r.recovery.kind==='main')lines.push('沿用两份分审结果，仅恢复主审。');
+    else lines.push('补缺记录保留了原分支 '+oneLine(r.recovery.kept)+'，未重复调用该审阅者。');
     if(r.recovery.previousUsageUnknown) lines.push('原工单部分用量无法确认。下方用量仅统计补缺流程。');
   } else if (r.reused?.length) lines.push('已复用验收过的分审结果  ' + r.reused.map(row=>row.step).join('、') + '。未重复调用这些审阅者。');
   if (r.status === 'reviewed' || r.status === 'disputed') {
@@ -35,7 +37,13 @@ export function formatReceipt(r) {
       if (row.quote) lines.push('原文摘录  ' + row.quote);
     }
   } else {
-    const failure=[...(r.results??[]),...(r.calls??[])].find(row=>row.stage||row.error);
+    const failure=r.mainSetup ?? r.failure ?? [...(r.results??[]),...(r.calls??[])].find(row=>row.stage||row.error);
+    const accountHint = new Map([
+      ['identity','当前登录方式不符合要求，请在本机 Codex 使用 ChatGPT 账号登录。'],
+      ['unavailable','未读取到登录账号，请核对本机 Codex 登录状态。'],
+      ['transport','账号查询通信失败，请检查本机 Codex 连接。'],
+      ['reconnect','本机 Codex 重连失败，请检查服务状态。'],
+    ]).get(failure?.accountIssue);
     const stage = failure?.reason ?? failure?.stage ?? (r.reason==='partial' ? failure?.error : r.reason) ?? r.reason ?? r.status;
     const hint = new Map([
       ['account','无法确认 ChatGPT 账号，请检查本机 Codex 登录和网络。'],
@@ -50,8 +58,10 @@ export function formatReceipt(r) {
       ['inference','未获得可核验的模型答复。'], ['tools','当前审阅环境无法隔离外部工具。'],
       ['UNVERIFIED_QUOTE','无法从对应分段中确认退回依据，未发布总结果。'],
     ]).get(stage);
-    lines.push('本次复核未完成。' + (deadlineHint(r.failure??failure) || hint || '请核对工单记录。'));
-    if(r.status==='incomplete'&&r.reason==='partial'&&!r.recovery&&!r.historical)
+    lines.push('本次复核未完成。' + (deadlineHint(failure) || accountHint || hint || '请核对工单记录。'));
+    if(r.mainSetup?.started===false)lines.push('两份分审已保留，主审请求尚未提交。');
+    if(r.status==='incomplete'&&!r.recovery&&!r.historical&&
+        (r.reason==='partial'||(r.pair&&(r.mainSetup?.started===false||r.calls?.at(-1)?.step==='@main')&&['deadline','runtime','response_invalid'].includes(r.reason))))
       lines.push('可从菜单 7 按编号预览补缺，或在菜单 6 输入工单 ID '+oneLine(r.run)+'。');
     else lines.push('已保留工单。请先检查已有记录，避免重复扣费。');
   }
@@ -84,14 +94,35 @@ function resumePreview(plan) {
   const summary=Array.from(oneLine(plan.summary));
   const lines=['工作区 '+oneLine(plan.workspace)+'    工单 '+oneLine(plan.run)];
   if(summary.length) lines.push('原工单摘要「'+summary.slice(0,80).join('')+(summary.length>80?'…':'')+'」');
-  lines.push('保留分支 '+oneLine(plan.kept)+'，原缺失分支 '+oneLine(plan.missing)+'。');
+  if(plan.kind==='main')lines.push('两份分审结果已完成，将重新核验引用，仅恢复主审。');
+  else lines.push('保留分支 '+oneLine(plan.kept)+'，原缺失分支 '+oneLine(plan.missing)+'。');
   if(plan.previousUsageUnknown)lines.push('原工单部分用量无法确认，已提交的请求可能已计费。');
   lines.push(plan.plannedTurns===0?'已有补缺记录，仅取回执，新增 0 次模型调用。':
+    plan.kind==='main'?'仅重新汇总，新增最多 1 次模型调用。':
     '仅补缺失分支并重新汇总，新增最多 '+plan.plannedTurns+' 次模型调用。');
   return lines.join('\n');
 }
 
-export async function interactive({ input=process.stdin, log=console.log, review=quickReview, execute,
+// Run the same compulsory isolation proof as a code job with fixed
+// smoke tests only. A preflight is never authorization for a later job.
+async function checkEnvironment(check, signal, log){
+  log('正在检查 Windows MXC，仅运行内置探针。不读取项目，不调用模型。');
+  const checks=[];
+  for(const [runtime,test] of [['Node.js','probe.mjs'],['Python','probe.py']]){
+    if(signal.aborted)break;
+    const result=await check({test,files:{[test]:''},preflight:true,signal});
+    if(signal.aborted)break;
+    const ok=result.ok===true && result.code==='PASS' && result.isolation==='mxc-required';
+    checks.push({runtime,ok});
+    log(runtime+' · '+(ok?'MXC 预检通过':'未能确认 MXC 隔离，该语言的代码任务会停止'));
+  }
+  const ok=checks.length===2 && checks.every(r=>r.ok);
+  if(signal.aborted)log('检查已取消。');
+  else if(!ok)log('若在受限终端内启动，请从 Windows 桌面直接打开 LeanLink.cmd 再选 9。仍失败时请检查 Codex 和对应运行时的安装。文本预览可单独使用。');
+  return {status:signal.aborted?'cancelled':ok?'ready':'blocked',checks,newTurns:0};
+}
+
+export async function interactive({ input=process.stdin, log=console.log, review=quickReview, execute, check=checkIsolated,
   previewResume:preview=previewResume, resumeQuick:resume=resumeQuick }={}) {
   const io=createInterface({input,crlfDelay:Infinity,terminal:false});
   const controller=new AbortController();
@@ -106,7 +137,7 @@ export async function interactive({ input=process.stdin, log=console.log, review
     log('8  从文件导入并预览       7  看最近工单、用量或按编号补缺');
     log('1  单人复核，最多 1 次    2  双人分审加汇总，最多 3 次');
     log('3  增量复核，最多 2 次    6  按工单 ID 补缺，最多 2 次');
-    log('4  修复代码，先预检和测试，写回前需确认。');
+    log('4  修复代码，写回前需确认    9  检查 Windows 代码隔离，不调用模型');
     log('输入 ? 查看示例。相同任务优先取回原回执。按 Ctrl+C 退出。');
     let pair, limited, auto, bytes=0;
     const lines=[];
@@ -142,9 +173,10 @@ export async function interactive({ input=process.stdin, log=console.log, review
           log('先按回车，再粘贴问题。示例中的两份材料可独立复核。');
           log('把两段金额相加。\n【a】\n求第一天总额，收入 5 元和 10 元。\n【b】\n求第二天总额，收入 8 元和 7 元。\n/run');
           log('自动模式会把这道短题交给一人。指定双人请选择 2。选 1、2、3 时 /run 直接发送。');
-          log('请选择 1 至 8，或按回车开始。');
+          log('请选择 1 至 9，或按回车开始。');
           continue;
         }
+        if(mode==='9')return await checkEnvironment(check,controller.signal,log);
         if(mode==='4'){
           try{return await codeDialog(feed,{log,signal:controller.signal,execute});}
           catch(error){throw new ToolError('CODE_JOB',codeError(error));}
@@ -192,20 +224,23 @@ export async function interactive({ input=process.stdin, log=console.log, review
           const scope={workspace,run};
           const plan=preview(archive,scope);
           if(plan?.status!=='preview'||plan.run!==run||plan.workspace!==scope.workspace||
-              ![0,2].includes(plan.plannedTurns)||!plan.ticket)
+              !(plan.kind==='main'?[0,1]:[0,2]).includes(plan.plannedTurns)||!plan.ticket)
             throw new ToolError('PLAN_CHANGED','补缺计划无法确认。未调用模型，请重新预览。');
           log(resumePreview(plan));
+          let patient=false;
           if(plan.plannedTurns>0){
-            log('确认补缺请另起一行输入 /confirm，其他输入取消。');
-            if((await feed.next()).value!=='/confirm'){log('已取消，未调用模型。');return;}
+            log('输入 /confirm 确认补缺。若此前等待超时，可输入 /confirm patient 确认并将单次等待延长至 210 秒。其他输入取消。');
+            const action=(await feed.next()).value;
+            patient=action==='/confirm patient';
+            if(!patient && action!=='/confirm'){log('已取消，未调用模型。');return;}
           }
           if(controller.signal.aborted)return;
           io.close();
-          const result=await resume(archive,{...scope,maxTurns:plan.plannedTurns,ticket:plan.ticket},{signal:controller.signal});
+          const result=await resume(archive,{...scope,maxTurns:plan.plannedTurns,ticket:plan.ticket},{signal:controller.signal,patient});
           log(formatReceipt(result));
           return result;
         }
-        if(!['1','2','3','5'].includes(mode)){log('请选择 1 至 8，或输入 ? 查看示例。');continue;}
+        if(!['1','2','3','5'].includes(mode)){log('请选择 1 至 9，或输入 ? 查看示例。');continue;}
         auto=mode==='5';
         pair=['2','3'].includes(mode);
         limited=mode==='3';
@@ -229,11 +264,11 @@ export async function interactive({ input=process.stdin, log=console.log, review
 if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   try {
     const receipt=await interactive();
-    if(receipt?.targets && receipt.status!=='applied')process.exitCode=2;
+    if((receipt?.targets && receipt.status!=='applied') || (receipt?.checks && receipt.status!=='ready'))process.exitCode=2;
   }
   catch (error) {
     const messages=new Map([
-      ['RECOVERY_UNAVAILABLE','无法补缺。请核对工作区和工单 ID，确认原双人复核只缺一份结果且另一份仍有效。'],
+      ['RECOVERY_UNAVAILABLE','无法补缺。请核对工作区和工单 ID。仅支持保留一侧补缺，或两侧有效时恢复未完成的主审。'],
       ['PLAN_CHANGED','预览后工单或调用计划发生变化，请重新预览。'],
       ['TURN_LIMIT','预计调用次数与可用上限不符。已停止，本次没有调用模型。请重新预览。'],
       ['INVALID_ARGUMENT','请检查题面和工单 ID。双人任务需要恰好两个不同的分段标题，例如单独一行的【a】和【b】，每段都要有内容。'],

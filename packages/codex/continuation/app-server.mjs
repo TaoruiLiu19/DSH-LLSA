@@ -81,13 +81,14 @@ export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTi
   const notices = new EventEmitter();
   const pending = new Map();
   let nextId = 0;
-  let brokerError;
+  let brokerError, draining, drainTimer;
   let closing;
   const exited = new Promise(done => child.once('close', done));
 
   function abort(problem) {
     if (brokerError) return;
     brokerError = problem;
+    clearTimeout(drainTimer);
     for (const request of pending.values()) {
       clearTimeout(request.timeout);
       request.reject(problem);
@@ -126,7 +127,23 @@ export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTi
   });
   child.on('error', abort);
   child.stdin.on('error', abort);
-  child.on('exit', (code, signal) => abort(new Error(`Codex app-server exited (${code ?? signal})`)));
+  // Windows can report a clean exit before stdout has emitted the last
+  // receipt. Close admission immediately. Only drain an existing text turn.
+  const eof = new Error('Codex review output ended');
+  const endReview = () => abort(eof);
+  child.on('exit', (code, exitSignal) => {
+    if (!reviewOnly || code !== 0 || exitSignal)
+      return abort(new Error(`Codex app-server exited (${code ?? exitSignal})`));
+    if (!brokerError && !draining) {
+      draining = eof;
+      drainTimer = setTimeout(endReview, 500);
+    }
+  });
+  if (reviewOnly) {
+    reader.once('close', endReview);
+    child.once('close', endReview);
+    child.stdout.on('error', abort);
+  }
   // Process termination can be asynchronous. Stop accepting work immediately,
   // including the gap between a successful preflight and turn submission.
   const stop = () => abort(new Error('Codex app-server stopped'));
@@ -138,7 +155,7 @@ export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTi
   }
 
   function rpc(method, params) {
-    if (brokerError) return Promise.reject(brokerError);
+    if (brokerError || draining) return Promise.reject(brokerError ?? draining);
     return new Promise((resolveResult, reject) => {
       const id = ++nextId;
       const timeout = setTimeout(() => {
@@ -150,8 +167,8 @@ export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTi
     });
   }
 
-  async function run(request, events, previous, { onAccepted, allowUnmeteredCompletion = false } = {}) {
-    if (brokerError) throw brokerError;
+  async function run(request, events, previous, { onAccepted, beforeSubmit, allowUnmeteredCompletion = false } = {}) {
+    if (brokerError || draining) throw brokerError ?? draining;
     const { mode, prefix, suffix, model, effort, schema } = request;
     let threadId = previous?.threadId;
     if (previous) {
@@ -179,7 +196,15 @@ export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTi
           throw new Error('Review thread has external tools');
       }
     }
-    if (brokerError) throw brokerError;
+    if (brokerError || draining) throw brokerError ?? draining;
+    // The host can change while awaiting login/model/tool checks. No await
+    // separates this final synchronous check from the first turn/start.
+    if (beforeSubmit) {
+      let current = false;
+      try { current = beforeSubmit() === true; } catch { /* cannot verify */ }
+      if (!current) throw Object.assign(new Error('Review input changed'), {code:'CODEX_STALE_INPUT'});
+      if (brokerError || draining) throw brokerError ?? draining;
+    }
     const observed = new Map();
     let boundary, accepted, failure, usageTimer, recoveryTimer, recovery, closed = false, startedRequest = false;
     let finish, rejectWait;
@@ -190,7 +215,11 @@ export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTi
       { code: 'CODEX_TURN_TIMEOUT' });
     // One-shot review has a separate end-to-end cap in reviewOnce. A slow
     // startup/ack should not consume the accepted turn's entire waiting time.
-    const armTimeout = () => setTimeout(() => rejectWait(deadline), turnTimeout);
+    let finalGrace, idleExpired = false, failureMeter;
+    const armTimeout = () => setTimeout(() => {
+      if (finalGrace) idleExpired = true;
+      else rejectWait(deadline);
+    }, turnTimeout);
     let timer = reviewOnly ? undefined : armTimeout();
     function progress(turnId,state) {
       // Never use status chatter, unrelated turns or a pre-admission event as a
@@ -202,7 +231,17 @@ export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTi
       }
     }
     let recoveryBlocked = false;
-    const abortWait = (problem) => { failure = problem; rejectWait(problem); };
+    const abortWait = (problem) => {
+      if (problem === eof) {
+        // Buffered notifications and the turn/start response can share a
+        // chunk. Wait for its ID, then require all three matching events.
+        if (!boundary) return;
+        const state = observed.get(boundary);
+        if (state?.terminal?.status === 'completed' && state.message && state.usage) return;
+      }
+      failure ??= problem;
+      rejectWait(failure);
+    };
     function rejectConflictingObservation(message) {
       recoveryBlocked = true;
       abortWait(new Error(message));
@@ -235,7 +274,11 @@ export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTi
     function maybeFinish() {
       const { terminal, usage, message } = observed.get(boundary) ?? {};
       if (terminal && terminal.status !== 'completed') {
-        abortWait(new Error(terminal.error?.message ?? `Codex turn ended with status ${terminal.status}`));
+        const error = new Error(terminal.error?.message ?? `Codex turn ended with status ${terminal.status}`);
+        // A failed turn stays failed. Briefly collect late billing evidence.
+        if (reviewOnly && !usage && isTerminalFailure(terminal.status)) {
+          failureMeter ??= setTimeout(() => abortWait(error), 250);
+        } else abortWait(error);
       } else if (terminal && message && usage) {
         finish();
       } else if (allowUnmeteredCompletion && terminal && message && !usageTimer) {
@@ -268,6 +311,20 @@ export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTi
         state.usage = params.tokenUsage;
       } else if (method === 'turn/completed') {
         const { id, status, error } = params.turn;
+        if (reviewOnly && (id !== turnId || (state.terminal && state.terminal.status !== status))) {
+          rejectConflictingObservation('Mismatched Codex terminal event');
+          return;
+        }
+        // Some transports deliver completion just before the answer/meter.
+        // Cover only the first matching terminal. Never shorten remaining
+        // idle time, extend the caller's hard deadline or refresh on repeats.
+        if (reviewOnly && refreshOnProgress && signal && boundary === turnId &&
+            !state.terminal && status === 'completed' && (!state.message || !state.usage)) {
+          finalGrace = setTimeout(() => {
+            finalGrace = undefined;
+            if (idleExpired) rejectWait(deadline);
+          }, 2_000);
+        }
         state.terminal = params.turn;
         events.push({ method, params: { threadId, turn: { id, status, error } } });
       } else if (method === 'item/started' || method === 'item/completed') {
@@ -303,6 +360,7 @@ export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTi
       }
       accepted = { threadId, turnId: boundary, model, effort, inputSha256: sha256(messageText(request)) };
       if (onAccepted) await onAccepted(accepted);
+      if (reviewOnly && brokerError === eof) abortWait(eof);
       if (failure) throw failure;
       maybeFinish();
       try { await completed; }
@@ -341,6 +399,8 @@ export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTi
     } finally {
       closed = true;
       clearTimeout(timer);
+      clearTimeout(finalGrace);
+      clearTimeout(failureMeter);
       clearTimeout(usageTimer);
       clearTimeout(recoveryTimer);
       notices.off('event', listener);
@@ -441,7 +501,7 @@ export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTi
   }
 
   return {
-    get usable() { return !brokerError && !child.killed; },
+    get usable() { return !brokerError && !draining && !child.killed; },
     async initialize() {
       await rpc('initialize', { clientInfo: { name: 'leanlink-continuation', version: '0.1.0' },
         capabilities: { experimentalApi: true } });

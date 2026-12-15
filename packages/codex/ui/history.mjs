@@ -1,6 +1,7 @@
 import { stripVTControlCharacters } from 'node:util';
 import { ID_PATTERN, ToolError } from '../leanlink/store.mjs';
 import { withholdDisputed } from '../leanlink/quick.mjs';
+import { incrementalCurrent } from '../leanlink/branch-reuse.mjs';
 import { counts } from '../leanlink/consult.mjs';
 
 const id = new RegExp(ID_PATTERN);
@@ -49,7 +50,7 @@ function decode(row, encoded) {
   return withholdDisputed(r);
 }
 
-function replay(row) {
+function replay(archive,row) {
   const { workspace, run, currentVersion, currentSeq } = row;
   const base = { workspace, run, currentVersion, currentSeq, newTurns:0, replayed:true };
   // While a continuation is in flight the old partial is still in quick_reviews.
@@ -57,7 +58,10 @@ function replay(row) {
   if (row.recovering || row.receipt === null)
     return { ...base, status:'unconfirmed', historical:currentVersion !== 1 };
   const saved = decode(row, row.receipt);
-  return { ...saved, ...base, historical:currentVersion !== saved.inputVersion || currentSeq !== saved.throughSeq };
+  const historical=currentVersion!==saved.inputVersion || currentSeq!==saved.throughSeq ||
+    !incrementalCurrent(archive,saved);
+  if(historical && saved.incremental)delete saved.final;
+  return { ...saved, ...base, historical };
 }
 
 function summary(value) {
@@ -87,12 +91,15 @@ export function listRecent(archive, workspace = archive.workspacePin ?? 'quick',
     // Project explicitly. The list never returns task bodies, results or tickets.
     const item = { workspace, run:row.run, summary:summary(row.summary) };
     try {
-      const receipt = replay(row);
+      const receipt = replay(archive,row);
       const { status, historical, finishedAt } = receipt;
       const time = typeof finishedAt === 'string' && Number.isFinite(Date.parse(finishedAt))
         ? new Date(finishedAt).toISOString() : null;
       const partial = status === 'incomplete' && receipt.reason === 'partial';
-      return { ...item, status, historical, partial, finishedAt:time, ...metering(row, receipt) };
+      const main=status==='incomplete' && receipt.pair && !receipt.recovery &&
+        (receipt.mainSetup?.started===false || receipt.calls?.at(-1)?.step==='@main') &&
+        ['deadline','runtime','response_invalid'].includes(receipt.reason);
+      return { ...item, status, historical, partial,...(main?{main:true}:{}), finishedAt:time, ...metering(row, receipt) };
     } catch (error) {
       if (error.code !== 'ARCHIVE_INTEGRITY') throw error;
       return { ...item, status:'unconfirmed', finishedAt:null, knownTurns:0, unknownTurns:null, tokens:null };
@@ -105,7 +112,7 @@ export function readRecent(archive, workspace = archive.workspacePin ?? 'quick',
   if (!validID(run)) throw new ToolError('INVALID_ARGUMENT', '工单 ID 格式有误。');
   const [row] = query(archive, workspace, 1, run);
   if (!row) throw new ToolError('NOT_FOUND', '当前工作区找不到该 Quick 复核工单。');
-  return replay(row);
+  return replay(archive,row);
 }
 
 const labels = { reviewed:'已复核', disputed:'有分歧，未发布汇总', incomplete:'未完成', unconfirmed:'结果未确认' };
@@ -117,7 +124,7 @@ export function formatRecent(rows) {
   lines.push('工作区 ' + rows[0].workspace + '    最近的 Quick 复核工单（按最近活动排序）');
   for (const [index, row] of rows.entries()) {
     const time = row.finishedAt ? localTime.format(new Date(row.finishedAt)) : '时间未记录';
-    const status = (row.historical ? '历史回执，已有更新 · ' : '') + (row.partial ? '分审未完成' : labels[row.status]);
+    const status = (row.historical ? '历史回执，已有更新 · ' : '') + (row.main?'主审未完成':row.partial ? '分审未完成' : labels[row.status]);
     lines.push(`${index + 1}  ${time}  ${status}  ${row.run}` + (row.summary ? '  「' + row.summary + '」' : ''));
     const known = row.tokens !== null && (row.knownTurns || row.unknownTurns === 0)
       ? `已知 ${row.knownTurns} 回合，共 ${row.tokens} Token（未命中输入 ${row.input - row.cached}，缓存输入 ${row.cached}，输出 ${row.output}）`

@@ -132,10 +132,10 @@ test('production dispatch waits for turn acceptance then overlaps both structure
     const pending=quickReview(a,task,{patient:true});
     await waiting.promise;
     await tick();
-    assert.deepEqual(limits,[160_000]);
+    assert.deepEqual(limits,[210_000]);
     gate.resolve();
     assert.equal((await pending).final,'done');
-    assert.deepEqual(limits,[160_000,160_000,160_000]);
+    assert.deepEqual(limits,[210_000,210_000,210_000]);
   });
 });
 

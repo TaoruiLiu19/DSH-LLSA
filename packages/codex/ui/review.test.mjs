@@ -6,6 +6,24 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { formatReceipt, interactive } from './review.mjs';
 
+test('environment check uses only fixed probes, reports each runtime and rejects an unisolated pass',async()=>{
+  for(const blocked of [true,false]){
+    const seen=[],lines=[];
+    const r=await interactive({input:Readable.from(['9\n1\nnever send\n/run\n']),log:line=>lines.push(line),
+      review:()=>assert.fail(),execute:()=>assert.fail(),check:async({test,preflight,files})=>{
+        assert.equal(preflight,true);
+        assert.deepEqual(files,{[test]:''});
+        seen.push(test);
+        return {ok:true,code:'PASS',isolation:blocked&&test==='probe.py'?undefined:'mxc-required'};
+      }});
+    assert.deepEqual(seen,['probe.mjs','probe.py']);
+    assert.equal(r.newTurns,0);
+    assert.equal(r.status,blocked?'blocked':'ready');
+    assert.equal(r.checks[0].ok,true);
+    assert.equal(r.checks[1].ok,!blocked);
+    assert.equal(lines.some(line=>line.includes('Windows 桌面')),blocked);
+  }
+});
 test('the launcher requires an explicit send line, preserves multiline input and never infers a paid pair from pasted content', async t=>{
   const dir=mkdtempSync(join(tmpdir(),'leanlink-ui-'));
   const old=process.env.CODEX_LEANLINK_HOME;

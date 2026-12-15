@@ -132,6 +132,31 @@ test('preview and accepted snapshots reject stale context, source or tests',asyn
   await assert.rejects(call('generate'),error('PROJECT_CONFLICT'));
   assert.equal(count(),1);
 });
+test('code admission rechecks the selected files after login without submitting stale input',async t=>{
+  const {call,write}=fixture(t);
+  const outcome=await call('generate',null,{review:async(req,{beforeSubmit})=>{
+    assert.equal(beforeSubmit(),true);
+    write('context.mjs','changed during startup');
+    assert.throws(beforeSubmit,error('PROJECT_CONFLICT'));
+    throw Object.assign(new Error(),{started:false,accepted:false,reason:'stale',stage:'stale'});
+  }});
+  assert.equal(outcome.status,'not_started');
+  assert.equal(outcome.newTurns,0);
+  assert.equal(outcome.reason,'stale');
+});
+test('code generation cannot repeat a contradictory unmetered admission',async t=>{
+  for(const evidence of [{accepted:true},{turnId:'already-sent'},{observed:{progress:true}}]){
+    const {call,count}=fixture(t);
+    const failed=await call('generate',null,{review:async()=>{
+      throw Object.assign(new Error(),{started:false,stage:'inference',...evidence});
+    }});
+    assert.equal(failed.status,'failed');
+    assert.equal(failed.newTurns,1);
+    assert.equal(failed.calls[0].usage,null);
+    assert.equal((await call('generate')).newTurns,0);
+    assert.equal(count(),0);
+  }
+});
 test('in-flight duplicate and lost usage do not authorize another turn',async t=>{
   const {root,call,task,read}=fixture(t);
   const result=await call('generate',null,{review:async()=>{

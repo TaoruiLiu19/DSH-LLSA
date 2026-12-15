@@ -32,4 +32,4 @@ async def run_stage(job):
 
 if __name__ == "__main__":
     from pair_demo import demo
-    demo(run_stage)
+    demo(run_stage, "google-adk")

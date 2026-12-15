@@ -2,11 +2,11 @@
 // Generate, verify and publish are separate actions, bound to the same snapshot.
 import { createHash } from 'node:crypto';
 import { ID_PATTERN, ToolError } from './store.mjs';
-import { counts, failureDetails } from './consult.mjs';
+import { counts, failureDetails, unsubmitted } from './consult.mjs';
 import { reviewOnce } from '../continuation/reviewer.mjs';
 import { codeRequest, codeModel, decodeCodeResponse } from './code-request.mjs';
 import { evaluator, handoff, pairs, testFailures } from './code-schedule.mjs';
-import { readProject, probeProject, validateChanges, publishProject } from './code-files.mjs';
+import { readProject, probeProject, projectCurrent, validateChanges, publishProject } from './code-files.mjs';
 import { checkIsolated } from './code-check.mjs';
 
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
@@ -146,11 +146,14 @@ export async function runCode(archive, task, {
     store.save(state);
     let response;
     try {
-      response=await review({brief:request.brief,...codeModel,signal},{contract:request.contract,timeout:125000});
+      response=await review({brief:request.brief,...codeModel,signal},{
+        contract:request.contract,timeout:125000,beforeSubmit:()=>projectCurrent(snapshot),
+      });
     } catch(error) {
       state.failure=failureDetails(error);
-      if(error?.started!==false || error?.usage){state.calls.push({...stamp(error),...state.failure});newTurns++;}
-      state.status=error?.started===false&&!error?.usage ? (action==='repair'?'rejected':'not_started') : 'failed';
+      const unsent=unsubmitted(error);
+      if(!unsent){state.calls.push({...stamp(error),...state.failure});newTurns++;}
+      state.status=unsent ? (action==='repair'?'rejected':'not_started') : 'failed';
       state.reason=error?.stage??'inference';
       store.save(state);
       return result();

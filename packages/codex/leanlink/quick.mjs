@@ -2,26 +2,26 @@
  * The host owns registration, validation, replay and receipts. No shell or tool
  * work is delegated to a model. User-provided text cannot enable paid fan-out.
  */
-import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Archive, ID_PATTERN, ToolError, hasVisibleText } from './store.mjs';
-import { reserveConsult, runReserved, continueReserved, failureDetails, counts } from './consult.mjs';
-import { prepareResume, finishResume, checkRecoveredQuick } from './resume.mjs';
+import { reserveConsult, runReserved, continueReserved, failureDetails, counts, unsubmitted } from './consult.mjs';
+import { compactAnswer, structuredReader, structuredReview } from './structured.mjs';
+import { prepareResume, finishResume, checkRecoveredQuick, prepareMainResults, checkMainCurrent, confirmedMainSetup } from './resume.mjs';
 import { findTool, invoke } from './tools.mjs';
 import { reviewOnce } from '../continuation/reviewer.mjs';
 import { checkCount } from './review-vector.mjs';
-import { planReaders, retainedQuickCurrent } from './branch-reuse.mjs';
+import { planReaders, retainedQuickCurrent, incrementalCurrent } from './branch-reuse.mjs';
+import { incrementalReview, quickDigest } from './incremental-review.mjs';
 
-const hash = value => createHash('sha256').update(value).digest('hex');
 const id = new RegExp(ID_PATTERN);
 const field = { type: 'string' };
 const object = properties => ({ type: 'object', additionalProperties: false, required: Object.keys(properties), properties });
 const bad = message => new ToolError('INVALID_ARGUMENT', message);
 const fixed = { model: 'gpt-6.2-sol', effort: 'medium' };
-function contract(steps, pair) {
+export function reviewContract(steps, pair) {
   const item = object({ ...(pair ? { quote:field } : { text: field }), decision: {type:'string',enum:['accepted','rejected']}, reason: field });
   const results = object(Object.fromEntries(steps.map(s => [s,item])));
   const schema = object(pair ? { results, final:field } : { final:field, results });
@@ -39,7 +39,9 @@ function pairBrief(task, rows) {
 }
 
 function describe(task) {
-  const { text, workspace = 'quick', pair = false, reuse = true, maxTurns = 3 } = task;
+  const { text, workspace = 'quick', pair = false, reuse = true, maxTurns = 3, incremental = false } = task;
+  if(typeof incremental!=='boolean' || (incremental && (!pair || task.auto)))
+    throw bad('Incremental aggregation requires an explicit pair of independent answers');
   if(typeof reuse!=='boolean' || !Number.isSafeInteger(maxTurns) || maxTurns<0 || maxTurns>3)
     throw bad('Use a turn limit between 0 and 3');
   if (typeof pair !== 'boolean' || !hasVisibleText(text) || !text.isWellFormed() || Buffer.byteLength(text) > 24000)
@@ -57,19 +59,25 @@ function describe(task) {
   const steps = sections.length ? sections.map(m=>m[1]) : ['answer'];
   if (steps.length > 12 || new Set(steps).size !== steps.length) throw bad('Use up to 12 distinct section IDs');
   if (pair && sections.length !== 2) throw bad('Paired review needs two self-contained sections headed by 【step_id】 on separate lines');
+  const {requireSource,structured=false}=task;
+  if(typeof structured!=='boolean'||(structured&&(!pair||task.auto||task.count!==undefined)))
+    throw bad('Structured communication requires an explicit non-vector pair');
+  if(requireSource!==undefined && (!incremental || !steps.includes(requireSource)))
+    throw bad('Choose one existing step to retain its full source in an incremental review');
   const branches = pair ? sections.map((m,i)=>{
     const evidence = text.slice(m.index + m[0].length, sections[i+1]?.index ?? text.length);
     if (!hasVisibleText(evidence)) throw bad('Each branch needs its own brief and evidence');
     // Keep the same field order as the persisted consult request fingerprint.
-    return { step:m[1], ...fixed, brief:evidence, ...(task.count===undefined?{}:{count:task.count}) };
+    return { step:m[1], ...fixed, brief:evidence, ...(structured?structuredReader:{}), ...(task.count===undefined?{}:{count:task.count}) };
   }) : [];
   // Reject an impossible final request before spending either reviewer's turn.
   if (pair && Buffer.byteLength(pairBrief(text, branches)) > 32768)
     throw bad('Escaped task too large for final review');
-  const digest = hash(JSON.stringify([text, pair, fixed, ...(task.count===undefined?[]:[task.count])]));
+  const digest = quickDigest(text,pair,fixed,task.count,incremental,requireSource,structured);
   const run = task.run ?? 'quick-' + digest.slice(0,24);
   if (typeof workspace!=='string' || !id.test(workspace) || typeof run!=='string' || !id.test(run)) throw bad('Invalid workspace or run ID');
-  return { scope: {workspace,run}, text, steps, branches, digest, pair, reuse, maxTurns };
+  return { scope: {workspace,run}, text, steps, branches, digest, pair, reuse, maxTurns,
+    incremental,requireSource,structured,goal:pair?text.slice(0,sections[0].index):undefined };
 }
 
 // Only the caller can opt in to this heuristic. Headings, length or phrases
@@ -103,8 +111,10 @@ function reserve(a, { scope, text, steps, digest, branches, pair, reuse, maxTurn
     if (existing.digest !== digest) throw new ToolError('OP_CONFLICT','Use a different run ID when changing task or team');
     const prior = existing.receipt ? JSON.parse(existing.receipt) : { status:'unconfirmed', ...scope };
     const current = a.run(workspace, run);
+    const stale=!incrementalCurrent(a,prior);
+    if(stale)delete prior.final;
     return { replay: { ...withholdDisputed(prior), replayed:true, newTurns:0, currentVersion:current?.input_version, currentSeq:current?.last_seq,
-      historical:prior.throughSeq != null && prior.throughSeq !== current?.last_seq } };
+      historical:stale || (prior.throughSeq != null && prior.throughSeq !== current?.last_seq) } };
   }
   if (maxTurns===0) throw new ToolError('TURN_LIMIT','No matching receipt. No new turns started.');
   const submission = { ...scope, text, expectedVersion:0, opId:'#quick-input' };
@@ -125,7 +135,7 @@ function reserve(a, { scope, text, steps, digest, branches, pair, reuse, maxTurn
 function claim(a, task, preview=false, expected) {
   const {preferred,alternate,reason}=choices(task);
   a.scope(preferred.scope.workspace);
-  return a.transaction(()=>{
+  const inspect=()=>{
     if(!preview)a.db.exec('CREATE TABLE IF NOT EXISTS quick_reviews (workspace TEXT,run TEXT,digest TEXT NOT NULL,receipt TEXT,PRIMARY KEY(workspace,run)) STRICT');
     const table=!preview || !!a.db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='quick_reviews'").get();
     let job=preferred, why=reason;
@@ -149,7 +159,8 @@ function claim(a, task, preview=false, expected) {
     }
     if(fallback&&!preview) a.db.exec('RELEASE quick_budget');
     const turns=result.replay?0:1+(result.reserved?.plan.hits.filter(h=>!h).length??0);
-    const plan={...job.scope,pair:job.pair,plannedTurns:turns,routeReason:result.replay?'replay':why};
+    const plan={...job.scope,pair:job.pair,plannedTurns:turns,routeReason:result.replay?'replay':why,
+      ...(job.incremental?{incremental:true,requireSource:job.requireSource}:{}),...(job.structured?{structured:true,readerRevision:result.replay ? result.replay.readerRevision : structuredReader.readerRevision}:{})};
     const hits=result.reserved?.plan.hits;
     // A two-turn estimate alone cannot tell which section is being sent.
     // Bind the side and provenance even if a different hit costs the same.
@@ -158,17 +169,36 @@ function claim(a, task, preview=false, expected) {
       plan.reusedSteps=hits.filter(Boolean).map(h=>h.step);
     }
     if(expected && (expected.digest!==job.digest || expected.workspace!==plan.workspace || expected.run!==plan.run ||
+      (turns>0 && job.structured && expected.readerRevision!==plan.readerRevision) ||
       expected.pair!==plan.pair || !Number.isSafeInteger(expected.plannedTurns) || plan.plannedTurns>expected.plannedTurns ||
       (hits && expected.plannedTurns<3 && (!Array.isArray(expected.reuseRefs) || expected.reuseRefs.length!==2 ||
         expected.reuseRefs.some((ref,i)=>ref!==null && ref!==plan.reuseRefs[i])))))
       throw new ToolError('PLAN_CHANGED','工单或预计调用次数已变化，请重新预览。未调用模型。');
     return {job,plan,...result};
-  },{preview});
+  };
+  // Auto-format compares both forecasts in the same read snapshot. A paid
+  // claim always starts a fresh write transaction and rechecks the evidence.
+  if(preview && a.db.isTransaction)return inspect();
+  return a.transaction(inspect,{preview});
 }
 
 export function previewQuick(a, task) {
   const {job,plan}=claim(a,task,true);
   return {status:'preview',...plan,digest:job.digest,newTurns:0};
+}
+
+// Called only for a zero-turn tie. Material stays local. Revalidate both
+// receipts, including their source chains, rather than trusting index entries.
+export function chooseExistingFormat(a,plain,structured){
+  function approved(task){
+    const {replay}=claim(a,{...task,maxTurns:0},true);
+    return replay.status==='reviewed' && !replay.historical && replay.coverage?.complete &&
+      hasVisibleText(replay.final) ? replay.final : undefined;
+  }
+  const left=approved(plain),right=approved(structured);
+  if(left!==undefined && right!==undefined && left!==right)
+    throw new ToolError('OP_CONFLICT','Approved answers differ. Choose structured: true or false explicitly.');
+  return left===undefined && right!==undefined ? 'structured' : 'text';
 }
 
 // A rejected claim in solo mode is a valid outcome. A rejected reader in
@@ -183,32 +213,41 @@ export function previewResume(a,options){
   return prepareResume(a,options,{preview:true,quick:true});
 }
 
-export async function resumeQuick(a,options,{review=reviewOnce,signal}={}){
+export async function resumeQuick(a,options,{review=reviewOnce,signal,patient=false}={}){
+  if(typeof patient!=='boolean')throw bad('Expected a Boolean patient option');
   signal?.throwIfAborted();
   const resume=prepareResume(a,options,{quick:true});
   if(resume.replay)return withholdDisputed(resume.replay);
   const {scope,text,requests:branches}=resume;
-  const job={scope,text,steps:branches.map(r=>r.step),pair:true,branches};
-  return completeQuick(a,{}, {job,resume},review,signal);
+  // Recovery uses full evidence even if the initial pair requested a delta.
+  const original=JSON.parse(resume.local.receipt);
+  const job={scope,text,steps:branches.map(r=>r.step),pair:true,branches,
+    incremental:original.incremental===true,requireSource:original.requireSource,structured:original.structured===true};
+  return completeQuick(a,{}, {job,resume},review,signal,patient);
 }
 
-export async function quickReview(a, task, { review = reviewOnce, signal, expected, patient=false } = {}) {
+export async function quickReview(a, task, { review = reviewOnce, signal, expected, patient=false, isCurrent } = {}) {
   if(typeof patient!=='boolean')throw bad('Expected a Boolean patient option');
-  return completeQuick(a,task,claim(a,task,false,expected),review,signal,patient);
+  if(isCurrent!==undefined && typeof isCurrent!=='function')throw bad('Invalid input guard');
+  return completeQuick(a,task,claim(a,task,false,expected),review,signal,patient,isCurrent);
 }
 
-async function completeQuick(a,task,{job,plan,replay,reserved,resume},review,signal,patient=false){
+async function completeQuick(a,task,{job,plan,replay,reserved,resume},review,signal,patient=false,isCurrent){
   const routed=receipt=>task.auto?{...receipt,...plan}:receipt;
   if (replay) return routed(replay);
   const { scope, text, steps, branches, pair } = job;
   const calls = [];
   const reused = [];
+  let aggregation,communication;
   const finish = data => {
     const receipt = withholdDisputed({ ...scope, inputVersion:1, throughSeq:expectedSeq, ...fixed, ...data, pair, reused, calls, newTurns:calls.length,
+      ...(job.incremental?{incremental:true,requireSource:job.requireSource,aggregation}:{}),
+      ...(job.structured?{structured:true,readerRevision:branches[0].readerRevision,communication}:{}),
       finishedAt:new Date().toISOString() });
     if(resume){
       const {kept,missing,previousUsageUnknown}=resume.info;
-      receipt.recovery={kept,missing,previousUsageUnknown};
+      receipt.recovery={kept,missing,previousUsageUnknown,...(resume.mainOnly?
+        {kind:'main',previousKnownUsage:resume.info.previousKnownUsage}:{})};
       finishResume(a,resume,receipt);
     }else{
       const saved=a.db.prepare('UPDATE quick_reviews SET receipt=? WHERE workspace=? AND run=? AND receipt IS NULL')
@@ -220,8 +259,8 @@ async function completeQuick(a,task,{job,plan,replay,reserved,resume},review,sig
   let candidates = [], expectedSeq = 1, beforeReview;
   if (pair) {
     const worker=review===reviewOnce?undefined:review;
-    const r = resume ? await continueReserved(a,resume,{review:worker,signal}) :
-      await runReserved(a,reserved,{review:worker,signal,patient,stopOnIncomplete:true,parallel:task.parallel===true});
+    const r = resume?.mainOnly ? prepareMainResults(a,resume) : resume ? await continueReserved(a,resume,{review:worker,signal,patient}) :
+      await runReserved(a,reserved,{review:worker,signal,patient,isCurrent,stopOnIncomplete:true,parallel:task.parallel===true});
     expectedSeq = r.throughSeq ?? expectedSeq;
     for (const item of r.results ?? []) {
       const { step, usage, threadId, turnId, error, started } = item;
@@ -232,7 +271,8 @@ async function completeQuick(a,task,{job,plan,replay,reserved,resume},review,sig
       return finish({ status:'incomplete', reason:r.results?.some(x=>x.truncated)?'answer_too_long':r.status, results:r.results });
     }
     candidates = r.results.map(({step,ref,text})=>({step,ref,text}));
-    if(resume?.kept.reusedFrom)beforeReview=()=>checkRecoveredQuick(a,resume);
+    if(resume?.mainOnly)beforeReview=()=>checkMainCurrent(a,resume);
+    else if(resume?.kept.reusedFrom)beforeReview=()=>checkRecoveredQuick(a,resume);
     else if(reused.length)beforeReview=()=>{
       for(const [i,row] of r.results.entries()){
         if(row.reusedFrom&&!retainedQuickCurrent(a,scope,branches[i],row))
@@ -240,18 +280,53 @@ async function completeQuick(a,task,{job,plan,replay,reserved,resume},review,sig
       }
     };
   }
-  const brief = pair ? pairBrief(text,candidates) : text;
+  // Keep original text for the atomic decision, audit, and any recovery.
+  // Only the model-facing copy is reduced. A recovery sees the entire proof.
+  let wire=candidates;
+  if(job.structured){
+    const storedBytes=Buffer.byteLength(JSON.stringify(candidates.map(r=>r.text)));
+    if(!resume)wire=candidates.map(row=>({...row,text:compactAnswer(row.text)}));
+    const sentBytes=Buffer.byteLength(JSON.stringify(wire.map(r=>r.text)));
+    communication={storedBytes,sentBytes,mode:resume?'full':'structured'};
+  }
+  let brief = pair ? pairBrief(text,wire) : text;
+  let contract=reviewContract(steps,pair);
+  if(job.incremental || resume?.mainOnly) {
+    // Recheck the evidence before sending the reduced context and again inside
+    // the atomic review transaction. Stale evidence cannot authorize a retry.
+    if(beforeReview){
+      try { beforeReview(); }
+      catch(error){
+        if(!(error instanceof ToolError))throw error;
+        return finish({status:'incomplete',reason:error.code,results:candidates});
+      }
+    }
+    if(job.incremental)({brief,contract,aggregation}=incrementalReview({goal:job.goal??'',branches,candidates:wire,brief,contract,requireSource:job.requireSource,
+      approved:new Set(resume?[]:reused.map(r=>r.step).filter(step=>step!==job.requireSource))}));
+  }
+  if(job.structured)contract=structuredReview(contract,aggregation?.mode==='incremental');
   if (Buffer.byteLength(brief)>32768 || signal?.aborted) return finish({status:'incomplete',reason:signal?.aborted?'cancelled':'input_too_long'});
-  const state=a.run(scope.workspace,scope.run);
-  if(state.input_version!==1 || state.last_seq!==expectedSeq)return finish({status:'incomplete',reason:'stale'});
+  function current(){
+    const state=a.run(scope.workspace,scope.run);
+    return (!isCurrent || isCurrent()) && state.input_version===1 && state.last_seq===expectedSeq;
+  }
+  if(!current())return finish({status:'incomplete',reason:'stale'});
+  // Account and tool preflight can take seconds. Recheck the live task
+  // and the exact approved references before submitting a paid turn.
+  function beforeSubmit(){
+    if(!current())return false;
+    beforeReview?.();
+    return true;
+  }
   let final, results;
   const quotes = new Map();
   try {
-    const result = await review({brief,...fixed,signal},{contract:contract(steps,pair),...(patient?{patient}:{})});
+    const result = await review({brief,...fixed,signal},{contract,beforeSubmit,...(patient?{patient}:{})});
     const {threadId,turnId,usage} = result;
     const tokens=counts(usage);
     calls.push({step:'@main',threadId,turnId,usage:tokens});
     if (signal?.aborted) return finish({status:'incomplete',reason:'cancelled'});
+    if(isCurrent && !isCurrent())return finish({status:'incomplete',reason:'stale'});
     if (!tokens || !threadId || !turnId) throw bad('Missing review receipt');
     const data=JSON.parse(result.text);
     final=data.final;
@@ -259,7 +334,7 @@ async function completeQuick(a,task,{job,plan,replay,reserved,resume},review,sig
     results=steps.map((step,i)=>{
       if(!Object.hasOwn(data.results,step)) throw bad('Missing result');
       const {text,decision,reason,quote}=data.results[step];
-      if (pair && decision==='rejected') {
+      if (pair && decision==='rejected' && !aggregation?.omitted.includes(step)) {
         if (!hasVisibleText(quote) || !branches[i].brief.includes(quote) || quote.length>1200)
           throw new ToolError('UNVERIFIED_QUOTE','Missing exact source for disputed result');
         quotes.set(step,quote);
@@ -273,27 +348,36 @@ async function completeQuick(a,task,{job,plan,replay,reserved,resume},review,sig
           ...(quotes.has(row.step)?{quote:quotes.get(row.step)}:{})}))}),
     });
   } catch(error) {
-    if (!calls.some(r=>r.step==='@main') && error.started!==false) {
-      calls.push({step:'@main',error:'failed',...failureDetails(error),usage:counts(error.usage)});
+    const noMain=!calls.some(r=>r.step==='@main');
+    const setup=noMain && pair && unsubmitted(error) && confirmedMainSetup(error);
+    const details=failureDetails(error);
+    if (noMain && !unsubmitted(error)) {
+      calls.push({step:'@main',error:'failed',...details,usage:counts(error?.usage)});
     }
-    return finish({status:'incomplete',reason:error instanceof ToolError?error.code:(failureDetails(error).reason??error.stage??'response_invalid'),
-      ...(error?.reason==='deadline'?{failure:failureDetails(error)}:{}),
+    return finish({status:'incomplete',reason:error instanceof ToolError?error.code:(details.reason??error?.stage??'response_invalid'),
+      ...(setup?{mainSetup:{stage:error.stage,started:false,...details}}:{}),
+      ...(details.reason==='deadline'||details.accountIssue?{failure:details}:{}),
       ...(pair ? {results:candidates} : {})});
   }
 }
 
 if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   const args=process.argv.slice(2);
-  const usage='node quick.mjs [--pair [--count N] | --auto] [--serial] [--preview] [--max-turns 0..3] [--no-reuse] [--workspace ID] [--run ID] [--file task.txt]   (stdin by default, one Codex turn. --pair and --auto allow up to three turns. --preview plans offline.)';
-  if(args.includes('--help'))console.log(usage+'\nnode quick.mjs --resume ID [--workspace ID] (--preview | --ticket SHA256 --max-turns 2)');
+  const usage='node quick.mjs [--pair [--count N | --structured] [--incremental [--require-source STEP]] | --auto] [--serial] [--patient] [--preview] [--max-turns 0..3] [--no-reuse] [--workspace ID] [--run ID] [--file task.txt]   (stdin by default, one Codex turn. --pair and --auto allow up to three turns. --preview plans offline.)';
+  if(args.includes('--help'))console.log(usage+'\nnode quick.mjs --resume ID [--workspace ID] [--patient] (--preview | --ticket SHA256 --max-turns 0|1|2)');
   else {
     let archive;
     try {
       const options={parallel:true};
+      let patient=false;
       while(args.length){
         const option=args.shift();
         if(option==='--pair') options.pair=true;
+        else if(option==='--incremental') options.incremental=true;
+        else if(option==='--structured') options.structured=true;
+        else if(option==='--require-source' && args.length && !args[0].startsWith('--')) options.requireSource=args.shift();
         else if(['--resume','--ticket'].includes(option)&&args.length&&!args[0].startsWith('--')) options[option.slice(2)]=args.shift();
+        else if(option==='--patient') patient=true;
         else if(option==='--serial') options.parallel=false;
         else if(option==='--count' && /^[1-9]\d{0,2}$/u.test(args[0])) options.count=Number(args.shift());
         else if(option==='--auto') options.auto=true;
@@ -306,8 +390,8 @@ if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
       if(options.resume!==undefined){
         if(Object.keys(options).some(k=>!['resume','ticket','maxTurns','workspace','preview','parallel'].includes(k))||
           !options.parallel||(options.preview?(options.ticket!==undefined||options.maxTurns!==undefined):
-          (!/^[a-f0-9]{64}$/u.test(options.ticket??'')||![0,2].includes(options.maxTurns))))
-          throw bad('Preview with --resume ID --preview. Confirm with --resume ID --ticket SHA256 --max-turns 2');
+          (!/^[a-f0-9]{64}$/u.test(options.ticket??'')||![0,1,2].includes(options.maxTurns))))
+          throw bad('Preview with --resume ID --preview. Confirm with --resume ID --ticket SHA256 --max-turns 1|2');
       }else if(options.ticket!==undefined)throw bad('Only a recovery accepts --ticket');
       const text=options.resume===undefined?new TextDecoder('utf-8',{fatal:true}).decode(readFileSync(options.file??0)):undefined;
       const pin=process.env.CODEX_LEANLINK_WORKSPACE;
@@ -317,8 +401,8 @@ if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
       const task={...options,workspace:options.workspace??pin,text};
       const restore={workspace:task.workspace??'quick',run:options.resume,ticket:options.ticket,maxTurns:options.maxTurns};
       const output=options.resume!==undefined?
-        (options.preview?previewResume(archive,restore):await resumeQuick(archive,restore,{signal:controller.signal})):
-        (options.preview?previewQuick(archive,task):await quickReview(archive,task,{signal:controller.signal}));
+        (options.preview?previewResume(archive,restore):await resumeQuick(archive,restore,{signal:controller.signal,patient})):
+        (options.preview?previewQuick(archive,task):await quickReview(archive,task,{signal:controller.signal,patient}));
       console.log(JSON.stringify(output,null,2));
       if(!options.preview&&output.status!=='reviewed')process.exitCode=2;
     } catch(error){

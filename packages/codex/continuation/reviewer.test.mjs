@@ -23,6 +23,7 @@ function fixture({ model = request.model, servers = [], account = 'chatgpt', ans
       stdin: new PassThrough(), stdout: new PassThrough(), stderr: new PassThrough(),
       kill() { child.killed = true; child.stdin.end(); },
     });
+    sessions.at(-1).child=child;
     options.signal.addEventListener('abort', () => {
       child.kill();
       child.emit('error', new Error('stopped'));
@@ -111,6 +112,22 @@ test('a transient account lookup can recover before the only inference', async (
   assert.equal(mock.turns().length, 1);
 });
 
+test('an RPC failure is not evidence of a signed-out account', async () => {
+  for (const [responses,issue,reads] of [
+    [['error',null,'chatgpt'],undefined,3],
+    [['error',null,null],'unavailable',3],
+    [['error','apiKey','chatgpt'],'identity',2],
+  ]) {
+    const mock=fixture({account:responses});
+    if (issue) await assert.rejects(reviewOnce(request,mock), e=>
+      e.accountIssue===issue && e.stage==='account' && !e.started && !e.setupRetryable);
+    else await reviewOnce(request,mock);
+    assert.equal(mock.calls.filter(c=>c.method==='account/read').length,reads);
+    assert.equal(mock.sessions.length,1);
+    assert.equal(mock.turns().length,issue?0:1);
+  }
+});
+
 test('two account transport failures reconnect once without repeating inference', async () => {
   const mock = fixture({account:['error','error','chatgpt']});
   const answer=await reviewOnce(request,mock);
@@ -123,7 +140,7 @@ test('two account transport failures reconnect once without repeating inference'
 
 test('persistent transport errors stop after the new connection, with no paid request', async () => {
   const mock=fixture({account:'error'});
-  await assert.rejects(reviewOnce(request,mock), e=>e.stage==='account' && !e.started && !e.setupRetryable);
+  await assert.rejects(reviewOnce(request,mock), e=>e.stage==='account' && e.accountIssue==='transport' && !e.started && !e.setupRetryable);
   assert.equal(mock.sessions.length,2);
   assert.equal(mock.turns().length,0);
   assert.equal(mock.calls.filter(c=>c.method==='account/read').length,3);
@@ -292,8 +309,95 @@ async function admitted(t,{setup=0,ack=0,timeout,signal,onClose,patient}={}) {
   const terminal=()=>emit('turn/completed',{turn:{id:'only',status:'completed'}});
   const meter=()=>emit('thread/tokenUsage/updated',{tokenUsage:{last:counters,total:counters}});
   const pulse=()=>emit('item/agentMessage/delta',{delta:'SECRET'});
-  return {result,tick,emit,answer,terminal,meter,pulse};
+  return {result,tick,emit,answer,terminal,meter,pulse,child:mock.sessions[0].child};
 }
+
+test('the final live-input guard runs after setup and cannot submit stale evidence',async()=>{
+  for(const check of [()=>false,()=>{throw new Error('SECRET')},()=>Promise.resolve(true)]){
+    const mock=fixture();
+    const beforeSubmit=()=>{
+      assert.equal(mock.calls.at(-1).method,'mcpServerStatus/list');
+      return check();
+    };
+    await assert.rejects(reviewOnce(request,{...mock,beforeSubmit}),e=>
+      e.reason==='stale' && !e.started && !e.setupRetryable && !e.accepted && !e.message.includes('SECRET'));
+    assert.equal(mock.turns().length,0);
+  }
+});
+
+test('first completion near the idle cutoff lets queued usage and answer arrive out of order',async t=>{
+  const r=await admitted(t);
+  r.tick(79_900);r.terminal();r.tick(200);r.answer();r.meter();
+  assert.deepEqual((await r.result).usage,usage);
+});
+
+test('a completion at the start does not shorten the remaining idle time',async t=>{
+  const r=await admitted(t);
+  r.terminal();r.tick(60_000);r.answer();r.meter();
+  assert.deepEqual((await r.result).usage,usage);
+});
+
+test('duplicate completions cannot renew the closing grace period',async t=>{
+  const r=await admitted(t);
+  r.tick(79_900);r.terminal();r.tick(1_999);r.terminal();r.tick(1);
+  await assert.rejects(r.result,e=>e.reason==='deadline'&&e.deadlineKind==='idle'&&e.observed.terminal&&!e.usage);
+});
+
+test('an unrelated terminal cannot extend waiting',async t=>{
+  const r=await admitted(t);
+  r.tick(79_900);r.emit('turn/completed',{turnId:'other',turn:{id:'other',status:'completed'}});r.tick(100);
+  await assert.rejects(r.result,e=>e.reason==='deadline'&&!e.observed.terminal);
+});
+
+test('completion grace obeys the original overall limit',async t=>{
+  const r=await admitted(t,{setup:15_000,ack:15_000});
+  r.tick(79_900);r.terminal();r.tick(100);
+  await assert.rejects(r.result,{reason:'deadline',deadlineKind:'overall'});
+});
+
+test('a matched failed terminal retains late counters without publishing the answer',async t=>{
+  const r=await admitted(t);
+  r.answer();r.emit('turn/completed',{turn:{id:'only',status:'failed'}});
+  r.tick(110);r.meter();
+  await assert.rejects(r.result,e=>e.accepted && e.reason==='runtime' && e.usage?.input_tokens===105);
+});
+
+test('a failed terminal never turns into success or waits indefinitely for counters',async t=>{
+  const r=await admitted(t);
+  r.answer();r.emit('turn/completed',{turn:{id:'only',status:'interrupted'}});
+  r.tick(250);
+  await assert.rejects(r.result,e=>e.accepted && e.reason==='runtime' && !e.usage);
+});
+
+test('conflicting completed and failed status remains fatal',async t=>{
+  const r=await admitted(t);
+  r.answer();r.emit('turn/completed',{turn:{id:'only',status:'failed'}});
+  r.terminal();r.meter();
+  await assert.rejects(r.result,{reason:'runtime',accepted:true});
+});
+
+for(const order of ['exit-first','events-first','eof'])test('clean server shutdown preserves the verified reply, '+order,async t=>{
+  const r=await admitted(t);
+  if(order==='exit-first'){r.child.emit('exit',0,null);r.tick(250)}
+  r.answer();r.meter();r.terminal();
+  if(order==='events-first')r.child.emit('exit',0,null);
+  if(order==='eof')r.child.stdout.end();
+  else r.child.emit('close',0);
+  const result=await r.result;
+  assert.equal(result.text,'通过');
+  assert.deepEqual(result.usage,usage);
+});
+
+for(const loss of ['exit','eof','nonzero','conflict','tool'])test('broken review transport never silently publishes, '+loss,async t=>{
+  const r=await admitted(t,{patient:true});
+  r.answer();r.meter();
+  if(loss==='exit'){r.child.emit('exit',0,null);r.tick(500)}
+  if(loss==='eof')r.child.stdout.end();
+  if(loss==='nonzero'){r.terminal();r.child.emit('exit',1,null)}
+  if(loss==='conflict'){r.child.emit('exit',0,null);r.emit('turn/completed',{turn:{id:'other',status:'completed'}})}
+  if(loss==='tool'){r.child.emit('exit',0,null);r.emit('item/started',{item:{type:'mcpToolCall'}});r.terminal()}
+  await assert.rejects(r.result,e=>e.reason==='runtime' && e.accepted && !e.setupRetryable);
+});
 
 test('the observed 26.619s admission can still complete 79s later without another submission',async t=>{
   // The old receipt recorded the admission time, not when the provider would have replied.
@@ -312,10 +416,17 @@ test('patient review accepts a late, metered answer without a second submission'
   assert.deepEqual(result.usage,usage);
 });
 
-test('patient review still stops after 160s without progress',async t=>{
-  const r=await admitted(t,{patient:true});
-  r.tick(160_000);
-  await assert.rejects(r.result,{reason:'deadline',deadlineKind:'idle',deadlineStage:'inference',
+test('a silent patient turn can complete beyond the old idle cutoff without another request',async t=>{
+  const r=await admitted(t,{patient:true,setup:10_000});
+  r.tick(187_000);
+  r.answer();r.terminal();r.meter();
+  assert.equal((await r.result).text,'通过');
+});
+
+test('a silent patient turn is still bounded by 210s including setup',async t=>{
+  const r=await admitted(t,{patient:true,setup:10_000});
+  r.tick(200_000);
+  await assert.rejects(r.result,{reason:'deadline',deadlineKind:'overall',deadlineStage:'inference',
     accepted:true,setupRetryable:false});
 });
 

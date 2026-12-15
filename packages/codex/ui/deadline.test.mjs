@@ -13,7 +13,9 @@ const observed={progress:true,answer:true,terminal:true,usage:false};
 function failed(stage){
   return Object.assign(new Error('private diagnostic'),{stage:'stopped',reason:'deadline',deadlineStage:stage,
     started:stage!=='setup',accepted:!['setup','admission'].includes(stage),deadlineKind:'overall',
-    observed:{...observed,secret:'private'},turnId:'bad id / redacted'});
+    ...(stage==='setup'
+      ? {observed:{progress:false,answer:false,terminal:false,usage:false}}
+      : {observed:{...observed,secret:'private'},turnId:'bad id / redacted'})});
 }
 test('failure receipt whitelists only bounded deadline metadata',()=>{
   const info=failureDetails(failed('usage'));
@@ -28,6 +30,21 @@ test('each deadline stage is distinct in both menu receipts',()=>{
     for(const s of [formatReceipt(r),describeCode({...r,status:'failed'})]){
       assert.match(s,pattern);assert.doesNotMatch(s,/private/);
     }
+  }
+});
+test('conflicting turn evidence hides the unsubmitted hint and blocks a free retry',async t=>{
+  const home=mkdtempDisposableSync(join(tmpdir(),'ll-deadline-'));
+  const a=new Archive(home.path);
+  t.after(()=>{a.close();home.remove()});
+  for(const [i,evidence] of [{turnId:'bad id / redacted'},{observed}].entries()){
+    const first=await quickReview(a,{text:'conflict '+i},{review:async()=>{
+      throw Object.assign(failed('setup'),evidence);
+    }});
+    assert.equal(first.newTurns,1);
+    assert.equal(first.calls[0].usage,null);
+    assert.doesNotMatch(JSON.stringify(first),/redacted/);
+    assert.doesNotMatch(formatReceipt(first),/尚未提交/);
+    assert.match(formatReceipt(first),/有用量无法确认/);
   }
 });
 test('pre-admission and missing-usage failures survive a restart without repeating the paid call',async t=>{

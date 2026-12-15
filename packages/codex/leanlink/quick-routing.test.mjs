@@ -154,6 +154,7 @@ test('CLI auto preview reads stdin and never registers a task',t=>{
   const plan=JSON.parse(first.stdout);
   assert.equal(plan.pair,true);
   assert.equal(plan.plannedTurns,3);
+  assert.deepEqual(JSON.parse(cmd('--patient').stdout),plan);
   assert.equal(a.run(plan.workspace,plan.run),undefined);
   assert.equal(JSON.parse(cmd('--max-turns','2').stdout).plannedTurns,1);
   assert.equal(cmd('--pair').status,1);

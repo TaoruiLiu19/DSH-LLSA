@@ -43,7 +43,8 @@ export function describeCode(r) {
   const isolation=detail?.code==='ISOLATION'||detail?.detail==='ISOLATION';
   const line=[status,step&&label[step],detail?.file??detail?.tests?.at(-1)?.file,detail?.code,detail?.detail,deadlineHint(r.failure)||r.reason,
     detail?.code==='TEST_SYNTAX'&&'这份测试文件有语法错误。请先修正测试再复核。',
-    isolation&&'无法确认 Windows MXC 隔离，已停止。请从桌面直接打开 LeanLink.cmd，避免在受限子进程中再次启动。'].filter(Boolean).join('　');
+    r.reason==='stale'&&'预检期间文件已变化或无法核对，未提交本次请求。请重新预览。',
+    isolation&&'无法确认 Windows MXC 隔离，已停止。请从桌面直接打开 LeanLink.cmd，选 9 检查隔离环境。'].filter(Boolean).join('　');
   const tokens=r.calls.some(c=>!c.usage)||['generating','repairing'].includes(r.status)
     ? '用量未确认' : '工单累计 '+r.calls.reduce((n,c)=>n+c.usage.input+c.usage.output,0)+' Token';
   const warning=!pending&&hasGaps(r)?[

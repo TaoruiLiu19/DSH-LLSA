@@ -189,6 +189,12 @@ function cleanup(snapshot, staged) {
   }
 }
 
+// A paid request can spend seconds in account and tool preflight. At
+// admission only re-read the selected inputs, without staging more files.
+export function projectCurrent(snapshot) {
+  return operation(()=>{verify(snapshot);return true;});
+}
+
 export function probeProject(snapshot) {
   return operation(()=>{
     verify(snapshot);

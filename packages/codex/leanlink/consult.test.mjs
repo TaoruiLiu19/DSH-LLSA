@@ -135,6 +135,34 @@ test('reserved work remains unconfirmed across abrupt abort without another char
   assert.equal(calls.length,0);
 });
 
+test('a turn ID, acceptance or usage overrides conflicting setup flags',async t=>{
+  for(const evidence of [{accepted:true},{turnId:'paid-turn'},{usage}]){
+    const {run,a}=setup(t);
+    let attempts=0;
+    const r=await run(request,a,{parallel:false,stopOnIncomplete:true,review:async()=>{
+      attempts++;
+      throw Object.assign(new Error('private'),{started:false,setupRetryable:true,...evidence});
+    }});
+    assert.equal(attempts,1);
+    assert.equal(r.newTurns,1);
+    assert.equal(r.results[0].started,true);
+    assert.equal((await run()).newTurns,0);
+  }
+});
+
+test('edits during startup block the second setup attempt and the next reader',async t=>{
+  const {run,a}=setup(t);
+  let attempts=0;
+  const result=await run(request,a,{parallel:false,review:async()=>{
+    attempts++;
+    a.submit({...scope,expectedVersion:1,text:'changed',opId:'edit'});
+    throw Object.assign(new Error(),{started:false,setupRetryable:true});
+  }});
+  assert.equal(attempts,1);
+  assert.equal(result.status,'stale');
+  assert.equal(result.newTurns,0);
+});
+
 test('one retry for confirmed setup failure, never for submitted or unmetered turns', async t => {
   const { a, run, review } = setup(t);
   const calls = [];

@@ -12,6 +12,82 @@ const scope={workspace:'resume-fixture',run:'work-123'};
 const fakeUsage={input_tokens:30,cached_input_tokens:12,output_tokens:8};
 const answer=(id,text)=>({text,threadId:'thread-'+id,turnId:'turn-'+id,usage:fakeUsage});
 const title='记账合计';
+
+test('account setup failures offer a confirmed main-only recovery without an unknown charge',async t=>{
+  const {home,go}=setup(t);
+  const a=new Archive(home,scope.workspace);
+  try{
+    const failed=await quickReview(a,{...scope,pair:true,text:'sum\n【L】\nL=5\n【R】\nR=7'},{
+      review:async({step})=>{
+        if(step)return answer(step,step==='L'?'5':'7');
+        throw Object.assign(new Error('sensitive provider text'),{reason:'runtime',stage:'account',
+          accountIssue:'transport',started:false,accepted:false});
+      }});
+    const text=formatReceipt(failed);
+    assert.match(text,/账号查询通信失败/);
+    assert.match(text,/主审请求尚未提交/);
+    assert.match(text,/菜单 7/);
+    assert.doesNotMatch(text,/有用量无法确认|sensitive provider text/);
+  }finally{a.close()}
+  const p=await go('7\nr1\ncancel\n');
+  assert.match(p.log,/仅重新汇总，新增最多 1 次/);
+  assert.doesNotMatch(p.log,/可能已计费/);
+});
+
+test('patient recovery still requires explicit confirmation and keeps the same turn limit',async t=>{
+  const {home,go}=setup(t);
+  const a=new Archive(home,scope.workspace);
+  try{
+    await quickReview(a,{...scope,pair:true,text:'sum\n【L】\n5\n【R】\n7'},{
+      review:async({step})=>{
+        if(step)return answer(step,step==='L'?'5':'7');
+        throw Object.assign(new Error('timeout'),{stage:'stopped',reason:'deadline',started:true,accepted:true});
+      }});
+  }finally{a.close()}
+  assert.match((await go(prompt+'patient\n')).log,/已取消/);
+  let calls=0;
+  const done=await go(prompt+'/confirm patient\n',{resumeQuick:(db,args,opts)=>{
+    assert.equal(args.maxTurns,1);
+    assert.equal(opts.patient,true);
+    return resumeQuick(db,args,{...opts,review:async(req,options)=>{
+      assert.equal(options.patient,true);
+      calls++;
+      const ok={decision:'accepted',quote:'',reason:'checked'};
+      return answer('main',JSON.stringify({results:{L:ok,R:ok},final:'12'}));
+    }});
+  }});
+  assert.equal(done.receipt.final,'12');
+  assert.equal(calls,1);
+});
+
+test('a timed-out main review asks for one confirmation and retains both inputs',async t=>{
+  const {home,go}=setup(t);
+  const a=new Archive(home,scope.workspace);
+  try {
+    const r=await quickReview(a,{...scope,pair:true,text:'amount\n【L】\nL=5\n【R】\nR=7'},{
+      review:async({step})=>{
+        if(step)return answer(step,step==='L'?'5':'7');
+        throw Object.assign(new Error('deadline'),{reason:'deadline',stage:'stopped',deadlineStage:'inference',started:true,accepted:true});
+      }});
+    assert.equal(r.status,'incomplete');
+  }finally{a.close()}
+  const previewed=await go(prompt+'cancel\n');
+  assert.match(previewed.log,/仅重新汇总，新增最多 1 次/);
+  assert.match(previewed.log,/可能已计费/);
+  let n=0;
+  const resume=(db,args)=>resumeQuick(db,args,{review:async({step})=>{
+    assert.equal(step,undefined);
+    n++;
+    const ok={decision:'accepted',quote:'',reason:'checked'};
+    return answer('main',JSON.stringify({results:{L:ok,R:ok},final:'12'}));
+  }});
+  const done=await go(prompt+'/confirm\n',{resumeQuick:resume});
+  assert.equal(done.receipt.final,'12');
+  assert.match(done.log,/沿用两份分审结果/);
+  const replay=await go(prompt,{resumeQuick:resume});
+  assert.equal(replay.receipt.newTurns,0);
+  assert.equal(n,1);
+});
 const prompt='6\r\n'+scope.run+'\r\n';
 function setup(t) {
   const home=mkdtempSync(join(tmpdir(),'ll-ui-recovery-'));

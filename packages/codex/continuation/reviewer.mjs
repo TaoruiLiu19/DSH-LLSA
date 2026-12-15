@@ -35,16 +35,17 @@ const safeId = id => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,128}$/u.test(id
 
 /** One fresh server, one ephemeral thread and at most one inference request per reviewer. */
 export async function reviewOnce({ brief, model, effort, signal }, {
-  spawnProcess = spawn, timeout, contract, onAccepted, onCompleted, patient = false,
+  spawnProcess = spawn, timeout, contract, onAccepted, onCompleted, beforeSubmit, patient = false,
 } = {}) {
   if (typeof patient !== 'boolean') throw new TypeError('Expected a Boolean patient option');
   const events = [];
   let cwd, bridge, usage, profile, accepted, completed = false, streamed = false;
-  let phase = 'Invalid review request';
+  let phase = 'Invalid review request', accountIssue;
   // Leave room for local admission before the per-turn idle timer starts.
   // Progress never extends the absolute bound. Explicit caller limits also
   // cover setup and cleanup, including configurations with short deadlines.
-  const deadline = AbortSignal.timeout(timeout ?? (patient ? 210_000 : 110_000));
+  const budget = timeout ?? (patient ? 210_000 : 110_000);
+  const deadline = AbortSignal.timeout(budget);
   const stop = signal ? AbortSignal.any([signal, deadline]) : deadline;
   async function run() {
     if (typeof brief !== 'string' || !brief.trim() || Buffer.byteLength(brief) > 32768 ||
@@ -57,7 +58,10 @@ export async function reviewOnce({ brief, model, effort, signal }, {
     stop.throwIfAborted();
     const open = () => connect(cwd, {
       developerInstructions: contract?.instructions ?? developerInstructions, reviewOnly: true,
-      signal: stop, turnTimeout: timeout ?? (patient ? 160_000 : 80_000), refreshOnProgress: timeout == null,
+      // Patient callers prefer waiting for the accepted request over losing
+      // it to a shorter idle timer. Setup still consumes the same budget.
+      signal: stop, turnTimeout: patient || timeout != null ? budget : 80_000,
+      refreshOnProgress: !patient && timeout == null,
       spawnProcess(command, args, options) {
         const env = Object.fromEntries(Object.entries(options.env).filter(([key]) => inherited.test(key)));
         return spawnProcess(command, [...args, ...disabled, '-c', 'agents.enabled=false', '-c', 'mcp_servers.node_repl.enabled=false', ...(profile?.args??[])],
@@ -70,15 +74,19 @@ export async function reviewOnce({ brief, model, effort, signal }, {
     // An account/read timeout can outlive the app server's first connection.
     // Reconnect once on a transport error, within the same overall deadline.
     // Neither a confirmed wrong identity nor a paid turn can enter this loop.
-    let account;
+    let account, emptyReads = 0;
     for (let attempt = 0; attempt < 3; attempt++) {
       stop.throwIfAborted();
       try {
         account = await bridge.checkWorkspaceAccount();
-        if (account != null || attempt > 0) break;
+        // A failed RPC did not tell us whether a user was signed in.
+        accountIssue = account == null ? 'unavailable' : account === 'chatgpt' ? undefined : 'identity';
+        if (account != null || ++emptyReads === 2) break;
       } catch (cause) {
+        accountIssue = 'transport';
         if (attempt === 2) throw cause;
         if (attempt === 1) {
+          accountIssue = 'reconnect';
           await bridge.close();
           bridge = undefined;
           await delay(1200, undefined, {signal:stop});
@@ -93,7 +101,7 @@ export async function reviewOnce({ brief, model, effort, signal }, {
     if (account !== 'chatgpt') throw new Error(phase);
     phase = 'Codex review failed or could not be verified';
     const result = await bridge.run({ mode: 'inline', prefix: '', suffix: brief, model, effort, schema: contract?.schema ?? schema },
-      events, undefined, { onAccepted: info => {
+      events, undefined, { beforeSubmit, onAccepted: info => {
         accepted = info;
         return onAccepted?.(info);
       } });
@@ -138,19 +146,22 @@ export async function reviewOnce({ brief, model, effort, signal }, {
     const kind = cause?.code === 'CODEX_TURN_TIMEOUT' ? 'idle' :
       cause?.code === 'CODEX_RPC_TIMEOUT' ? 'rpc' : cause?.code === 'CODEX_CLOSE_TIMEOUT' ? 'cleanup' : undefined;
     const expired = !signal?.aborted && (deadline.aborted || !!kind);
+    const stale = !started && !stop.aborted && cause?.code === 'CODEX_STALE_INPUT';
     if (expired) phase = 'Codex review timed out';
     else if (stop.aborted) phase = 'Codex review cancelled';
+    else if (stale) phase = 'Review input changed before submission';
     const error = new Error(phase);
     error.started = started;
     error.accepted = !!accepted;
-    error.reason = expired ? 'deadline' : stop.aborted ? 'cancelled' : 'runtime';
+    error.reason = expired ? 'deadline' : stop.aborted ? 'cancelled' : stale ? 'stale' : 'runtime';
     const threadId = accepted?.threadId ?? events.find(event => event.method === 'thread/start')?.params?.threadId;
     if (safeId(threadId)) error.threadId = threadId;
     if (safeId(accepted?.turnId)) error.turnId = accepted.turnId;
-    error.stage = stop.aborted || expired ? 'stopped' : started ? 'inference' :
+    error.stage = stop.aborted || expired ? 'stopped' : stale ? 'stale' : started ? 'inference' :
       phase.startsWith('Signed-in') ? 'account' : phase.startsWith('Could not initialize') ? 'startup' :
       cause?.message === 'Review thread has external tools' ? 'tools' :
       cause?.message === 'Unexpected review model or permissions' ? 'permissions' : 'preflight';
+    if (accountIssue && !started && !stop.aborted) error.accountIssue = accountIssue;
     error.setupRetryable = !started && !stop.aborted && ['startup', 'preflight'].includes(error.stage);
     if (usage) error.usage = usage;
     else if (started && usable(cause?.usage)) error.usage = cause.usage;

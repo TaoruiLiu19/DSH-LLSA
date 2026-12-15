@@ -4,6 +4,7 @@
  */
 import { createHash } from 'node:crypto';
 import { ToolError } from './store.mjs';
+import { quickDigest } from './incremental-review.mjs';
 
 const sha = data => createHash('sha256').update(data).digest('hex');
 const protocol = 'readonly-text-1';
@@ -25,15 +26,43 @@ function index(db) {
     'CREATE INDEX IF NOT EXISTS reader_match ON reader_index(workspace,fingerprint)');
 }
 
-function saved(archive, workspace, key, request, quick, previous) {
+// A carried answer has been checked for applicability, but its source was
+// last inspected by an earlier run. Walk those exact references, never an
+// arbitrary old index hit. A full source review terminates the dependency.
+function saved(archive,workspace,key,request,quick,previous,history) {
+  const seen=new Set();
+  const statements={};
+  let first, expected;
+  for(;;){
+    // Only the read-only cost sampler supplies this map. Reuse exact entry
+    // reads, not an approval for the whole chain: every edge is still checked.
+    const cacheKey=history && JSON.stringify([workspace,key,previous]);
+    const row=history?.get(cacheKey) ?? savedEntry(archive,workspace,key,request,quick,previous,statements);
+    if(!row)return;
+    history?.set(cacheKey,row);
+    const {hit,parent}=row;
+    if(expected && (expected.run!==hit.reusedFrom.run ||
+       expected.inputVersion!==hit.reusedFrom.inputVersion || hit.text!==first.text))return;
+    first??=hit;
+    if(!parent)return first;
+    if(!parent.ref || seen.has(parent.ref))return;
+    seen.add(parent.ref);
+    previous=parent.ref;
+    expected=parent;
+  }
+}
+
+function savedEntry(archive, workspace, key, request, quick, previous, statements) {
   const {db}=archive;
   // Never skip a newer rejection or an outstanding decision to find an older hit.
-  const row=db.prepare('SELECT e.run,e.input_version AS v,e.ref,e.body,e.digest,c.receipt,c.briefs,c.input_ref,c.fingerprint ' +
+  // A deep chain runs the same exact-ref query at each hop.
+  const lookup=previous?'exact':'latest';
+  const stmt=statements[lookup]??=db.prepare('SELECT e.run,e.input_version AS v,e.ref,e.body,e.digest,c.receipt,c.briefs,c.input_ref,c.fingerprint ' +
     'FROM reader_index i JOIN entries e ON e.ref=i.ref AND e.workspace=i.workspace ' +
     'JOIN consult_runs c ON c.workspace=e.workspace AND c.run=e.run AND c.input_version=e.input_version ' +
     "WHERE i.workspace=? AND i.fingerprint=? AND e.kind='result' AND e.step=? " +
-    (previous ? 'AND i.ref=? ' : '') + 'ORDER BY i.rowid DESC LIMIT 1')
-    .get(workspace,key,request.step,...(previous?[previous]:[]));
+    (previous ? 'AND i.ref=? ' : '') + 'ORDER BY i.rowid DESC LIMIT 1');
+  const row=stmt.get(workspace,key,request.step,...(previous?[previous]:[]));
   if (!row?.receipt) return;
   const {run,v,ref}=row;
   const head=archive.run(workspace,run);
@@ -51,25 +80,69 @@ function saved(archive, workspace, key, request, quick, previous) {
   if (sha(input.body)!==input.digest || sha(row.body)!==row.digest || text!==original.text ||
       input.kind!=='input' || input.input_version!==v || receipt.inputRef!==row.input_ref)
     throw new ToolError('ARCHIVE_INTEGRITY','Cached source or result has changed');
+  let parent;
   if (quick) {
-    const raw=db.prepare('SELECT digest,receipt FROM quick_reviews WHERE workspace=? AND run=?').get(workspace,run);
+    statements.job??=db.prepare('SELECT digest,receipt FROM quick_reviews WHERE workspace=? AND run=?');
+    const raw=statements.job.get(workspace,run);
     if (!raw?.receipt) return;
     const job=JSON.parse(raw.receipt);
-    if (job.status!=='reviewed' || !job.coverage?.complete || job.throughSeq!==cutoff ||
+    if (job.readerRevision!==request.readerRevision || job.status!=='reviewed' || !job.coverage?.complete || job.throughSeq!==cutoff ||
         !job.results.some(r=>r.ref===ref && r.text===text && r.decision==='accepted')) return;
-    if (previous) {
+    if (previous || job.incremental) {
       const source=Buffer.from(input.body).toString('utf8');
       const {model,effort,count}=request;
       if (job.workspace!==workspace||job.run!==run||!job.pair||v!==1||job.inputVersion!==v||
           receipt.inputVersion!==v||job.model!==model||job.effort!==effort||
           sha(JSON.stringify([source,JSON.parse(row.briefs)]))!==row.fingerprint||
-          sha(JSON.stringify([source,true,{model,effort},...(count===undefined?[]:[count])]))!==raw.digest||
+          quickDigest(source,true,{model,effort},count,job.incremental===true,job.requireSource,job.structured===true)!==raw.digest||
           !job.results.some(r=>r.step===request.step && r.ref===ref && r.text===text && r.decision==='accepted')) return;
     }
+    if(job.incremental) {
+      if(!['full','incremental'].includes(job.aggregation?.mode))return;
+      const omitted=job.aggregation.omitted;
+      if(!Array.isArray(omitted))return;
+      const inherited=job.aggregation.mode==='incremental' && !!original.reusedFrom && request.step!==job.requireSource;
+      if(inherited!==omitted.includes(request.step))return;
+      if(inherited) {
+        parent=original.reusedFrom;
+        if(!job.reused?.some(r=>r.step===request.step && r.ref===parent.ref &&
+          r.run===parent.run && r.inputVersion===parent.inputVersion))return;
+      }
+    }
   }
-  return {step:request.step,model:request.model,effort:request.effort,text,
+  return {parent,hit:{step:request.step,model:request.model,effort:request.effort,text,
+    ...(request.structured?{structured:true}:{}),
     ...(request.count===undefined?{}:{count:request.count}),
-    reusedFrom:{run,inputVersion:v,ref},started:false,usage:null};
+    reusedFrom:{run,inputVersion:v,ref},started:false,usage:null}};
+}
+
+// History need not be the newest index hit. Verify the specific approved
+// copy that produced the displayed receipt, including its source chain.
+export function incrementalCurrent(a,job) {
+  return current(a,job);
+}
+
+// Scoped to one synchronous read snapshot. Neither callers nor subsequent
+// estimates can retain the map or pass it into an admission/commit check.
+export function currentCostSamples(a,samples) {
+  const history=a.db.isTransaction?new Map():undefined;
+  return samples.filter(({q})=>current(a,q,history));
+}
+
+function current(a,job,history) {
+  if(!job.incremental || job.status!=='reviewed' || job.aggregation?.mode==='full')return true;
+  const {workspace,run}=job;
+  const raw=a.db.prepare('SELECT briefs FROM consult_runs WHERE workspace=? AND run=? AND input_version=1')
+    .get(workspace,run);
+  if(!raw || job.aggregation?.mode!=='incremental' || !job.aggregation.omitted?.length)return false;
+  const requests=JSON.parse(raw.briefs);
+  return requests.length===2 && requests.every(req=>{
+    const item=job.results.find(r=>r.step===req.step);
+    if(!item?.ref)return false;
+    const key=sha(JSON.stringify([protocol,'quick',req,null]));
+    const hit=saved(a,workspace,key,req,true,item.ref,history);
+    return hit?.reusedFrom.run===run && hit.text===item.text;
+  });
 }
 
 // A partial Quick job has already indexed its own pending copy. Only that

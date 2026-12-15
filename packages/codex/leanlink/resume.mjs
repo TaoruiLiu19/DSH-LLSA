@@ -1,15 +1,19 @@
-// One explicitly confirmed continuation of a *terminal* partial pair.
+// One explicitly confirmed continuation after a terminal reader or main failure.
 // Keep original receipts immutable in the journal. A missing outcome after
 // interruption is indeterminate, never permission to dispatch another reader.
 import { createHash } from 'node:crypto';
 import { ToolError, ID_PATTERN, hasVisibleText } from './store.mjs';
 import { checkCount, vectorText } from './review-vector.mjs';
+import { structuredText, knownRevision } from './structured.mjs';
+import { quickDigest } from './incremental-review.mjs';
 import { indexRecoveredReader, retainedQuickCurrent } from './branch-reuse.mjs';
+import { loadMain } from './resume-main.mjs';
+export { prepareMainResults, confirmedMainSetup } from './resume-main.mjs';
 
 const hash=x=>createHash('sha256').update(x).digest('hex');
 const id=new RegExp(ID_PATTERN);
 const fail=(code,msg)=>{throw new ToolError(code,msg)};
-const invalid=()=>fail('RECOVERY_UNAVAILABLE','Only a confirmed partial pair with one current, valid result can be resumed');
+const invalid=()=>fail('RECOVERY_UNAVAILABLE','Only a confirmed partial pair or failed Quick final review can be resumed');
 const changed=()=>fail('PLAN_CHANGED','The saved input or decisions changed. Preview again before spending.');
 const table=(db,name)=>db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name=?").get(name);
 const keys=({workspace,run,inputVersion})=>[workspace,run,inputVersion];
@@ -17,6 +21,14 @@ const where=' WHERE workspace=? AND run=? AND input_version=?';
 const recorded=(a,s)=>table(a.db,'pair_recovery')&&a.db.prepare('SELECT * FROM pair_recovery'+where).get(...keys(s));
 
 function load(a,s,quick) {
+  try{return verifiedState(a,s,quick);}
+  catch(error){
+    if(error instanceof SyntaxError || error instanceof TypeError)invalid();
+    throw error;
+  }
+}
+
+function verifiedState(a,s,quick) {
   const {workspace,run,inputVersion}=s;
   const head=a.run(workspace,run);
   if(!head||head.input_version!==inputVersion||!table(a.db,'consult_runs'))invalid();
@@ -24,7 +36,9 @@ function load(a,s,quick) {
   const local=table(a.db,'quick_reviews')&&a.db.prepare('SELECT * FROM quick_reviews WHERE workspace=? AND run=?').get(workspace,run);
   if(!!local!==quick||!row?.receipt)invalid();
   const prev=JSON.parse(row.receipt);
-  if(prev.status!=='partial'||prev.inputRef!==row.input_ref||prev.inputVersion!==inputVersion||prev.results?.length!==2)invalid();
+  const mainOnly=quick&&prev.status==='ready';
+  if((!mainOnly&&prev.status!=='partial')||prev.inputRef!==row.input_ref||prev.inputVersion!==inputVersion||
+     !Array.isArray(prev.results)||prev.results.length!==2)invalid();
   const item=a.scopedRef(workspace,run,row.input_ref);
   if(item.kind!=='input'||item.input_version!==inputVersion||hash(item.body)!==item.digest)invalid();
   const text=Buffer.from(item.body).toString('utf8');
@@ -37,13 +51,17 @@ function load(a,s,quick) {
     // Existing Quick hits did not copy count into the result object. The
     // original typed request remains bound by its fingerprint and digest.
     const legacyCount=quick && result.reusedFrom && result.ref && result.count===undefined;
-    if(!plan?.includes(r.step)||r.step!==result.step||r.model!==result.model||r.effort!==result.effort||
+    if(!result||!plan?.includes(r.step)||r.step!==result.step||r.model!==result.model||r.effort!==result.effort||
+      !!r.structured!==!!result.structured||
       (!legacyCount&&r.count!==result.count)||!hasVisibleText(r.brief)||Buffer.byteLength(r.brief)>32768)invalid();
+    if(r.readerRevision!==undefined && (!r.structured || !knownRevision(r.readerRevision)))invalid();
     if(r.count!==undefined)checkCount(r.count);
   }
+  if(mainOnly)return loadMain(a,s,{head,prev,row,local,plan,requests,text});
   const kept=prev.results.find(r=>r.ref),lost=prev.results.find(r=>!r.ref);
   if(!kept||!lost?.error||lost.text!==undefined||kept.error||kept.truncated||!hasVisibleText(kept.text))invalid();
   const retainedRequest=requests.find(r=>r.step===kept.step);
+  if(retainedRequest.structured && (retainedRequest.count!==undefined || structuredText(kept.text)!==kept.text))invalid();
   if(kept.reusedFrom){
     if(!quick||!retainedQuickCurrent(a,s,retainedRequest,kept))invalid();
   }else if(!kept.threadId||!kept.turnId||!kept.usage)invalid();
@@ -60,9 +78,8 @@ function load(a,s,quick) {
     if(!local.receipt||inputVersion!==1||last.decision)invalid();
     const q=JSON.parse(local.receipt);
     const {model,effort,count}=requests[0];
-    const parts=[text,true,{model,effort},...(count===undefined?[]:[count])];
-    if(hash(JSON.stringify(parts))!==local.digest||
-       requests.some(r=>r.model!==model||r.effort!==effort||r.count!==count))invalid();
+    if(quickDigest(text,true,{model,effort},count,q.incremental===true,q.requireSource,q.structured===true)!==local.digest||
+       requests.some(r=>r.model!==model||r.effort!==effort||r.count!==count||!!r.structured!==!!q.structured||r.readerRevision!==q.readerRevision))invalid();
     if(q.status!=='incomplete'||!q.pair||q.reason!=='partial'||q.throughSeq!==head.last_seq||
        !q.results?.some(r=>r.step===kept.step&&r.ref===kept.ref&&r.text===kept.text))invalid();
     if(kept.reusedFrom && (q.workspace!==workspace||q.run!==run||q.inputVersion!==inputVersion||
@@ -110,15 +127,38 @@ export function prepareResume(a, {workspace,run,inputVersion=1,ticket,maxTurns},
   });
 }
 
+// Called before dispatch and inside the final decision transaction. Rebuild the
+// authenticated plan from live records, including both references and any
+// inherited review evidence. Never take a second reservation here.
+export function checkMainCurrent(a,job){
+  const check=()=>{
+    const journal=recorded(a,job.scope);
+    if(!job.mainOnly || !journal || journal.final_quick!==null || journal.outcome!==null ||
+       journal.plan!==JSON.stringify(job.info) || journal.initial_quick!==job.local.receipt ||
+       journal.initial_consult!==job.row.receipt)changed();
+    try {
+      const current=load(a,job.scope,true);
+      if(!current.mainOnly || current.info.ticket!==job.info.ticket)changed();
+    }catch(error){
+      if(error instanceof ToolError)changed();
+      throw error;
+    }
+  };
+  if(a.db.isTransaction)check();
+  else a.transaction(check,{preview:true});
+}
+
 // Run the one missing request with the original contract. Admission is durable
 // before this function is called. Commit only against the exact previewed head.
 export async function runResume(a,job,execute,signal){
   const {scope:s,info,prev,quick,request,kept}=job;
-  const answer=await execute(request);
+  const current=()=>{
+    try {return load(a,s,quick).info.ticket===info.ticket}
+    catch(error){if(!(error instanceof ToolError))throw error;return false}
+  };
+  const answer=await execute(request,current);
   return a.transaction(()=>{
-    let fresh=false;
-    try {fresh=load(a,s,quick).info.ticket===info.ticket}
-    catch(error){if(!(error instanceof ToolError))throw error}
+    const fresh=current();
     const {text,...metadata}=answer;
     const recovery={kept:info.kept,missing:info.missing,priorDecision:info.priorDecision,previousUsageUnknown:info.previousUsageUnknown};
     const saved={...s,recovery,inputRef:prev.inputRef,throughSeq:info.throughSeq,
@@ -133,6 +173,7 @@ export async function runResume(a,job,execute,signal){
     }else if(text)metadata.error=!fresh?'stale':signal?.aborted?'cancelled':'answer_too_long';
     const retained={step:kept.step,model:kept.model,effort:kept.effort,ref:kept.ref,text:kept.text,
       ...(job.retainedRequest.count===undefined?{}:{count:job.retainedRequest.count}),
+      ...(job.retainedRequest.structured===true?{structured:true}:{}),
       ...(kept.reusedFrom?{reusedFrom:kept.reusedFrom}:{}),started:false,usage:null,retained:true,decision:info.priorDecision};
     saved.results=prev.results.map(r=>r.step===kept.step?retained:metadata);
     const outcome=JSON.stringify(saved);

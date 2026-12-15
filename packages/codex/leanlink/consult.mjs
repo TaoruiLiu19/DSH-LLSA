@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { hasVisibleText, ToolError } from './store.mjs';
 import { planReaders, readersCurrent, indexReader, rememberMissingReader } from './branch-reuse.mjs';
 import { checkCount, vectorContract, vectorText } from './review-vector.mjs';
+import { structuredContract, structuredText, structuredReader } from './structured.mjs';
 import { prepareResume, runResume } from './resume.mjs';
 
 const sha = value => createHash('sha256').update(value).digest('hex');
@@ -59,6 +60,10 @@ export function reserveConsult(archive, { workspace, run, text, inputVersion, br
     const brief = material(source, branch);
     if (Buffer.byteLength(brief) > maxMaterial) throw invalid('Limit each reviewer to 32768 UTF-8 bytes');
     // Keep legacy fingerprints unchanged while isolating each vector length.
+    if(quick && branch.structured===true){
+      if(branch.count!==undefined)throw invalid('Select a vector or a structured answer');
+      return {step,model,effort,brief,...structuredReader};
+    }
     if (branch.count === undefined) return { step, model, effort, brief };
     checkCount(branch.count);
     return { step, model, effort, brief, count: branch.count };
@@ -99,45 +104,60 @@ export function counts(usage) {
   return { input, cached, output };
 }
 
-async function execute(request, review, signal, retried = false) {
+// Do not trust a contradictory "not started" flag over an acceptance,
+// turn ID or meter. Any such failure must remain visible in the budget.
+export function unsubmitted(error) {
+  return error?.started === false && (error.accepted === false || error.accepted === undefined) &&
+    error.turnId == null && error.usage == null &&
+    !['progress','answer','terminal','usage'].some(key=>error.observed?.[key]===true);
+}
+
+async function execute(request, review, signal, current, retried = false) {
   const { step, model, effort, count } = request;
-  const branch = { step, model, effort, ...(count === undefined ? {} : { count }), ...(retried ? { setupAttempts: 2 } : {}) };
+  const branch = { step, model, effort, ...(count === undefined ? {} : { count }),
+    ...(request.structured?{structured:true}:{}), ...(retried ? { setupAttempts: 2 } : {}) };
   if (signal?.aborted) return { ...branch, error: 'cancelled', started: false, usage: null };
   try {
-    const options = count === undefined ? undefined : { contract: vectorContract(count) };
-    const { text, usage, threadId, turnId } = await review({ ...request, signal }, options);
+    const options = request.structured ? {contract:structuredContract(request.readerRevision ?? 1)} :
+      count === undefined ? undefined : { contract: vectorContract(count) };
+    const { text, usage, threadId, turnId } = await review({ ...request, signal }, { ...options, beforeSubmit:current });
     const tokens = counts(usage);
     if (signal?.aborted) return { ...branch, error: 'cancelled', started: true, usage: tokens };
     if (!tokens || !hasVisibleText(text) || !text.isWellFormed() || Buffer.byteLength(text) > 65536 || !threadId || !turnId) {
       return { ...branch, error: 'invalid_response', started: true, usage: tokens };
     }
-    const checked = count === undefined ? text : vectorText(text, count);
+    const checked = request.structured ? structuredText(text) : count === undefined ? text : vectorText(text, count);
     if (checked === undefined)
-      return { ...branch, error:'invalid_vector', started:true, threadId, turnId, usage:tokens };
+      return { ...branch, error:request.structured?'invalid_structure':'invalid_vector', started:true, threadId, turnId, usage:tokens };
     return { ...branch, text:checked, threadId, turnId, usage: tokens };
   } catch (error) {
     // Only the local preflight can be repeated, never a turn or unknown failure.
-    if (!retried && error?.started === false && !error.usage && !signal?.aborted && error?.setupRetryable === true) {
-      return execute(request, review, signal, true);
+    if (!retried && unsubmitted(error) && !signal?.aborted && error.setupRetryable === true &&
+        (error.reason === undefined || error.reason === 'runtime') &&
+        (error.stage === undefined || ['startup','preflight'].includes(error.stage))) {
+      if (current && !current()) return { ...branch, error:'stale', started:false, usage:null };
+      return execute(request, review, signal, current, true);
     }
     return { ...branch, error: signal?.aborted ? 'cancelled' : 'review_failed',
       ...(error?.stage ? { stage: error.stage } : {}),
       ...failureDetails(error),
-      started: error?.started !== false, usage: counts(error?.usage) };
+      started: !unsubmitted(error), usage: counts(error?.usage) };
   }
 }
 
 export function failureDetails(error) {
   const info={};
-  if (['deadline','cancelled','runtime'].includes(error?.reason)) info.reason=error.reason;
+  if (['deadline','cancelled','runtime','stale'].includes(error?.reason)) info.reason=error.reason;
   if (info.reason==='deadline') {
     if (['setup','admission','inference','completion','usage','cleanup'].includes(error.deadlineStage))
       info.deadlineStage=error.deadlineStage;
+    if(info.deadlineStage==='setup' && error.started!==undefined && !unsubmitted(error))delete info.deadlineStage;
     if (['overall','idle','rpc','cleanup'].includes(error.deadlineKind)) info.deadlineKind=error.deadlineKind;
     const keys=['progress','answer','terminal','usage'];
     if (keys.every(k=>typeof error.observed?.[k]==='boolean'))
       info.observed=Object.fromEntries(keys.map(k=>[k,error.observed[k]]));
   }
+  if (['transport','reconnect','unavailable','identity'].includes(error?.accountIssue)) info.accountIssue=error.accountIssue;
   if (typeof error?.accepted==='boolean') info.accepted=error.accepted;
   for (const field of ['threadId','turnId']) {
     if (typeof error?.[field]==='string'&&/^[a-z0-9_-]{1,96}$/iu.test(error[field])) info[field]=error[field];
@@ -146,8 +166,10 @@ export function failureDetails(error) {
 }
 
 const builtin=(request, options)=>import('../continuation/reviewer.mjs').then(m=>m.reviewOnce(request,options));
-export function continueReserved(archive,job,{review,signal}={}){
-  return runResume(archive,job,request=>execute(request,review??builtin,signal),signal);
+export function continueReserved(archive,job,{review,signal,patient=false}={}){
+  const base=review??builtin;
+  const worker=patient?(request,options)=>base(request,{...options,patient}):base;
+  return runResume(archive,job,(request,current)=>execute(request,worker,signal,current),signal);
 }
 
 export async function consult(archive, args, { signal, review, stopOnIncomplete = false, parallel = !stopOnIncomplete } = {}) {
@@ -167,7 +189,7 @@ export async function consult(archive, args, { signal, review, stopOnIncomplete 
   return runReserved(archive,reserved,{signal,review,stopOnIncomplete,parallel});
 }
 
-export async function runReserved(archive, reserved, { signal, review, stopOnIncomplete = false, parallel = !stopOnIncomplete, patient = false } = {}) {
+export async function runReserved(archive, reserved, { signal, review, isCurrent, stopOnIncomplete = false, parallel = !stopOnIncomplete, patient = false } = {}) {
   if (reserved.replay) return reserved.replay;
   const { scope, requests, inputRef, seq, plan } = reserved;
   const { workspace, run, inputVersion } = scope;
@@ -177,10 +199,14 @@ export async function runReserved(archive, reserved, { signal, review, stopOnInc
   const answers = [];
   const start = performance.now();
   const elapsed = () => Math.round(performance.now() - start);
+  const currentPlan = () => {
+    const head = archive.run(workspace, run);
+    return (!isCurrent || isCurrent()) && head.input_version === inputVersion &&
+      head.last_seq === seq && readersCurrent(archive,scope,requests,plan);
+  };
   const dispatch = async (i, previous, release) => {
     const request = requests[i];
-    const head = archive.run(workspace, run);
-    if (head.input_version !== inputVersion || head.last_seq !== seq || !readersCurrent(archive,scope,requests,plan)) {
+    if (!currentPlan()) {
       return { step: request.step, error: 'stale', started: false, usage: null };
     }
     // A missing first answer must not discard an already verified second
@@ -190,13 +216,13 @@ export async function runReserved(archive, reserved, { signal, review, stopOnInc
       // The bounded client cannot adjudicate a partial or truncated pair.
       return { step: request.step, error: 'skipped', started: false, usage: null };
     }
-    if (review || !parallel) return execute(request, worker, signal);
+    if (review || !parallel) return execute(request, worker, signal, currentPlan);
     const timing = { startMs:elapsed(), acceptedMs:null, endMs:null };
     const timed = (r, options) => worker(r, { ...options,
       onAccepted() { timing.acceptedMs = elapsed(); release?.(); },
       onCompleted() { timing.endMs = elapsed(); },
     });
-    return { ...await execute(request, timed, signal), timing };
+    return { ...await execute(request, timed, signal, currentPlan), timing };
   };
   if (parallel && !plan.hits.some(Boolean)) {
     // Let the first Codex process authenticate and open its thread before
@@ -216,8 +242,7 @@ export async function runReserved(archive, reserved, { signal, review, stopOnInc
     for (const i of requests.keys()) answers.push(await dispatch(i, answers[i-1]));
   }
   return archive.transaction(() => {
-    const current = archive.run(workspace, run);
-    const stale = current.input_version !== inputVersion || current.last_seq !== seq || !readersCurrent(archive,scope,requests,plan);
+    const stale = !currentPlan();
     const results = answers.map(({ text, ...metadata }, i) => {
       if (!text || stale) return metadata;
       const record = { ...scope, opId: '#consult-result-' + inputVersion + '-' + i, step: metadata.step, kind: 'result', text };

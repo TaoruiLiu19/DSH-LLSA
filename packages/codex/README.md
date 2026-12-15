@@ -18,6 +18,7 @@ codex plugin add leanlink-codex@dsh-llsa-codex
 | 想做的事 | Windows 快捷入口 |
 | --- | --- |
 | 第一次试用 | 输入 `?` 看示例。按回车进入自动模式，粘贴题面，另起一行输入 `/run` 看预计调用次数 |
+| 检查代码环境 | 选 `9`，用内置探针分别验证 Node.js 和 Python 的 Windows MXC 隔离，不读取项目、不调用模型。若在受限终端内失败，请从桌面直接打开 `LeanLink.cmd` 再检查 |
 | 读取文件 | 选 `8`，粘贴本机 UTF-8 文件绝对路径，可带引号。输入一行要求，或直接回车沿用文件中的问题 |
 | 确认预览 | 输入 `/confirm`。两份都需新审时可用 `/serial` 确认串行执行。其他输入取消。已有同一工单时直接取回 |
 | 找回结果 | 选 `7` 查看当前工作区最近 10 个文本工单和历史用量，输入编号看详情，留空退出。输入 `r1` 预览第 1 项能否补缺，确认前不会补做 |
@@ -96,7 +97,71 @@ async def preview():
             left="核算供应量\n已确认 12 件", right="核算需求量\n已确认 15 件"))
 ```
 
-确认预览后可执行 `await flow.run(task, expected=plan, max_turns=plan["plannedTurns"])`。仅在 `deliverable` 为真时使用 `final`。同权限、同类任务使用稳定的工作区 ID。影响分审的规则写到 `shared`，变更后两侧都重新计算。只有汇总方式写在 `summary`，修改后可复用两侧。已确认的复用来源改变时停止，避免换一侧重新计费。
+Windows 受限环境中，如果 `asyncio.run()` 在进入协程前卡住，可以直接使用同步入口。预览只访问本地存档，无需事件循环。两个入口使用相同的预算和回执，`SyncPairFlow.dispatch` 接受同步的 `native` 回调。
+
+```python
+from pair_flow import SyncPairFlow
+
+task = dict(summary="计算缺货量", left="确认供应 12 件", right="确认需求 15 件")
+with SyncPairFlow("orders-v1") as flow:
+    plan = flow.preview(task)
+    print(plan["plannedTurns"])
+```
+
+异步入口确认预览后可执行 `await flow.run(task, expected=plan, max_turns=plan["plannedTurns"])`。仅在 `deliverable` 为真时使用 `final`。同权限、同类任务使用稳定的工作区 ID。影响分审的规则写到 `shared`，变更后两侧都重新计算。只有汇总方式写在 `summary`，修改后可复用两侧。自动选择格式时，两个估算共享一次本地只读快照。提交模型请求前会再次核对绑定的分组数据和复用来源，变更后停止派工。
+
+**离线估算与自动分流**　当宿主可以用相同模型、一次调用完成同一目标时，先比较单人和双人审核的预计 Token。预览根据材料大小、可复用证据和本地历史回执估算输入与输出，首次使用时采用默认估值。估值不能代替实际账单或质量判断。
+
+```python
+async with PairFlow("orders-v1") as flow:
+    plan = await flow.estimate(task, recurring=True, max_turns=3)
+    print(plan["cost"])  # solo、managed、route、reason、samples
+    # 已获授权后，可由宿主提供单次调用的异步函数 original_job
+    answer = await flow.dispatch(task, native=original_job, recurring=True,
+                                 auto_cost=True, max_turns=3)
+```
+
+Node 用 `flow.estimate(task, {recurring: true, maxTurns: 3})` 和 `autoCost: true`。需要双人独立审核时指定 `require_pair=True`（Node 为 `requirePair: true`）。强制归档或独立审核时，预算不足会停止。自动分流需要显式启用。默认由宿主按原规则调度，宿主负责管理原生回调的费用和权限。
+
+**结构化分审（可选）**　任务参数 `structured=True`（Node 为 `structured: true`）或命令行 `--pair --structured`。每侧的 `answer` 必须包含所需事实、单位、顺序和引用。本地存档保留完整 `check`。主审会收到答案、未逐行重复的核算依据和全部 `exceptions`。旧版分审没有核验这些依据，改动任务后需重新预览。相同工单只回放原回执。主审核查事实和例外，最终交付遵循用户指定格式。回执中 `communication` 记录候选答案传输前后的字节数。该选项不能和定长向量 `count` 同用。短任务的结构字段可能增加总开销。只在需要可查依据或重复使用的场景启用。
+
+**自动选择通信格式**　把双分支任务的 `structured` 设为 `"auto"`，在 `flow.preview` 或 `flow.estimate` 的 `format` 字段查看选择及两种开销估算。两种格式都有回执时优先使用仍有效且已通过的结果。若两份已通过的最终答案不同，自动模式以 `OP_CONFLICT` 停止，查看历史后可明确指定 `true` 或 `false`。未完成的工单不会因切换格式而自动重发。没有可复用记录时按本地估算选择，估算相同则用普通文本。定长向量保留原协议，历史成本按向量长度单独统计。需要逐项核查依据时仍应显式选 `true`。此选项只决定通信格式，独立审核人数由宿主控制。
+
+**按组更新表格（Node）**　仅适用于基于合计和行数的任务。宿主先统一单位、去重并处理版本、状态和映射。以下示例在内存中维护一个以分为单位的明细表。
+
+```js
+import {createPairFlow, createRowTotals} from './leanlink/flow.mjs'
+const flow = createPairFlow({workspace:'stores'})
+const table = createRowTotals([
+  {id:'T1', group:'A', amount:1200},
+  {id:'T2', group:'B', amount:900}
+])
+const task = {
+  summary:'比较两店净额，给出差额', shared:'单位为分',
+  left:table.branch('A 店净额', ['A']), right:table.branch('B 店净额', ['B']),
+  incremental:true, structured:'auto'
+}
+table.apply({upsert:[{id:'T1', group:'A', amount:1100}]})
+const plan = flow.preview(task)
+flow.close()
+```
+
+`table.branch()` 在本地绑定指定分组。修改数据后可复用同一个任务对象，执行前需重新预览。若所选组的合计或行数在执行期间改变，后续尚未派发的调用会停止，旧答案不会交付。已启动的调用仍可能计费。未选中的组不影响结果。原生回调会收到当次解析好的任务快照。绑定仅适用于同一 Node 进程，不能序列化。需要固定文本或跨进程传输时使用 `table.brief()`，改表后重新生成文本。
+
+用 `remove:['T2']` 删除行。按唯一 ID 更新，只触及变更行的新旧分组。金额和小计须是安全整数。组名、总额和行数相同的快照可复用，行 ID 和原始明细留在宿主。涉及全局排名、跨组筛选时省略分组参数以提供全部小计。需要追查单笔交易时请传入原始明细。
+
+**增量审核（可选）**　当两侧能独立核算、汇总只依赖各自的完整答案时，给任务加 `incremental=True`（Node 用 `incremental: true`）。首次仍读全文。修订时，主审收到新目标、共同规则、全部答案，以及新算分支的原始材料。已验收的重复材料可以省略。主审仍须核查新目标、跨分支约束和总计。材料过短或无法缩减时保留全文。
+
+```python
+# 使用上次的 task 和同一工作区。以下预览都不调用模型。
+revision = dict(task, summary="按门店列出缺货量，降序排列", incremental=True)
+plan = await flow.preview(revision)
+# 追查供应明细时要求主审重读左侧原文，仍可复用左侧核算答案。
+detail = dict(revision, summary="列出缺货量，并核对供应单号", requireSource="L")
+detail_plan = await flow.preview(detail)
+```
+
+命令行可用 `node leanlink/quick.mjs --pair --incremental --preview --file task.txt`。共同规则写入每个有关分段。加 `--require-source L` 可保留指定标题对应的原文。两侧都需重读时使用默认完整审核。两种审核模式的整单回执互相隔离，切换前应重新预览。回执的 `aggregation.mode` 和 `aggregation.omitted` 记录实际模式与省略原文的分支，`fullBytes`、`sentBytes` 只计主审材料字节。证据不足时不交付，不自动重试。若原审核失效，依赖该审核的旧结果仅供历史查询。
 
 已获授权的工作流可用 `await flow.dispatch(task, native=原有异步函数, recurring=True, native_parallel=True, max_turns=3)`。参数由宿主设置，原生回调不带参数并自行管理预算。默认一次性任务、已有可靠缓存的任务（`verified_cache=True`）、需要重新审阅的任务（`fresh=True`）直接走原生路径，不启动 Node。原流程能并行时请声明 `native_parallel=True`，三回合预算下若仍需分审和汇总就保留原生路径，只在能跳过整轮分审时接管。原生回调不会自动写入 Quick 库。首次需留档时明确使用 `require_archive=True`，后续优先省用量时可设 `max_turns=2` 限制托管复核。托管任务失败不会切回原生重跑。每个实例串行处理托管任务，并发时为各工作进程保留独立实例。
 
@@ -111,23 +176,27 @@ async def revise(task, original_job):
         )
 ```
 
-在 Python 的 `PairFlow` 上设置 `patient=True`，或在 Node.js 的 `createPairFlow` 上设置 `patient: true`，可让该实例的每次托管分审和汇总等待更久。无进展时限从 80 秒提高到 160 秒，单次总时限从 110 秒提高到 210 秒。显式指定的底层超时优先。等待不会增加调用预算，也不会自动重试。原生回调和宿主自己的超时仍由宿主管理。若回执显示已受理但用量未知，请保留工单核对，避免再次计费。
+遇到已受理但长时间没有输出的任务，可在 Python 的 `PairFlow` 或 `SyncPairFlow` 设置 `patient=True`，在 Node.js 的 `createPairFlow` 设置 `patient: true`，或在 Quick 命令行加 `--patient`。该模式取消较短的空闲截止，分审和主审每次最多等待 210 秒，含启动时间。显式指定的底层超时优先。等待不会增加调用预算，也不会自动重试。原生回调和宿主自己的超时仍由宿主管理。若回执显示已受理但用量未知，请保留工单核对，避免再次计费。
 
 可在单机本地盘显式设置 `local_wal=True` 或 `CODEX_LEANLINK_LOCAL_WAL=1`，在支持的 SQLite 版本上启用 WAL 并保留 FULL 同步。模式切换会持久保存在该库中，网络共享目录请勿使用。有锁导致无法切换时保留原模式。复制存档前先关闭全部连接，或使用 SQLite 备份接口。
 
-## 只补中断的一份分审
+## 恢复分审或主审
 
-用菜单 `6` 输入本地双人工单 ID，先查看原文摘要、已保留分支、缺失分支和预计调用次数。只有输入 `/confirm` 后才会补做缺少的一份，并单独汇总。最多新增两次模型调用，已经发出的旧请求仍可能收费。重开原工单不会自动补缺。Quick 需要明确的部分回执。保留侧可以是本单独立结果，也可以是仍能核验来源、版本、批准记录和正文的复用结果。聊天补缺仍要求保留侧由本单独立生成。没有确认回执、两侧均失败、保留侧已退回、验收有争议或仅汇总失败时不适用。
+用菜单 `6` 输入本地双人工单 ID，先查看原文摘要、已保留分支、缺失分支和预计调用次数。只有输入 `/confirm` 后才会补做缺少的一份，并单独汇总。最多新增两次模型调用，已经发出的旧请求仍可能收费。重开原工单不会自动补缺。Quick 需要明确的部分回执。保留侧可以是本单独立结果，也可以是仍能核验来源、版本、批准记录和正文的复用结果。聊天补缺仍要求保留侧由本单独立生成。没有确认回执、两侧均失败、保留侧已退回或验收有争议时不适用。
 
-命令行预览用 `node leanlink/quick.mjs --resume 工单ID --preview`。确认后用 `node leanlink/quick.mjs --resume 工单ID --ticket 预览返回的ticket --max-turns 2`。与原工单使用同一工作区。每个输入版本仅一次补缺机会，结果不明也不重复派工。原回执在本地存档。补缺回执的用量只计算本次新增调用。
+菜单 `6` 或 `7` 预览补缺后，输入 `/confirm` 使用默认等待时限，输入 `/confirm patient` 确认同一份计划并允许每次最多等待 210 秒。延长等待不会增加模型调用次数。
+
+若两份分审都已完成，Quick 主审在提交前明确失败、超时或返回无效结果，预览核验通过后显示 `kind=main`。确认后只新增 1 次主审，重新检查完整证据。`mainSetup` 标明主审尚未提交，不计入原调用数。已受理的原请求可能仍计费，`recovery.previousKnownUsage` 和 `previousUsageUnknown` 保留已有记录。主审拒绝候选属于验收争议，不能用恢复绕过。
+
+命令行预览用 `node leanlink/quick.mjs --resume 工单ID --preview`。确认后用 `node leanlink/quick.mjs --resume 工单ID --ticket 预览返回的ticket --max-turns N`。N 使用预览的 `plannedTurns`，恢复主审为 1，补一个分支和汇总为 2，读取已恢复的回执为 0。与原工单使用同一工作区。每个输入版本仅一次补缺机会，结果不明也不重复派工。原回执在本地存档。补缺回执的用量只计算本次新增调用。
 
 聊天中的双人分审用原工作区和工单号调用 `leanlink_consult`，提供原 `inputVersion`、`resume:"preview"`、`maxNew:0`，无需重传正文或分支。明确授权补缺后将 `resume` 改为 `"confirm"`，传入预览的 `ticket` 和 `maxNew:1`。只发原来缺失的请求，主对话另计。已验收侧沿用原引用，仅验收尚未决定的引用。部分回执不能视为完整交付。
 
-默认单个分审的总时限为 110 秒，接收请求后连续 80 秒没有进展也会停止。仅本回合的非空输出增量和首次完整答复可以重置空闲计时，不能延长总时限。清理子进程时保留已核实的计量。MCP 工具超时为 230 秒，显式传入的总时限仍然有效。回执中的 `deadlineStage` 标明超时发生在启动、接收、推理、结束通知、计量或清理阶段。旧回执缺少这些信息时无法反推原因。精简回执中 `usage:null` 表示用量不完整，`knownUsage` 只覆盖有记录的分支。无法核实的请求不会自动重发。
+默认单个分审的总时限为 110 秒，接收请求后连续 80 秒没有进展也会停止。仅本回合的非空输出增量和首次完整答复可以重置空闲计时。若完成通知先于答案或用量到达，默认模式从首次完成通知起最多留 2 秒接收剩余消息，不会缩短原等待时间，也不能延长总时限。清理子进程时保留已核实的计量。MCP 工具超时为 230 秒，显式传入的总时限仍然有效。回执中的 `deadlineStage` 标明超时发生在启动、接收、推理、结束通知、计量或清理阶段。旧回执缺少这些信息时无法反推原因。精简回执中 `usage:null` 表示用量不完整，`knownUsage` 只覆盖有记录的分支。无法核实的请求不会自动重发。
 
 ## 只传变化的内容
 
-双人模式 `2` 自动在当前工作区查找已验收、问题和材料逐字相同的分段。步骤名、模型和推理强度也须相同。原题的总要求只用于汇总，共用规则必须放进每个相关分段。修改一段时一般只需两次新回合，只改总要求时一般只需一次。汇总始终按新版全文验收。旧版整单回执仍可取回，分段索引从新版开始建立。
+双人模式 `2` 自动在当前工作区查找已验收、问题和材料逐字相同的分段。步骤名、模型和推理强度也须相同。原题的总要求只用于汇总，共用规则必须放进每个相关分段。修改一段时一般只需两次新回合，只改总要求时一般只需一次。默认汇总按新版全文验收。旧版整单回执仍可取回，分段索引从新版开始建立。
 
 选 `3` 再粘贴修订后的完整题面，最多使用两个回合。没有可复用分段就直接停止。需要重新独立检查时用 `node leanlink/quick.mjs --pair --no-reuse --run 新的英文工单号 --file task.txt`。同一工单不重复付费。加 `--max-turns 0` 仅取原回执，`1` 允许重新汇总，`2` 还允许一名新审阅者。回执的 `reused` 提供来源，`calls` 只计原工单发起的回合。回合限制不等于积分上限。
 
