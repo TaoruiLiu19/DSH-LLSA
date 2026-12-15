@@ -18,9 +18,10 @@ codex plugin add leanlink-codex@dsh-llsa-codex
 | 想做的事 | Windows 快捷入口 |
 | --- | --- |
 | 第一次试用 | 输入 `?` 看示例。按回车进入自动模式，粘贴题面，另起一行输入 `/run` 看预计调用次数 |
+| 高级双审 | 选 `A` 后选 `1` 普通文本、`2` 结构化分审或 `3` 结构化分审并复制 JSON 字段。三种都启用增量主审，`/run` 仅预览，确认后最多调用 3 次 |
 | 检查代码环境 | 选 `9`，用内置探针分别验证 Node.js 和 Python 的 Windows MXC 隔离，不读取项目、不调用模型。若在受限终端内失败，请从桌面直接打开 `LeanLink.cmd` 再检查 |
 | 读取文件 | 选 `8`，粘贴本机 UTF-8 文件绝对路径，可带引号。输入一行要求，或直接回车沿用文件中的问题 |
-| 确认预览 | 输入 `/confirm`。两份都需新审时可用 `/serial` 确认串行执行。其他输入取消。已有同一工单时直接取回 |
+| 确认预览 | 输入 `/confirm`。如提示可用 `/serial`，也可用它确认串行分审。其他输入取消。命中同一工单时直接取回 |
 | 找回结果 | 选 `7` 查看当前工作区最近 10 个文本工单和历史用量，输入编号看详情，留空退出。输入 `r1` 预览第 1 项能否补缺，确认前不会补做 |
 
 文件支持 txt、md、csv、log 和 json，按纯文本读取，正文里的命令不会操作菜单。确认后会发送整份正文和附加要求，合计最多 24,000 个 UTF-8 字节。文件开头的 BOM 会移除，换行和空格保留，文本有变化时可能成为新工单。历史用量只统计能核实的部分，旧回执可能缺少时间。
@@ -60,7 +61,9 @@ codex plugin add leanlink-codex@dsh-llsa-codex
 
 ## 控制文本复核用量
 
-在 Windows 双击 [LeanLink.cmd](ui/LeanLink.cmd)。选 `1`，粘贴问题和材料，另起一行输入 `/run` 再按回车。单人复核最多发起一个 Codex 回合。选 `2` 会并行分审两段，再汇总一次。以下文本可用两种模式试用。
+在 Windows 双击 [LeanLink.cmd](ui/LeanLink.cmd)。主菜单 `1` 单人、`2` 双人加汇总、`3` 增量复核分别最多调用 1、3、2 次。粘贴题面后另起一行输入 `/run` 会直接发送。需要先核对预算时选 `5` 或 `A`。
+
+`A` 首次完整审核，修订时可复用未变且已验收的分支。仅当最终 JSON 需要按原值保留顶层 `L`、`R` 时选 `A` → `3`。先写汇总要求，再用各占一行的 `【L】` 和 `【R】` 分隔材料，每侧要求 `answer` 给出完整 JSON 对象或数组。字段复制由菜单显式开启，不从题面推断。实际复制项见 `copiedKeys`。
 
 选 `5` 可自动分流。`/run` 先离线显示选择理由和预计新增调用上限，需要付费时再输入 `/confirm`。有匹配工单时优先取回。两段要各有至少 5 行不同内容，每段去重后至少 80 个字母、汉字或数字，两段不重复且预算够，才推荐双人。请保证每段能独立理解。长度只能粗估工作量。明确单人和双人仍选 `1` 或 `2`。命令行用 `node leanlink/quick.mjs --auto --preview --file task.txt` 查看计划。去掉 `--preview` 即授权按计划执行，最多三回合。`--max-turns 1` 可限制为最多一次新调用，`0` 只取回执。
 
@@ -78,7 +81,7 @@ codex plugin add leanlink-codex@dsh-llsa-codex
 
 双人模式必须写两个独占一行的分段标记，每段都要包含独立的问题和材料。分审只看各自段落，汇总可以看全文。单人可不分段。使用本机已登录的 Codex 账号，固定 GPT-6.2 Sol、中等推理，消耗该账号额度。文本会发给 Codex，原文、回执和用量保存在本机。无联网检索、项目文件访问或工具执行。最多 24,000 个 UTF-8 字节，分审结果过长或汇总材料超限会停止。回合数限制不保证固定金额。
 
-也可在插件目录运行 `node leanlink/quick.mjs --file task.txt`，加 `--pair` 开启双人，省略文件则读标准输入。默认工作区为 `quick`，已绑定工作区时沿用绑定值。相同工作区、模式和原文默认复用工单，换行、空格或另设 `--run` 会改变匹配。中断、失败或用量不明也不会自动重付。先按工作区和工单号查看原记录，确认需要重新付费后再用新工单号。回执的 `newTurns` 是本次发起的回合数，`calls` 是原任务用量。查看每项判定，完成复核可能包含退回。
+在插件目录运行 `node leanlink/quick.mjs --file task.txt`，加 `--pair` 开启双人，省略文件则读标准输入。默认工作区为 `quick`，已绑定时沿用绑定值。相同工作区、模式和原文默认复用工单。改动空格、换行或 `--run` 可能重新计费。中断先用原工单预览恢复。`newTurns` 表示本次发起的回合数，回放时 `calls` 来自原记录。`historical:true` 即使标为 `reviewed` 也只供查阅，不能算本次交付成功。
 
 双人模式验收的是两份分审答案。汇总者要退回某项时，必须摘录相应分段的原文。无法匹配原文时不提交验收，双方有分歧时不发布总结果。引用匹配只验证出处，不能证明推理无误。单人复核原始主张时，正确退回错误主张也可以完成任务。
 
@@ -123,9 +126,46 @@ async with PairFlow("orders-v1") as flow:
 
 Node 用 `flow.estimate(task, {recurring: true, maxTurns: 3})` 和 `autoCost: true`。需要双人独立审核时指定 `require_pair=True`（Node 为 `requirePair: true`）。强制归档或独立审核时，预算不足会停止。自动分流需要显式启用。默认由宿主按原规则调度，宿主负责管理原生回调的费用和权限。
 
-**结构化分审（可选）**　任务参数 `structured=True`（Node 为 `structured: true`）或命令行 `--pair --structured`。每侧的 `answer` 必须包含所需事实、单位、顺序和引用。本地存档保留完整 `check`。主审会收到答案、未逐行重复的核算依据和全部 `exceptions`。旧版分审没有核验这些依据，改动任务后需重新预览。相同工单只回放原回执。主审核查事实和例外，最终交付遵循用户指定格式。回执中 `communication` 记录候选答案传输前后的字节数。该选项不能和定长向量 `count` 同用。短任务的结构字段可能增加总开销。只在需要可查依据或重复使用的场景启用。
+**需要逐项核算时**，设置 `structured=True`（Node 为 `structured: true`）或使用 `--pair --structured`。每侧在 `answer` 中保留必要事实、单位、顺序和引用。存档保留原始答案、核算依据和例外。主审单独接收业务内容、独立的 `check` 和全部 `exceptions`。只在依据逐行完全重复时省略它，恢复时保留完整依据。业务内容为可无损解析的 JSON 对象或数组时直接传值，也支持匹配本分支的 `R={…}` 等标签。标签不匹配、键重复或数字无法原样表示时保留原文。
 
-**自动选择通信格式**　把双分支任务的 `structured` 设为 `"auto"`，在 `flow.preview` 或 `flow.estimate` 的 `format` 字段查看选择及两种开销估算。两种格式都有回执时优先使用仍有效且已通过的结果。若两份已通过的最终答案不同，自动模式以 `OP_CONFLICT` 停止，查看历史后可明确指定 `true` 或 `false`。未完成的工单不会因切换格式而自动重发。没有可复用记录时按本地估算选择，估算相同则用普通文本。定长向量保留原协议，历史成本按向量长度单独统计。需要逐项核查依据时仍应显式选 `true`。此选项只决定通信格式，独立审核人数由宿主控制。
+主审核查业务字段、类型和证据，最终交付才套用用户要求的格式。主审退回、引用无法核验或来源失效仍会拦截交付。旧工单只读原回执，不会因升级重发。新回执的 `communication.layout` 为 `separate`，`storedBytes` 和 `sentBytes` 比较同一候选列表解包前后的 UTF-8 字节数。主审正文的实际大小见增量回执的 `aggregation.sentBytes`。自定义宿主可调用 `structuredCandidate(step, text)` 构造候选，增量审核时传 `structured: true`。
+
+### 双分审如何核验和复用结果
+
+内置 Codex 主审分别输出每个分支的布尔判定、具体核查依据和原文摘录。例如 `L_ok`、`L_check`、`L_quote`。拒绝可见材料时必须引用该侧连续原文。已省略的来源不允许编造引文。外部交付仍读取 `final`，只有 `deliverable` 为真才可使用。旧版自定义 Node 审核函数仍接收原有嵌套协议。设置 `review.guarded = true` 可启用新协议。
+
+**原样复用字段**适用于最终 JSON 需要完整保留分审结果的任务。下例让主审核算合计，宿主在全部批准后补入原始的 `L` 和 `R`。
+
+```js
+const task = {
+  summary: '返回 JSON 对象，L、R 保留对应门店对象，total 是两店净额合计。',
+  left: 'A 店销售 20 元，退款 3 元。answer 只写含 net 字段的 JSON 对象。',
+  right: 'B 店销售 6 元，无退款。answer 只写含 net 字段的 JSON 对象。',
+  structured: true,
+  directKeys: ['L', 'R']
+}
+const plan = flow.preview(task)
+const result = await flow.run(task, {expected: plan, maxTurns: 3})
+if (result.deliverable) console.log(result.final, result.copiedKeys)
+```
+
+Python 的任务字典使用同名键 `directKeys`，命令行可用 `--pair --structured --direct-keys L,R`。仅显式双分审的非向量任务支持此项，字段名必须与分支 ID 相同。启用时自定义审核函数也需支持新协议。明确指定后，只有全部目标值都能无损表示为完整 JSON 对象或数组，且无例外时才复用。否则在调用主审前改为生成完整答案，`copiedKeys` 为空。若主审又写入被复用字段、输出不合法或任一分支未通过，停止组装，不自动重试。
+
+主审发送前和写入决定时检查原始输入、分审正文、引用及版本。重放时再比对 `binding` 与独立保存的回执摘要。该检查用于发现归档不一致，不能代替业务核验或抵御对整库的恶意改写。更改复用字段会改变任务指纹。旧回执没有独立摘要，按现有源数据和审批记录核验。
+
+**重复材料自动去重**只处理主审请求中跨分支完全相同的原文。只有计入替换说明和标记后净省至少 96 字节，且保守估计有收益时才触发。归档与候选保持原样。命中时 `deduplication.savedBytes` 和 `sentBytes` 给出正文的 UTF-8 字节数变化，不代表计费 Token。
+
+**希望减少首稿开销时**，在 PairFlow 的任务中设置 `structured: "auto"`。用 `flow.preview` 或 `flow.estimate` 查看 `format.selected`、`format.reason` 和两种用量估算。预览不调用模型，自动选型不改变审核人数。强制要求留存结构化核算依据时请显式选 `true`。
+
+| 预览原因 | 选择依据 |
+|---|---|
+| `vector` | 定长向量保留原有协议，按向量长度估算。 |
+| `receipt` | 先读取现有回执。优先仍有效的已验收结果。两份有效答案冲突时以 `OP_CONFLICT` 停止。不会切换格式重试未完成的工单。 |
+| `budget`、`reuse` | 两种格式预计次数不同时选调用更少的一侧。实际派工仍受预算和引用复验约束。 |
+| `history` | 次数相同且历史不足时选普通文本。两种格式各需至少 3 条有效主审用量，需要新增分审时还各需至少 3 条分审用量。 |
+| `margin`、`tokens` | 历史充足时，只有结构化预计合计至少节省 100 Token 且至少节省 10% 才切换。 |
+
+以上阈值是保守经验值。无本地记录时，结构化分审的额外用量根据两轮 19 对同题双分支样本估计，包含输入、输出和转发开销。实际用量以回执为准。
 
 **按组更新表格（Node）**　仅适用于基于合计和行数的任务。宿主先统一单位、去重并处理版本、状态和映射。以下示例在内存中维护一个以分为单位的明细表。
 
@@ -178,21 +218,57 @@ async def revise(task, original_job):
 
 遇到已受理但长时间没有输出的任务，可在 Python 的 `PairFlow` 或 `SyncPairFlow` 设置 `patient=True`，在 Node.js 的 `createPairFlow` 设置 `patient: true`，或在 Quick 命令行加 `--patient`。该模式取消较短的空闲截止，分审和主审每次最多等待 210 秒，含启动时间。显式指定的底层超时优先。等待不会增加调用预算，也不会自动重试。原生回调和宿主自己的超时仍由宿主管理。若回执显示已受理但用量未知，请保留工单核对，避免再次计费。
 
+若之前出现已受理后多次连接重试，可在启动前设置环境变量 `CODEX_LEANLINK_RETRY_GRACE=1`，并启用 `patient`。仅在同一已受理回合收到至少两次重试通知、触发通知为连接故障、RPC 错误或超时时，允许等待至最多 270 秒。实际进入额外等待时回执记录 `telemetry.retryGraceMs`。不会重新提交任务。显式底层超时、取消和宿主截止仍优先。默认关闭。
+
+双审遇到分支末尾的简单 CSV 长表时，会尝试将同月日期的年、月提到列说明中。需至少 32 行数据，列数一致、格式简单且可逐字还原。原始行顺序、修订号和重复行都保留。含引号、跨月日期或无法确认结构时沿用原文。回执的 `table` 与各次分审的 `calls[].table` 记录处理行数和减少的字节。节省字节并不等于节省 Token。估算会额外考虑数字、分隔符和短字段的密度。
+
 可在单机本地盘显式设置 `local_wal=True` 或 `CODEX_LEANLINK_LOCAL_WAL=1`，在支持的 SQLite 版本上启用 WAL 并保留 FULL 同步。模式切换会持久保存在该库中，网络共享目录请勿使用。有锁导致无法切换时保留原模式。复制存档前先关闭全部连接，或使用 SQLite 备份接口。
 
-## 恢复分审或主审
+## 连接不稳定或服务过载时
 
-用菜单 `6` 输入本地双人工单 ID，先查看原文摘要、已保留分支、缺失分支和预计调用次数。只有输入 `/confirm` 后才会补做缺少的一份，并单独汇总。最多新增两次模型调用，已经发出的旧请求仍可能收费。重开原工单不会自动补缺。Quick 需要明确的部分回执。保留侧可以是本单独立结果，也可以是仍能核验来源、版本、批准记录和正文的复用结果。聊天补缺仍要求保留侧由本单独立生成。没有确认回执、两侧均失败、保留侧已退回或验收有争议时不适用。
+明确过载或限流（如 HTTP 429、503）会降并发并短暂等待。连接失败、反复重连或已受理后一直无输出直至推理超时，也可能触发串行。首次连接异常只降并发，连续异常才增加等待，最长 8 秒。额度用尽、登录失败和业务退回本身不触发降并发。
 
-菜单 `6` 或 `7` 预览补缺后，输入 `/confirm` 使用默认等待时限，输入 `/confirm patient` 确认同一份计划并允许每次最多等待 210 秒。延长等待不会增加模型调用次数。
+信号出现后 60 秒内，同一存档和工作区的新 Quick、PairFlow、聊天分审和代码生成任务共用一个名额。已发出的请求和宿主自行派发的任务不受影响。预览的 `pressure` 显示 `serial`、`busy` 和 `retryAfterMs`。每项任务最多等待一次，可以取消。遇到 `REVIEW_BUSY` 表示本次未启动模型，稍后重新预览。
 
-若两份分审都已完成，Quick 主审在提交前明确失败、超时或返回无效结果，预览核验通过后显示 `kind=main`。确认后只新增 1 次主审，重新检查完整证据。`mainSetup` 标明主审尚未提交，不计入原调用数。已受理的原请求可能仍计费，`recovery.previousKnownUsage` 和 `previousUsageUnknown` 保留已有记录。主审拒绝候选属于验收争议，不能用恢复绕过。
+排查时先看 `providerCode` 和 `deadlineStage`。`telemetry` 下的 `account` 记录账号检查耗时，`firstOutputMs` 记录首次输出时间，`meter` 标示计量状态。`retries` 统计服务端发出的重试通知，不能换算为新增模型调用数。`retryOffsetsMs` 只记录前 8 次通知到达时距本轮开始的毫秒数，无法据此确认服务端实际等待时长。旧回执可能缺少这些字段。
 
-命令行预览用 `node leanlink/quick.mjs --resume 工单ID --preview`。确认后用 `node leanlink/quick.mjs --resume 工单ID --ticket 预览返回的ticket --max-turns N`。N 使用预览的 `plannedTurns`，恢复主审为 1，补一个分支和汇总为 2，读取已恢复的回执为 0。与原工单使用同一工作区。每个输入版本仅一次补缺机会，结果不明也不重复派工。原回执在本地存档。补缺回执的用量只计算本次新增调用。
+## 恢复双审工单
 
-聊天中的双人分审用原工作区和工单号调用 `leanlink_consult`，提供原 `inputVersion`、`resume:"preview"`、`maxNew:0`，无需重传正文或分支。明确授权补缺后将 `resume` 改为 `"confirm"`，传入预览的 `ticket` 和 `maxNew:1`。只发原来缺失的请求，主对话另计。已验收侧沿用原引用，仅验收尚未决定的引用。部分回执不能视为完整交付。
+PairFlow 用同一份原始任务查找工单。程序先预览，再让使用者核对旧用量、缺失步骤和新增次数。确认后才调用恢复接口。Python 异步接口在这两个方法前加 `await`。
 
-默认单个分审的总时限为 110 秒，接收请求后连续 80 秒没有进展也会停止。仅本回合的非空输出增量和首次完整答复可以重置空闲计时。若完成通知先于答案或用量到达，默认模式从首次完成通知起最多留 2 秒接收剩余消息，不会缩短原等待时间，也不能延长总时限。清理子进程时保留已核实的计量。MCP 工具超时为 230 秒，显式传入的总时限仍然有效。回执中的 `deadlineStage` 标明超时发生在启动、接收、推理、结束通知、计量或清理阶段。旧回执缺少这些信息时无法反推原因。精简回执中 `usage:null` 表示用量不完整，`knownUsage` 只覆盖有记录的分支。无法核实的请求不会自动重发。
+```python
+plan = flow.preview_resume(task)
+print(plan["previousKnownUsage"], plan["previousUsageUnknown"], plan["plannedTurns"])
+if input("按以上次数补缺？输入 yes 确认  ") == "yes":
+    result = flow.resume(task, expected=plan, max_turns=plan["plannedTurns"])
+    if result["deliverable"]:
+        print(result["final"])
+```
+
+Node.js 用 `const plan = flow.previewResume(task)` 预览，确认后执行 `await flow.resume(task, {expected: plan, maxTurns: plan.plannedTurns})`。任务、来源或预算变更会阻止派发。重复确认只读取记录，处理中或尚未验收的结果不会交付。
+
+菜单 `6` 输入原工单 ID，或在 `7` 输入 `r1` 预览最近一项。按 `plannedTurns` 核对新增调用上限，重开工单不会自动付费。
+
+| 预览结果 | Quick、PairFlow 或托管双审 | `leanlink_consult` 分审 |
+| --- | --- | --- |
+| `kind=restart`，核实两侧都未提交 | 原预算内串行分审再汇总，最多 3 次 | 串行分审，最多 2 次 |
+| 一侧仍有效 | 补一侧再汇总，最多 2 次 | 补一侧，最多 1 次 |
+| `kind=main`，两侧已完成 | 只恢复主审，最多 1 次 | 主对话另计 |
+| 已有恢复回执 | 0 次 | 0 次 |
+
+Quick 可保留来源、版本、批准记录和正文均能核验的复用分支。`leanlink_consult` 仅保留本单独立生成的结果。
+
+菜单 `6` 或 `7` 预览补缺后，输入 `/confirm` 使用默认等待时限，输入 `/confirm patient` 确认同一份计划并允许每次默认最多等待 210 秒。延长等待不会增加模型调用次数。
+
+主审明确未提交（`mainSetup`）、超时或返回无效结果时，核验通过可按 `kind=main` 重查完整证据。业务争议不能通过恢复绕过。已受理或受理不明都不自动重发。`previousUsageUnknown` 为真时，旧请求可能仍计费，确认补审前请核对 `previousKnownUsage`。
+
+同一工作区先用 `node leanlink/quick.mjs --resume 工单ID --preview`，获准后用 `node leanlink/quick.mjs --resume 工单ID --ticket 票据 --max-turns N`，N 必须等于预览的 `plannedTurns`。每张票据只授权一次。若补审又明确停在下一步提交前，可重新预览，按新票据和剩余步骤再次确认。原记录保留，补审用量仅计本次新增调用。
+
+使用 `leanlink_consult` 时，在原工作区提供 `run`、原 `inputVersion`、`resume:"preview"` 和 `maxNew:0`，无需重传正文或分支。预览为 0 时无需再确认。若 `plannedTurns` 为 1 或 2，获准后改为 `resume:"confirm"`，传预览 `ticket` 并把 `maxNew` 设为相同次数。只验收尚未决定的引用。
+
+默认每次托管调用总时限 110 秒，受理后连续 80 秒没有输出进展会停止。仅非空输出增量或首次完整答复重置空闲计时。完成通知先到时，默认最多留 2 秒接收剩余消息，不延长总时限。插件的 MCP 工具超时配置为 460 秒。`usage:null` 表示用量不完整，`knownUsage` 只覆盖已计量部分。
+
+默认模式提交前至少要剩 30 秒，`patient` 模式至少要剩 60 秒。不足时停止提交，查看 `telemetry.reserveMs` 和 `telemetry.remainingMs`。这两个阈值尚未用线上流量校准。显式指定底层超时时沿用指定值，不额外预留。
 
 ## 只传变化的内容
 
@@ -210,7 +286,15 @@ async def revise(task, original_job):
 
 > 请用 $leanlink-codex:leanlink 轻量复核，只用主 Agent，核对后一次留档。
 
-明确要求双人文本分审时，技能优先调用 `leanlink_consult`，每个工单输入版本最多派两名审阅者。主对话独立验收，另计用量。工具可能需要 Codex 审批。无交互环境无法审批时可使用上面的文本入口。在 MCP 进程设置 `CODEX_LEANLINK_DISABLE_CONSULT=1` 可关闭此工具。需要读写项目、检索或原生 Agent 时用普通聊天，其总回合数由 Codex 控制。Windows 上若技能文件读取失败，在新对话的技能菜单明确选择 LeanLink，或使用已提供的 MCP 工具。
+**由主对话验收**时用 `leanlink_consult`，每个工单输入版本最多两名分审，主对话另计用量。需要读写项目、检索或原生 Agent 时用普通聊天。
+
+**由 LeanLink 负责两名分审和主审**时可选 `leanlink_managed_pair`，使用 GPT-6.2 Sol 中等推理。同一任务不再调用 `leanlink_consult` 或另做一次验收。
+
+1. 传 `workspace`、`action:"preview"` 和 `input:{summary,left,right}`。共同规则放入 `input.shared`。按需设置 `incremental:true`、`format:"structured"`。只有明确要求原样复制顶层字段时才加 `directKeys:["L","R"]`。命中回执直接返回，无新增调用。
+2. 需要调用时，在同一连接只传 `workspace`、`action:"confirm"`、返回的 `ticket` 和等于 `plannedTurns` 的 `maxTurns`，再在原生表单批准。票据过期或断开连接后重新预览。客户端不支持表单时不会派工，可用本地 PairFlow。
+3. 中断后只传 `workspace`、`action:"recover"` 和原 `run` 预览恢复，按同样流程确认。仅当 `deliverable:true` 才可交付 `final`。
+
+在 MCP 进程设置 `CODEX_LEANLINK_DISABLE_CONSULT=1` 可同时关闭这两个工具。
 
 ## 试一个多 Agent 任务
 

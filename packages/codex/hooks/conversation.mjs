@@ -74,7 +74,7 @@ function describeTeam({ models, efforts }) {
 }
 
 const useSkill = 'Follow leanlink-codex:configure-team. Reuse its instructions if already in context.';
-const delegation = 'Handle simple serial work directly. Multiple short checks can share one reviewer. Respect explicit overrides. Apply preferences only to branches the task needs. Reuse current instructions and verified evidence when still visible and unchanged. Follow leanlink-codex:leanlink for team requests. Use leanlink_consult once for explicit text-review pairs with supported settings, native workers for tool work.';
+const delegation = 'Handle simple serial work directly. Multiple short checks can share one reviewer. Respect explicit overrides. Apply preferences only to branches the task needs. Reuse current instructions and verified evidence when still visible and unchanged. Follow leanlink-codex:leanlink for team requests. For an explicit LeanLink-managed final review, use leanlink_managed_pair with its preview, exact budget and native approval. For readers only, use leanlink_consult once with supported settings. Never run both. Use native workers for tool work.';
 const askChoice = [
   'Call the LeanLink tool leanlink_choose_team to open the native model and reasoning-effort form in this conversation. Wait for the submitted choice before assigning subagents. If the user cancels, acknowledge the cancellation and keep the task pending.',
   `Use the following text instructions only if the form is unavailable or the user requests a custom model ID outside the form list. Ask the user to choose before assigning subagents. Show the default pair ${describeTeam(teamSettings(defaultModels))} first with the reply \`LeanLink 默认\`.`,

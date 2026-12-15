@@ -8,6 +8,7 @@ import { codeRequest, codeModel, decodeCodeResponse } from './code-request.mjs';
 import { evaluator, handoff, pairs, testFailures } from './code-schedule.mjs';
 import { readProject, probeProject, projectCurrent, validateChanges, publishProject } from './code-files.mjs';
 import { checkIsolated } from './code-check.mjs';
+import { withAdmission, recordPressure } from './review-pressure.mjs';
 
 const hash = value => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 const id = new RegExp(ID_PATTERN);
@@ -143,13 +144,24 @@ export async function runCode(archive, task, {
     state.format=request.format;
     state.usedBaseline=!!prior;
     state.status=action==='repair'?'repairing':'generating';
-    store.save(state);
-    let response;
-    try {
-      response=await review({brief:request.brief,...codeModel,signal},{
-        contract:request.contract,timeout:125000,beforeSubmit:()=>projectCurrent(snapshot),
-      });
-    } catch(error) {
+    const attempt=await withAdmission(archive,signal,admit=>archive.transaction(()=>{
+      admit({workspace});
+      projectCurrent(snapshot);
+      store.save(state);
+    }),async()=>{
+      try{
+        const response=await review({brief:request.brief,...codeModel,signal},{
+          contract:request.contract,timeout:125000,beforeSubmit:()=>projectCurrent(snapshot),
+        });
+        return {response};
+      }catch(error){
+        recordPressure(archive,workspace,error);
+        return {error};
+      }
+    });
+    const {response}=attempt;
+    if('error' in attempt){
+      const {error}=attempt;
       state.failure=failureDetails(error);
       const unsent=unsubmitted(error);
       if(!unsent){state.calls.push({...stamp(error),...state.failure});newTurns++;}

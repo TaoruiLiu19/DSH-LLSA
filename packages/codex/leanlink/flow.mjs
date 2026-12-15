@@ -6,7 +6,7 @@ import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Archive, ID_PATTERN, hasVisibleText, ToolError } from './store.mjs';
-import { previewQuick, quickReview, chooseExistingFormat } from './quick.mjs';
+import { previewQuick, quickReview, chooseExistingFormat, previewResume, resumeQuick, canDeliver } from './quick.mjs';
 import { costPlan } from './cost-plan.mjs';
 import { rowSnapshot } from './row-totals.mjs';
 export { createRowTotals } from './row-totals.mjs';
@@ -20,7 +20,7 @@ export function pairRoute({recurring=false,verifiedCache=false,fresh=false,requi
   return 'archive';
 }
 
-function taskFor(workspace,{summary,left,right,shared='',count,parallel=true,incremental=false,requireSource,structured=false},maxTurns){
+function taskFor(workspace,{summary,left,right,shared='',count,parallel=true,incremental=false,requireSource,structured=false,directKeys},maxTurns){
   // Separating the shared rule from the aggregation-only instruction matters:
   // shared input must invalidate both readers, even if the data is unchanged.
   if(![summary,left,right].every(hasVisibleText)||typeof shared!=='string'||
@@ -29,7 +29,7 @@ function taskFor(workspace,{summary,left,right,shared='',count,parallel=true,inc
   if(!Number.isInteger(maxTurns)||maxTurns<0||maxTurns>3)invalid('Supply a turn budget of 0 to 3');
   if(typeof structured!=='boolean')invalid('Expected a Boolean structured option');
   const section=s=>shared?JSON.stringify({shared,brief:s}):s;
-  return {workspace,pair:true,count,parallel,maxTurns,incremental,requireSource,structured,
+  return {workspace,pair:true,count,parallel,maxTurns,incremental,requireSource,structured,directKeys,
     text:summary+'\n【L】\n'+section(left)+'\n【R】\n'+section(right)};
 }
 
@@ -49,26 +49,59 @@ export function createPairFlow({workspace,home=process.env.CODEX_LEANLINK_HOME||
   function select(input,maxTurns,preferred='archive',policy={}){
     if(input.structured!=='auto')return {task:taskFor(workspace,input,maxTurns)};
     const plain=taskFor(workspace,{...input,structured:false},maxTurns);
-    if(plain.count!==undefined)return {task:plain,format:{selected:'vector'}};
+    if(plain.count!==undefined)return {task:plain,format:{selected:'vector',reason:'vector'}};
     const a=archive();
     function option(task){
       const plan=previewQuick(a,{...task,maxTurns:3});
-      const cost=costPlan(a,task,plan,preferred,policy);
+      const cost=costPlan(a,task,plan,preferred,policy,!review||review.tableWire===true);
       const {calls,tokens}=cost.managed;
       return {task,plan,cost,quote:{calls,tokens}};
     }
     return a.transaction(()=>{
       const left=option(plain),right=option({...plain,structured:true});
       const text=left.quote,structured=right.quote;
-      // An existing receipt (even an incomplete one) must not be bypassed by
-      // changing format. Otherwise do not add calls for a speculative saving.
-      const choose=!text.calls && !structured.calls
-        ? chooseExistingFormat(a,plain,right.task)==='structured'
-        : text.calls>0 && structured.calls<=text.calls &&
-          (structured.tokens<text.tokens || (text.calls>maxTurns && structured.calls<=maxTurns));
-      const {task,plan,cost}=choose?right:left;
-      return {task,plan,cost,format:{selected:choose?'structured':'text',text,structured}};
+      function pick(selected,reason){
+        const {task,plan,cost}=selected==='structured'?right:left;
+        return {task,plan,cost,format:{selected,reason,text,structured}};
+      }
+      // A failed or pending receipt cannot authorize a fresh paid attempt.
+      if(!text.calls && !structured.calls)return pick(chooseExistingFormat(a,plain,right.task),'receipt');
+      if(!text.calls || !structured.calls)return pick(!text.calls?'text':'structured','receipt');
+      // Verified reuse is stronger evidence than projections. Never spend
+      // an additional turn to chase a lower token estimate, in either direction.
+      if(text.calls!==structured.calls){
+        const fitsOnlyOne=(text.calls<=maxTurns)!==(structured.calls<=maxTurns);
+        return pick(text.calls<structured.calls?'text':'structured',fitsOnlyOne?'budget':'reuse');
+      }
+      // Equal-call thresholds are conservative heuristics. Require enough
+      // samples for each relevant median and a meaningful saving. With both
+      // readers reused, only the cost of main review remains uncertain.
+      const calibrated=({cost:{samples}})=>samples.main>=3 && (text.calls===1 || samples.reader>=3);
+      if(!calibrated(left) || !calibrated(right))return pick('text','history');
+      const saving=text.tokens-structured.tokens;
+      if(Math.abs(saving)<Math.max(100,Math.ceil(text.tokens/10)))return pick('text','margin');
+      return pick(saving>0?'structured':'text','tokens');
     },{preview:true});
+  }
+  // The original input, rather than a caller-selected run ID, binds
+  // recovery to the task, including live row handles and shared rules.
+  function recoveryScope(snapshot){
+    const {task}=select(snapshot.input,0);
+    try{
+      const match=previewQuick(archive(),task);
+      return {workspace,run:match.run,inputVersion:1};
+    }catch(e){
+      if(e.code==='TURN_LIMIT')throw new ToolError('PLAN_CHANGED','No matching task. Check the original inputs before recovery.');
+      throw e;
+    }
+  }
+  function delivery(receipt,snapshot){
+    const changed=snapshot.isCurrent && !snapshot.isCurrent();
+    if(changed || !canDeliver(receipt) || !receipt.coverage?.complete){
+      const {final,...rest}=receipt;
+      return {...rest,...(changed?{historical:true,reason:'stale'}:{}),deliverable:false};
+    }
+    return {...receipt,deliverable:true};
   }
   const api={
     preview(input,{maxTurns=3}={}){
@@ -85,7 +118,7 @@ export function createPairFlow({workspace,home=process.env.CODEX_LEANLINK_HOME||
       const {task,format,plan:priced,cost}=select(rowSnapshot(input).input,maxTurns,preferred,policy);
       const a=archive();
       const plan=priced??previewQuick(a,{...task,maxTurns:3});
-      return {...plan,...(format?{format}:{}),cost:cost??costPlan(a,task,plan,preferred,policy)};
+      return {...plan,...(format?{format}:{}),cost:cost??costPlan(a,task,plan,preferred,policy,!review||review.tableWire===true)};
     },
     async run(input,{maxTurns,expected,signal}={}){
       signal?.throwIfAborted();
@@ -96,18 +129,28 @@ export function createPairFlow({workspace,home=process.env.CODEX_LEANLINK_HOME||
       try{
         const receipt=await quickReview(a,task,{expected,signal,review,patient,isCurrent:snapshot.isCurrent});
         const result=format?{...receipt,format}:receipt;
-        // Even a zero-turn replay can yield while the host applies an edit.
-        if(snapshot.isCurrent && !snapshot.isCurrent()){
-          const {final,...rest}=result;
-          return {...rest,historical:true,deliverable:false,reason:'stale'};
-        }
-        // A user may still inspect a historical receipt using Quick history.
-        // An automatic consumer only gets a currently approved result.
-        if(result.historical || result.status!=='reviewed'||!result.coverage?.complete){
-          const {final,...rest}=result;
-          return {...rest,deliverable:false};
-        }
-        return {...result,deliverable:true};
+        return delivery(result,snapshot);
+      }finally{--active;}
+    },
+    previewResume(input){
+      const scope=recoveryScope(rowSnapshot(input));
+      return previewResume(archive(),scope);
+    },
+    async resume(input,{maxTurns,expected,signal}={}){
+      signal?.throwIfAborted();
+      if(expected?.status!=='preview' || typeof expected.ticket!=='string' ||
+         !/^[a-f0-9]{64}$/u.test(expected.ticket) || !Number.isInteger(maxTurns) ||
+         maxTurns<0 || maxTurns>(expected.kind==='restart'?3:2) || maxTurns!==expected.plannedTurns)
+        invalid('Confirm a recovery preview and its exact turn limit');
+      const snapshot=rowSnapshot(input);
+      const scope=recoveryScope(snapshot);
+      if(expected.workspace!==workspace || expected.run!==scope.run || expected.inputVersion!==1)
+        throw new ToolError('PLAN_CHANGED','The recovery task changed. Preview again.');
+      ++active;
+      try{
+        const result=await resumeQuick(archive(),{...scope,ticket:expected.ticket,maxTurns},
+          {review,signal,patient,isCurrent:snapshot.isCurrent});
+        return delivery(result,snapshot);
       }finally{--active;}
     },
     async dispatch(input,{native,maxTurns,nativeParallel=false,signal,autoCost=false,...policy}={}){
@@ -142,7 +185,13 @@ export function createPairFlow({workspace,home=process.env.CODEX_LEANLINK_HOME||
       if(!autoCost&&nativeParallel&&!policy.requireArchive&&!policy.requirePair&&maxTurns===3&&expected.plannedTurns>=2)return host();
       const result=await api.run(input,{maxTurns,expected,signal});
       checkSource();
-      if(!result.deliverable)throw new ToolError('NOT_APPROVED','Check the receipt for '+result.run);
+      if(!result.deliverable){
+        const providerCode=result.calls?.find(c=>c.providerCode)?.providerCode;
+        const hint=!result.historical && !result.recovery && result.status==='incomplete' ?
+          ' Check recovery with previewResume(input) before resubmitting.' : '';
+        throw new ToolError('NOT_APPROVED','Check the receipt for '+result.run+(providerCode?' ('+providerCode+')':'')+'.'+hint,
+          {run:result.run,...(providerCode?{providerCode}:{})});
+      }
       return result.final;
     },
     close(){
@@ -167,7 +216,10 @@ if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href && p
         const req=JSON.parse(line);
         if(req.action==='preview')response=flow.preview(req.input,{maxTurns:req.maxTurns});
         else if(req.action==='estimate')response=flow.estimate(req.input,{...req.policy,maxTurns:req.maxTurns});
-        else if(req.action==='run'){
+        else if(req.action==='previewResume')response=flow.previewResume(req.input);
+        else if(req.action==='resume'){
+          response=await flow.resume(req.input,{maxTurns:req.maxTurns,expected:req.expected,signal:controller.signal});
+        }else if(req.action==='run'){
           if(req.expected!==undefined && req.expected?.status!=='preview')invalid('Invalid preview');
           response=await flow.run(req.input,{maxTurns:req.maxTurns,expected:req.expected,signal:controller.signal});
         }else invalid('Unknown action');

@@ -31,11 +31,12 @@ Each combination ran once per workflow with the same Sol coordinator and Luna wo
 
 ## Add LeanLink to an existing workflow
 
-All four examples preview locally. Running a live review uses your signed-in Codex account.
+All five examples preview locally. Running a live review uses your signed-in Codex account.
 
 | Framework | Integration point | Tested version |
 | --- | --- | --- |
 | [LangGraph](examples/frameworks/langgraph_pair.py) | StateGraph node | 1.2.24 |
+| [LangChain](examples/frameworks/langchain_pair.py) | RunnableLambda step | langchain-core 1.7.7 |
 | [CrewAI](examples/frameworks/crewai_pair.py) | Flow step | 1.15.44 |
 | [AutoGen](examples/frameworks/autogen_pair.py) | AgentChat message handler | 0.7.5 |
 | [Google ADK](examples/frameworks/adk_pair.py) | Custom agent | 2.15.1 |
@@ -49,7 +50,7 @@ python -m pip install langgraph==1.2.24
 python examples/frameworks/langgraph_pair.py
 ```
 
-Look for `plannedTurns: 3` and `newTurns: 0`. An empty archive needs two readers and a final review. The preview sends none of these requests. [Four runnable examples](examples/frameworks) · [Python and Node.js APIs](packages/codex/README.en.md#integrate-an-existing-pair-of-reviewers)
+Look for `plannedTurns: 3` and `newTurns: 0`. An empty archive needs two readers and a final review. The preview sends none of these requests. [Five runnable examples](examples/frameworks) · [Python and Node.js APIs](packages/codex/README.en.md#integrate-an-existing-pair-of-reviewers)
 
 ## How many calls can branch reuse skip?
 

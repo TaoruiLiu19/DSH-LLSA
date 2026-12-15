@@ -15,7 +15,9 @@ codex plugin add leanlink-codex@dsh-llsa-codex
 
 Start a new Codex conversation, choose LeanLink and ask the main agent to check your material and save the result once. Request two independent reviewers explicitly when needed. Windows users can also open `package/LeanLink.cmd` with a signed-in Codex runtime. The menu lists local Quick text jobs separately from chat.
 
-Press `?` for an example. Press Enter for automatic routing, paste the task and enter `/run` on a separate line to preview. Option `8` reads a quoted or unquoted absolute path to a local UTF-8 txt, md, csv, log or json file. Enter an optional one-line question. The entire file and question must fit in 24,000 UTF-8 bytes. The BOM is removed and whitespace is preserved. Commands in a file are plain text. Use `/confirm` to send, or `/serial` to authorize sequential execution when both readers are new. Any other response cancels. A matching receipt is retrieved automatically.
+Press `?` for an example. Press Enter for automatic routing, paste the task and enter `/run` on a separate line to preview. Option `8` reads a quoted or unquoted absolute path to a local UTF-8 txt, md, csv, log or json file. Enter an optional one-line question. The entire file and question must fit in 24,000 UTF-8 bytes. The BOM is removed and whitespace is preserved. Commands in a file are plain text. Use `/confirm` to send, or `/serial` when offered to authorize sequential execution. Any other response cancels. A matching receipt is retrieved automatically.
+
+For an advanced pair, select `A`, then `1` for plain text, `2` for structured readers or `3` to also copy JSON fields. All three modes review the first draft in full and allow incremental review on revisions. `/run` previews locally. Confirm the displayed budget of up to three calls. Use `A` → `3` only for exact top-level `L` and `R` copies. Put the goal first, use `【L】` and `【R】` on separate lines and ask each reader for a complete JSON object or array in `answer`. Only the menu selection enables copying. Check `copiedKeys` in the receipt.
 
 Option `9` tests Windows MXC isolation for Node.js and Python with built-in probes. It does not open project files or request inference. If a restricted terminal cannot create a nested sandbox, open `LeanLink.cmd` directly from the Windows desktop and check again.
 
@@ -63,11 +65,11 @@ Two new readers can overlap once the first turn is acknowledged. Both may incur 
 
 For explicit text pairs in chat, `leanlink_consult` accepts an optional integer-vector `count` from 1 to 256 per branch. Invalid results get no approval reference or paid retry. Always check semantics. Use `compact:true` for evidence, refs, errors, reuse and total usage without per-reader telemetry. Replay identical arguments with `compact:false` to see the full local record. Set `serial:true` for sequential checks.
 
-On Windows open [LeanLink.cmd](ui/LeanLink.cmd), select `1`, paste the task, and submit with `/run` on a separate line. Use `2` for two independent readers followed by a final check. From the plugin directory, run `node leanlink/quick.mjs --file task.txt` or supply UTF-8 text on stdin. The default issues at most one Codex turn. Add `--pair` for up to three. For a pair write the overall question first and use exactly two headings such as `【a】` and `【b】`, each on its own line. Each reader gets only its section, so include the question and evidence there. Only the final reviewer sees the entire task.
+On Windows open [LeanLink.cmd](ui/LeanLink.cmd). Main menu `1` (solo), `2` (pair and coordinator) and `3` (incremental revision) authorize up to one, three and two calls respectively when you enter `/run` on a separate line. Use `5` or `A` to preview first. From the plugin directory run `node leanlink/quick.mjs --file task.txt` or supply UTF-8 text on stdin. The default issues at most one Codex turn. Add `--pair` for up to three. For a pair write the overall question first and use exactly two headings such as `【a】` and `【b】`, each on its own line. Each reader gets only its section, so include the question and evidence there.
 
 This path uses the local Codex ChatGPT login and GPT-6.2 Sol at medium effort. Input goes to Codex. Text, results and usage are archived locally. No project access or web search is available. The limit is 24,000 UTF-8 bytes. Oversized answers or final briefs can stop the review. Turn limits do not guarantee a price.
 
-Identical content and mode in the same workspace reuse the original receipt, including incomplete work. The default workspace is `quick` unless pinned. Inspect the run before using a new `--run` or changing whitespace, which may trigger new charges. Check decisions for rejections. On replay `newTurns` is zero and `calls` describes the original run.
+Identical content and mode in the same workspace reuse the original receipt, including incomplete work. The default workspace is `quick` unless pinned. Preview recovery on the original run first. Changing `--run` or whitespace may trigger new charges. On replay `newTurns` is zero and `calls` describes the original run. A `historical:true` receipt is for inspection only. Even `reviewed` on that receipt does not count as a successful delivery.
 
 In pair mode a rejection needs a matching quote from the relevant section. An unmatched quote prevents committing the review. Disputed aggregates are withheld. A matching quote establishes provenance only. In solo mode the reviewer may legitimately reject an incorrect claim.
 
@@ -100,9 +102,31 @@ For the asynchronous API use `await flow.run(task, expected=plan, max_turns=plan
 
 **Local cost estimates.** Use `await flow.estimate(task, recurring=True, max_turns=3)` or `flow.estimate(task, {recurring:true, maxTurns:3})`. The `cost` field reports expected input plus output tokens for `solo` and `managed`, along with the route, reason and sample counts. The estimate uses local receipts, source size and verified reuse, falling back to defaults. It does not authorize spending or guarantee quality. When the host can supply a comparable one-turn native callback, opt in to cost routing with `auto_cost=True` or `autoCost: true` on dispatch. Use `require_pair=True` or `requirePair: true` to insist on independent readers. Required reviews stop if the budget cannot cover them.
 
-**Optional structured messages.** Set `structured=True` on the Python input, `structured: true` in Node, or use `--pair --structured`. The coordinator receives the complete answer, all exceptions and supporting checks that are not already present as exact lines. The original check stays in the archive. Preview revised work again after an upgrade. Earlier readers did not have their checks reviewed. Identical jobs still replay the old receipt. The coordinator judges facts and exceptions and enforces the requested format on final delivery. Inspect `communication` for candidate byte counts. This mode excludes `count`. Schema overhead can outweigh communication savings on short tasks.
+**For an auditable breakdown**, set `structured=True` in Python, `structured: true` in Node or use `--pair --structured`. Each `answer` must contain the required facts, units, ordering and citations. The archive retains all checks and exceptions. The coordinator receives the business value separately from `check` and `exceptions`. An exact repeated line may be omitted from the check field. Recovery includes the full proof. Losslessly representable JSON objects and arrays can carry a matching step label such as `R={…}`. A mismatched label, duplicate key or a number that cannot round-trip leaves the original text intact.
 
-**Adaptive communication.** Set `structured` to `"auto"` in a PairFlow task. Inspect `format` in the preview or estimate. Both forecasts use the same local read snapshot. Managed turns recheck live group totals and reused sources just before submission. A current approved receipt wins over a failed one. If two approved answers differ, auto mode raises `OP_CONFLICT` without a new call. Inspect both before setting `structured` explicitly. An incomplete receipt does not trigger a retry in another format. Otherwise the planner compares estimated costs without increasing the call count to pursue savings. Ties favor plain text. Explicit vectors keep their existing contract. Cost history is isolated by vector length. Request structured output explicitly if checks must be archived. This option does not choose the number of reviewers.
+The coordinator checks business fields, types and evidence. The requested presentation format applies to final delivery. Rejections, unverifiable quotes and stale sources still block release. Existing jobs replay their original receipts. New receipts set `communication.layout` to `separate` and compare UTF-8 bytes of the candidate list before and after unpacking in `storedBytes` and `sentBytes`. For incremental jobs, `aggregation.sentBytes` measures the actual coordinator brief. Custom hosts can use `structuredCandidate(step, text)` and pass `structured: true` to incremental review.
+
+### Paired decisions and direct JSON fields
+
+The built-in Codex coordinator uses a Boolean decision, a concrete check and an exact source excerpt per branch, for example `L_ok`, `L_check` and `L_quote`. A rejection needs a contiguous quote from the corresponding visible source. An omitted source must have an empty quote. Use `final` only when `deliverable` is true. Custom Node reviewers retain the nested contract by default and can opt in with `review.guarded = true`.
+
+If your final JSON object needs exact copies of the branch values, add `directKeys: ['L','R']` to an explicit non-vector pair. Use the same key in a Python task dict or pass `--pair --structured --direct-keys L,R` on the CLI. This opts custom reviewers into the typed contract. Ask each reader for a complete JSON object or array and specify the final fields in the goal. The host copies only named step IDs and only after approval. When any requested value is ambiguous, lossy or carries exceptions, the coordinator generates the full answer in the same call. See `copiedKeys` for the actual selection. An invalid assembled response or a key collision blocks delivery without automatic retries.
+
+The host validates source and candidate bytes before submission and again inside the decision transaction. A separate receipt digest binds new approvals to their evidence at replay. Legacy receipts are checked against their existing evidence and decisions. This detects inconsistent records but cannot protect against a rewrite of the entire database. Changing the key selection changes the task identity.
+
+Exact repeated source blocks can be factored out of the full coordinator request when estimated savings are positive and net savings reach 96 UTF-8 bytes after overhead. `deduplication.savedBytes` and `sentBytes` measure request material only. The original archive and candidates are retained.
+
+**To reduce first-pass overhead**, set `structured: "auto"` in the PairFlow task. Inspect `format.selected`, `format.reason` and both forecasts with `flow.preview` or `flow.estimate`. The comparison is local and keeps the reviewer count unchanged. Set `true` explicitly if structured checks are required.
+
+| Preview reason | Selection rule |
+|---|---|
+| `vector` | Keep the fixed-length vector contract and price by vector length. |
+| `receipt` | Read an existing receipt first. Prefer a current approval. Conflicting approved answers raise `OP_CONFLICT`. An incomplete receipt cannot trigger a retry in another format. |
+| `budget`, `reuse` | Prefer fewer calls. Recheck sources and the authorized turn limit before dispatch. |
+| `history` | With equal call counts, prefer text until each format has at least three valid coordinator usage samples. If readers are needed, each format also needs three reader samples. |
+| `margin`, `tokens` | With sufficient history, use structured output only when the projected total saving is at least 100 tokens and at least 10%. |
+
+These thresholds are conservative heuristics. Before local calibration, the estimated extra cost of structured messages uses 19 matched reader pairs from two trials of two-branch jobs, including input, output and forwarding. Use receipts for actual usage.
 
 **Grouped totals in Node.** Import `createRowTotals` from `leanlink/flow.mjs`. Give it normalized rows such as `[{id:'T1',group:'A',amount:1200}]` after resolving versions, units and duplicates. Update by ID with `table.apply({upsert:[...rows],remove:['T2']})`. Only the old and new groups of updated rows are touched. Use `table.branch('A total in cents',['A'])` in the same Node process to bind a branch to its current sum and row count. Reuse the task object and preview again after a change. If the selected aggregates change during a run, unsent calls stop and the old result is withheld. Calls already in progress may still be charged. A native callback receives the resolved task snapshot. For a fixed or serializable snapshot, use `table.brief()` with the same arguments and regenerate the text after changes. Omit the group list for global comparisons. Values and totals must be safe integers. Use this in-memory helper only when sums and counts suffice. Review individual transactions against their original records.
 
@@ -122,19 +146,55 @@ To select automatically in an already authorized workflow, call `await flow.disp
 
 For recurring work that may be archived, set `require_archive=True` on the initial review and every revision to prioritize reuse. Otherwise an empty archive can stay empty when a parallel host takes every cold job. Use `patient=True` on Python `PairFlow` or `SyncPairFlow`, `patient: true` on Node.js `createPairFlow`, or `--patient` in Quick. This removes the shorter idle cutoff and allows up to 210 seconds per managed reader and final review, including setup. An explicit lower-level timeout still takes precedence. This option does not raise the call budget, retry accepted requests, or extend the host's own deadline. Inspect the receipt before resubmitting if usage is unknown.
 
+For recurrent connection interruptions, set `CODEX_LEANLINK_RETRY_GRACE=1` before launch and enable `patient`. The same accepted turn may wait up to 270 seconds if it reports at least two retries and the triggering notice indicates a connection error, RPC error or timeout. Actual extensions record `telemetry.retryGraceMs`. No additional turn is submitted. Cancellation, explicit timeouts and host deadlines still apply. This option defaults to off.
+
+Paired reviews can factor a repeated year and month out of a date column in a simple trailing CSV with at least 32 records. The encoded rows must reconstruct the original bytes exactly. Row order, revisions and duplicates remain unchanged. Unsupported layouts stay literal. The receipt fields `table` and `calls[].table` report rows and bytes saved. Cost estimates account for dense numeric fields and delimiters. Actual token savings vary.
+
 Optional `local_wal=True` or `CODEX_LEANLINK_LOCAL_WAL=1` requests SQLite WAL with FULL synchronization on a supported single-host local disk. This setting persists on the database. Do not use it for network shares. Stop all clients before copying the archive or use SQLite's backup API. If a lock prevents switching, the existing mode stays active.
 
-## Resume a partial text pair or failed coordinator
+## Unstable connections and overload
 
-After previewing a recovery in menu `6` or `7`, `/confirm` keeps the default deadlines. `/confirm patient` confirms the same plan with up to 210 seconds per call.
+Explicit overload or rate limiting, including HTTP 429 or 503, reduces concurrency and adds a short delay. Connection failures, repeated reconnects and an accepted turn timing out in inference without progress can also trigger serial execution. The first connection incident only serializes subsequent jobs. Further incidents can add up to eight seconds of delay. Quota exhaustion, login errors and review decisions alone do not trigger this protection.
 
-In menu `6`, enter a local paired review ID. Check the preview, then enter `/confirm` to request only the missing reader and a new final review. This authorizes up to two additional calls. Earlier requests may still incur charges. Quick also accepts a retained result if its original, approved source is still current and matches the indexed evidence. Chat recovery still requires a result independently produced in that run. No automatic retry occurs for a disputed, superseded or unconfirmed job, a failed final review or a pair missing both replies.
+For 60 seconds after a signal, new Quick, PairFlow, chat review and code generation jobs share one slot within the same archive and workspace. This does not affect requests already in flight or jobs dispatched by the host itself. Check `serial`, `busy` and `retryAfterMs` under `pressure` in the preview. Each job waits at most once and can be cancelled. `REVIEW_BUSY` means no model turn started. Preview again later.
 
-Preview with `node leanlink/quick.mjs --resume ID --preview`. Confirm with `node leanlink/quick.mjs --resume ID --ticket TICKET --max-turns N` in the same workspace. Use the preview's `plannedTurns` for N. A missing reader plus aggregation takes two calls. A replay takes zero. When both readers completed but the coordinator failed before submission, timed out or returned malformed output, a verified Quick preview can offer `kind=main`. The receipt records confirmed pre-submission failures under `mainSetup` without adding a call. Recovery takes one coordinator call with full evidence and preserves earlier known costs and unknown usage. A dispute is never eligible. A durable reservation permits one recovery per input version. Reopening a job never retries it. The journal preserves the previous receipt. Recovery counters cover new calls only.
+For diagnosis, check `providerCode` and `deadlineStage`. Under `telemetry`, `account` shows account check timings, `firstOutputMs` shows time to first output and `meter` tracks usage reporting. `retries` counts server retry notices and cannot be used to infer additional model turns. `retryOffsetsMs` records the arrival times of the first eight notices in milliseconds from the start of the review. Actual server backoff is unknown. Older receipts may lack these fields.
 
-For chat, call `leanlink_consult` with the original workspace, run, inputVersion, `resume:"preview"` and `maxNew:0`. Omit text and branches. Only with explicit authorization, use `resume:"confirm"`, the returned ticket and `maxNew:1`. The chat coordinator is metered separately. Check only pending refs. Never infer complete delivery from one branch.
+## Resume a paired review
 
-Each reader defaults to a 110-second total budget and an 80-second idle limit after acceptance. Only nonempty output deltas or the first final message for that turn refresh the idle timer. If completion arrives before the answer or usage, the default path allows up to two seconds from the first completion notice to drain the remaining events. This never shortens the original wait or extends the overall budget. Explicit overrides still apply. The 230-second MCP timeout allows for serial readers and cleanup. New deadline receipts identify the affected phase in `deadlineStage`. Older records can lack this information. A compact receipt with `usage:null` is incomplete. Its `knownUsage` only counts metered requests.
+Give PairFlow the original task. Check earlier usage, missing steps and the new budget before confirming. In async Python, await both methods.
+
+```python
+plan = flow.preview_resume(task)
+print(plan["previousKnownUsage"], plan["previousUsageUnknown"], plan["plannedTurns"])
+if input("Type yes to confirm this recovery budget  ") == "yes":
+    result = flow.resume(task, expected=plan, max_turns=plan["plannedTurns"])
+    if result["deliverable"]:
+        print(result["final"])
+```
+
+In Node.js, preview with `const plan = flow.previewResume(task)`. After confirmation call `await flow.resume(task, {expected: plan, maxTurns: plan.plannedTurns})`. A change to the task, source evidence or budget blocks dispatch. Reconfirming only reads the record. Pending and unapproved results are withheld.
+
+In menu `6` enter the original run ID, or enter `r1` in `7` for the latest job. Check `plannedTurns` before confirming. Reopening a job never sends it automatically.
+
+| Preview | Quick, PairFlow or managed pair | `leanlink_consult` readers |
+| --- | --- | --- |
+| `kind=restart`, neither request submitted | Serial readers then coordinator, up to 3 calls within the original budget | Serial readers, up to 2 calls |
+| One valid reader | Missing reader and coordinator, up to 2 calls | Missing reader, up to 1 call |
+| `kind=main`, both readers complete | Coordinator only, up to 1 call | Main chat billed separately |
+| Existing recovery receipt | 0 calls | 0 calls |
+
+Quick can keep a reused result if its source, version, approval and content still verify. `leanlink_consult` requires a retained result independently produced in that run. `/confirm` uses the default deadlines. `/confirm patient` confirms the same plan with up to 210 seconds per call by default.
+
+After confirmed pre-submission failure (`mainSetup`), timeout or invalid coordinator output, a verified `kind=main` recovery uses full evidence. Recovery cannot override a dispute. Accepted requests and those with unknown acceptance are never resubmitted automatically. If `previousUsageUnknown` is true, earlier requests may still incur charges. Check `previousKnownUsage` before approving more calls.
+
+In the same workspace preview with `node leanlink/quick.mjs --resume ID --preview`. Once authorized, use `node leanlink/quick.mjs --resume ID --ticket TICKET --max-turns N` with N equal to `plannedTurns`. Each ticket authorizes one attempt. If recovery again stops verifiably before submitting the next step, preview again and confirm the remaining steps with a new ticket. The journal keeps the prior receipt. Recovery counters cover new calls only.
+
+For `leanlink_consult`, supply the original workspace, run, inputVersion, `resume:"preview"` and `maxNew:0`. Omit text and branches. A zero-turn preview needs no confirmation. If `plannedTurns` is 1 or 2, obtain approval and send `resume:"confirm"`, the returned ticket and `maxNew` equal to `plannedTurns`. Check only pending refs.
+
+Each managed call defaults to a 110-second total budget and an 80-second idle limit after acceptance. Only nonempty output deltas or the first final message refresh the idle timer. If completion arrives first, the default path allows up to two seconds for remaining events within the overall budget. The plugin sets a 460-second MCP tool timeout. `usage:null` means usage is incomplete. `knownUsage` covers metered requests only.
+
+The default path requires at least 30 seconds left before submission, or 60 seconds in `patient` mode. Otherwise it stops before sending. Check `telemetry.reserveMs` and `telemetry.remainingMs`. These thresholds have not been calibrated on live traffic. An explicit low-level timeout takes precedence without this reserve.
 
 ## Send changes only
 
@@ -150,7 +210,15 @@ For short checks select the first suggested prompt and append the workspace, run
 
 > Use $leanlink-codex:leanlink for a lightweight review. Use only the main agent and archive once after verification.
 
-For an explicitly requested pair on supplied text the skill prefers `leanlink_consult`, limited to two readers per run and input version. The main chat reviews separately and has its own cost. Tool use can require interactive approval. To disable this tool set `CODEX_LEANLINK_DISABLE_CONSULT=1` for the MCP process. For project work or native agents use ordinary chat, where Codex controls total turns. If the skill file cannot be opened, select LeanLink from the skill menu in a new conversation or use its available MCP tools.
+**For main-chat review**, `leanlink_consult` provides two readers per run and input version. The main conversation reviews separately and has its own cost. Use ordinary chat for project access, search or native agents.
+
+**For two readers and a LeanLink coordinator**, optionally use `leanlink_managed_pair` with GPT-6.2 Sol at medium effort. Do not also call `leanlink_consult` or submit a second review for the same work.
+
+1. Send `workspace`, `action:"preview"` and `input:{summary,left,right}`. Put common rules in `input.shared`. Set `incremental:true` or `format:"structured"` as needed. Use `directKeys:["L","R"]` only for explicitly requested exact top-level copies. Existing receipts replay immediately with no new turns.
+2. For new calls, send only `workspace`, `action:"confirm"`, the returned `ticket` and `maxTurns` equal to `plannedTurns` on the same connection. Approve the native form. Preview again after expiry or disconnection. Clients without form support cannot start a paid run through this tool. Local PairFlow is available instead.
+3. After interruption, preview recovery with only `workspace`, `action:"recover"` and the original `run`. Confirm as above. Use `final` only when `deliverable:true`.
+
+Set `CODEX_LEANLINK_DISABLE_CONSULT=1` for the MCP process to disable both tools.
 
 ## Try a delegated task
 

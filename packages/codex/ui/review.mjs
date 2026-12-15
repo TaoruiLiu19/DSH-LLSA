@@ -4,11 +4,12 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { stripVTControlCharacters } from 'node:util';
 import { Archive, ID_PATTERN, ToolError } from '../leanlink/store.mjs';
-import { previewQuick, quickReview, previewResume, resumeQuick } from '../leanlink/quick.mjs';
+import { noneSent } from '../leanlink/recovery-attempts.mjs';
+import { previewQuick, quickReview, previewResume, resumeQuick, canDeliver } from '../leanlink/quick.mjs';
 import { codeDialog, codeError } from './code.mjs';
 import { listRecent, readRecent, formatRecent } from './history.mjs';
 import { readTaskFile, validateText, maxBytes } from './input.mjs';
-import { deadlineHint } from './deadline.mjs';
+import { deadlineHint, providerHint } from './deadline.mjs';
 import { checkIsolated } from '../leanlink/code-check.mjs';
 
 const clean=text=>stripVTControlCharacters(text).replace(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\p{Bidi_Control}]/gu,'');
@@ -21,14 +22,20 @@ export function formatReceipt(r) {
   if (r.replayed) lines.push('已取回原回执，本次没有调用模型。');
   if (r.historical) lines.push('这份回执属于旧记录，请按工单查看最新进度。');
   if (r.recovery) {
-    if(r.recovery.kind==='main')lines.push('沿用两份分审结果，仅恢复主审。');
+    if(r.recovery.kind==='restart')lines.push('原工单没有发出模型请求，本轮按确认预算重新审核。');
+    else if(r.recovery.kind==='main')lines.push('沿用两份分审结果，仅恢复主审。');
     else lines.push('补缺记录保留了原分支 '+oneLine(r.recovery.kept)+'，未重复调用该审阅者。');
     if(r.recovery.previousUsageUnknown) lines.push('原工单部分用量无法确认。下方用量仅统计补缺流程。');
   } else if (r.reused?.length) lines.push('已复用验收过的分审结果  ' + r.reused.map(row=>row.step).join('、') + '。未重复调用这些审阅者。');
-  if (r.status === 'reviewed' || r.status === 'disputed') {
+  if (r.historical && r.status==='reviewed' && !r.final) {
+    lines.push('原验收依据已变更或无法重新核实，已隐藏汇总。');
+  } else if (r.status === 'reviewed' || r.status === 'disputed') {
     if (r.status === 'disputed') lines.push('分审与汇总有分歧，未发布总结果。请核对原文和记录。');
     else {
       lines.push('', r.final, '');
+      if (r.directKeys?.length && r.coverage?.complete) lines.push(r.copiedKeys?.length ?
+        '已原样复制审核通过的字段 '+r.copiedKeys.map(oneLine).join('、')+'。' :
+        '本轮未直接复制字段，主审生成了完整答案。');
       if (r.pair || r.calls?.length === 3) lines.push('以下验收的是分审答案，原题的判定请看上方汇总。');
     }
     lines.push(r.coverage.complete ? '全部验收通过' : '有未通过或待审项');
@@ -37,7 +44,8 @@ export function formatReceipt(r) {
       if (row.quote) lines.push('原文摘录  ' + row.quote);
     }
   } else {
-    const failure=r.mainSetup ?? r.failure ?? [...(r.results??[]),...(r.calls??[])].find(row=>row.stage||row.error);
+    const rows=[...(r.results??[]),...(r.calls??[])];
+    const failure=r.mainSetup ?? r.failure ?? rows.find(providerHint) ?? rows.find(row=>row.stage||row.error);
     const accountHint = new Map([
       ['identity','当前登录方式不符合要求，请在本机 Codex 使用 ChatGPT 账号登录。'],
       ['unavailable','未读取到登录账号，请核对本机 Codex 登录状态。'],
@@ -58,10 +66,13 @@ export function formatReceipt(r) {
       ['inference','未获得可核验的模型答复。'], ['tools','当前审阅环境无法隔离外部工具。'],
       ['UNVERIFIED_QUOTE','无法从对应分段中确认退回依据，未发布总结果。'],
     ]).get(stage);
-    lines.push('本次复核未完成。' + (deadlineHint(failure) || accountHint || hint || '请核对工单记录。'));
+    lines.push('本次复核未完成。' + (deadlineHint(failure) || providerHint(failure) || accountHint || hint || '请核对工单记录。'));
     if(r.mainSetup?.started===false)lines.push('两份分审已保留，主审请求尚未提交。');
-    if(r.status==='incomplete'&&!r.recovery&&!r.historical&&
-        (r.reason==='partial'||(r.pair&&(r.mainSetup?.started===false||r.calls?.at(-1)?.step==='@main')&&['deadline','runtime','response_invalid'].includes(r.reason))))
+    const restart=r.pair && r.reason==='failed' && noneSent({...r,status:'failed'});
+    if(restart&&!r.historical)lines.push('两侧均未提交。可在原工单预览恢复，确认后才会发出新请求。');
+    if(failure?.telemetry?.retries)lines.push('本轮连接重试 '+failure.telemetry.retries+' 次，未额外发起审核。');
+    if(r.status==='incomplete'&&(!r.recovery||restart||r.mainSetup||rows.some(x=>x.started===false&&(x.error==='review_failed'||x.error==='skipped')))&&!r.historical&&
+        (restart||r.reason==='partial'||(r.pair&&(r.mainSetup?.started===false||r.calls?.at(-1)?.step==='@main')&&['deadline','runtime','response_invalid'].includes(r.reason))))
       lines.push('可从菜单 7 按编号预览补缺，或在菜单 6 输入工单 ID '+oneLine(r.run)+'。');
     else lines.push('已保留工单。请先检查已有记录，避免重复扣费。');
   }
@@ -76,6 +87,13 @@ export function formatReceipt(r) {
   return clean(lines.join('\n'));
 }
 
+function pressureHint({pressure}){
+  if(!pressure)return '';
+  if(pressure.busy)return '过载保护中，已有任务在执行，请稍后重新预览。';
+  const wait=Math.ceil(pressure.retryAfterMs/1000);
+  return '过载保护中，'+(wait?'预计等待 '+wait+' 秒后':'')+'串行执行。';
+}
+
 export function formatPlan(plan) {
   const why={
     replay:'找到同内容的工单，可直接取回。',
@@ -87,17 +105,24 @@ export function formatPlan(plan) {
   };
   const reuse=plan.pair&&plan.plannedTurns>0&&plan.plannedTurns<3?
     '可复用 '+(3-plan.plannedTurns)+' 份分审结果'+(plan.reusedSteps?.length?'（'+plan.reusedSteps.map(oneLine).join('、')+'）':'')+'。':'';
-  return '预计'+(plan.pair?'双人分审加汇总':'单人复核')+'，新增最多 '+plan.plannedTurns+' 次模型调用。'+reuse+(why[plan.routeReason]??'');
+  const mode=plan.incremental?'增量主审，'+(plan.structured?'结构化分审。':'普通文本分审。'):'';
+  const copy=plan.directKeys?.length?'仅在核验通过且符合条件时复制顶层字段 '+plan.directKeys.map(oneLine).join('、')+'。':'';
+  return mode+copy+'预计'+(plan.pair?'双人分审加汇总':'单人复核')+'，新增最多 '+plan.plannedTurns+' 次模型调用。'+reuse+(why[plan.routeReason]??'')+pressureHint(plan);
 }
 
 function resumePreview(plan) {
   const summary=Array.from(oneLine(plan.summary));
   const lines=['工作区 '+oneLine(plan.workspace)+'    工单 '+oneLine(plan.run)];
   if(summary.length) lines.push('原工单摘要「'+summary.slice(0,80).join('')+(summary.length>80?'…':'')+'」');
-  if(plan.kind==='main')lines.push('两份分审结果已完成，将重新核验引用，仅恢复主审。');
+  if(plan.kind==='restart')lines.push('原工单两侧都未提交，将按原材料重新发起双分审及主审。');
+  else if(plan.kind==='main')lines.push('两份分审结果已完成，将重新核验引用，仅恢复主审。');
   else lines.push('保留分支 '+oneLine(plan.kept)+'，原缺失分支 '+oneLine(plan.missing)+'。');
+  if(plan.pressure)lines.push(pressureHint(plan));
+  const known=plan.previousKnownUsage;
+  if(known)lines.push('原工单已核对输入 '+known.input+'（含缓存 '+known.cached+'），输出 '+known.output+' Token。');
   if(plan.previousUsageUnknown)lines.push('原工单部分用量无法确认，已提交的请求可能已计费。');
   lines.push(plan.plannedTurns===0?'已有补缺记录，仅取回执，新增 0 次模型调用。':
+    plan.kind==='restart'?'确认后新增最多 3 次模型调用。':
     plan.kind==='main'?'仅重新汇总，新增最多 1 次模型调用。':
     '仅补缺失分支并重新汇总，新增最多 '+plan.plannedTurns+' 次模型调用。');
   return lines.join('\n');
@@ -136,24 +161,28 @@ export async function interactive({ input=process.stdin, log=console.log, review
     log('回车或 5  自动选择单人或双人，先离线预览，确认后最多调用 3 次。');
     log('8  从文件导入并预览       7  看最近工单、用量或按编号补缺');
     log('1  单人复核，最多 1 次    2  双人分审加汇总，最多 3 次');
-    log('3  增量复核，最多 2 次    6  按工单 ID 补缺，最多 2 次');
+    log('3  增量复核，最多 2 次    6  按工单 ID 补缺或重启，最多 3 次');
+    log('A  高级双审，选择分审格式和字段复用，先免费预览，最多 3 次');
     log('4  修复代码，写回前需确认    9  检查 Windows 代码隔离，不调用模型');
     log('输入 ? 查看示例。相同任务优先取回原回执。按 Ctrl+C 退出。');
-    let pair, limited, auto, bytes=0;
+    let pair, limited, auto, advanced, bytes=0;
     const lines=[];
     const feed=io[Symbol.asyncIterator]();
     const submit=async text=>{
       const size=validateText(text);
       if(controller.signal.aborted)return;
+      if(advanced?.directKeys && (!/^【L】[ \t]*$/mu.test(text) || !/^【R】[ \t]*$/mu.test(text)))
+        throw new ToolError('TEXT_INPUT','字段复制需要独占一行的【L】和【R】分段标题。未调用模型。');
       archive=openArchive();
       log('正在核对工单…');
-      const task={text,pair,parallel:true,workspace,...(limited?{maxTurns:2}:{}),...(auto?{auto:true}:{})};
+      const task={text,pair,parallel:true,workspace,...(limited?{maxTurns:2}:{}),...(auto?{auto:true}:{}),...advanced};
       let expected;
-      if(auto){
+      if(auto || advanced){
         expected=previewQuick(archive,task);
+        if(advanced)task.maxTurns=expected.plannedTurns;
         log('本次题面 '+size.toLocaleString('en-US')+' 字节。'+formatPlan(expected));
         if(expected.plannedTurns){
-          const serial=expected.pair&&expected.plannedTurns===3;
+          const serial=expected.pair&&expected.plannedTurns===3&&!expected.pressure?.serial;
           log('输入 /confirm 确认发送。'+(serial?'也可输入 /serial 确认串行分审。':'')+'其他输入取消。');
           const action=(await feed.next()).value;
           if(serial&&action==='/serial')task.parallel=false;
@@ -173,7 +202,8 @@ export async function interactive({ input=process.stdin, log=console.log, review
           log('先按回车，再粘贴问题。示例中的两份材料可独立复核。');
           log('把两段金额相加。\n【a】\n求第一天总额，收入 5 元和 10 元。\n【b】\n求第二天总额，收入 8 元和 7 元。\n/run');
           log('自动模式会把这道短题交给一人。指定双人请选择 2。选 1、2、3 时 /run 直接发送。');
-          log('请选择 1 至 9，或按回车开始。');
+          log('选 A 可固定双审并开启增量主审。若要原样复制 JSON 字段，请选 A 后再选 3，使用【L】和【R】。');
+          log('请选择 1 至 9、A，或按回车开始。');
           continue;
         }
         if(mode==='9')return await checkEnvironment(check,controller.signal,log);
@@ -224,12 +254,13 @@ export async function interactive({ input=process.stdin, log=console.log, review
           const scope={workspace,run};
           const plan=preview(archive,scope);
           if(plan?.status!=='preview'||plan.run!==run||plan.workspace!==scope.workspace||
-              !(plan.kind==='main'?[0,1]:[0,2]).includes(plan.plannedTurns)||!plan.ticket)
+              !(plan.kind==='restart'?[0,3]:plan.kind==='main'?[0,1]:[0,2]).includes(plan.plannedTurns)||!plan.ticket)
             throw new ToolError('PLAN_CHANGED','补缺计划无法确认。未调用模型，请重新预览。');
           log(resumePreview(plan));
           let patient=false;
           if(plan.plannedTurns>0){
-            log('输入 /confirm 确认补缺。若此前等待超时，可输入 /confirm patient 确认并将单次等待延长至 210 秒。其他输入取消。');
+            const wait=process.env.CODEX_LEANLINK_RETRY_GRACE==='1'?'210 秒，遇到连续连接重试时最多 270 秒':'210 秒';
+            log('输入 /confirm 确认补缺。若此前等待超时，可输入 /confirm patient 确认并将单次等待延长至 '+wait+'。其他输入取消。');
             const action=(await feed.next()).value;
             patient=action==='/confirm patient';
             if(!patient && action!=='/confirm'){log('已取消，未调用模型。');return;}
@@ -240,12 +271,24 @@ export async function interactive({ input=process.stdin, log=console.log, review
           log(formatReceipt(result));
           return result;
         }
-        if(!['1','2','3','5'].includes(mode)){log('请选择 1 至 9，或输入 ? 查看示例。');continue;}
+        if(mode.toUpperCase()==='A'){
+          log('高级双审 · 首次完整审核，修改时可复用未变的分审结果。');
+          log('1  普通文本分审    2  结构化分审，保留核算依据和例外    3  结构化分审并复制 JSON 字段 L、R');
+          log('选择 1、2 或 3。其他输入退出。');
+          const choice=(await feed.next()).value?.trim();
+          if(controller.signal.aborted || !['1','2','3'].includes(choice)){
+            log('已取消，未调用模型。');
+            return;
+          }
+          advanced={incremental:true,structured:choice!=='1',...(choice==='3'?{directKeys:['L','R']}:{})};
+        }else if(!['1','2','3','5'].includes(mode)){log('请选择 1 至 9、A，或输入 ? 查看示例。');continue;}
         auto=mode==='5';
-        pair=['2','3'].includes(mode);
+        pair=!!advanced || ['2','3'].includes(mode);
         limited=mode==='3';
-        log('粘贴题面，最后另起一行输入 /run '+(auto?'预览。':'发送。'));
-        if(pair||auto)log('先写汇总要求，再用独占一行的【a】和【b】分隔两份任务。各自写明问题和所需材料。');
+        log('粘贴题面，最后另起一行输入 /run '+(auto||advanced?'预览。':'发送。'));
+        if(advanced?.directKeys)
+          log('先写汇总要求，最终 JSON 须保留顶层字段 L、R。用独占一行的【L】和【R】分隔两份材料，每侧要求 answer 只给完整 JSON 对象或数组。有例外或不符合条件时，由主审生成完整答案。');
+        else if(pair||auto)log('先写汇总要求，再用独占一行的【a】和【b】分隔两份任务。各自写明问题和所需材料。');
       } else if(line==='/run'){
         if (!lines.length){log('请先输入问题和材料。');continue;}
         return await submit(lines.join('\n'));
@@ -264,11 +307,12 @@ export async function interactive({ input=process.stdin, log=console.log, review
 if (process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href) {
   try {
     const receipt=await interactive();
-    if((receipt?.targets && receipt.status!=='applied') || (receipt?.checks && receipt.status!=='ready'))process.exitCode=2;
+    if((receipt?.calls && !receipt.targets && !receipt.checks && !canDeliver(receipt)) || (receipt?.targets && receipt.status!=='applied') || (receipt?.checks && receipt.status!=='ready'))process.exitCode=2;
   }
   catch (error) {
     const messages=new Map([
-      ['RECOVERY_UNAVAILABLE','无法补缺。请核对工作区和工单 ID。仅支持保留一侧补缺，或两侧有效时恢复未完成的主审。'],
+      ['REVIEW_BUSY','过载保护中，请稍后重新预览。本次没有调用模型。'],
+      ['RECOVERY_UNAVAILABLE','无法补缺。请核对工作区和工单 ID。支持确认未提交的原工单、保留一侧补缺或恢复未完成的主审。'],
       ['PLAN_CHANGED','预览后工单或调用计划发生变化，请重新预览。'],
       ['TURN_LIMIT','预计调用次数与可用上限不符。已停止，本次没有调用模型。请重新预览。'],
       ['INVALID_ARGUMENT','请检查题面和工单 ID。双人任务需要恰好两个不同的分段标题，例如单独一行的【a】和【b】，每段都要有内容。'],

@@ -43,7 +43,10 @@ function connect() {
     try { message = JSON.parse(line); } catch { return; }
     if (message.method === 'mcpServer/elicitation/request') {
       teamForm = message.params;
-      child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { action: 'accept', content: teamChoice } }) + '\n');
+      // Never authorize inference from a smoke test. Use only an explicit
+      // negative answer when the server asks for a turn budget.
+      const content = teamForm.requestedSchema?.properties?.approve ? {approve:false} : teamChoice;
+      child.stdin.write(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { action: 'accept', content } }) + '\n');
       return;
     }
     const request = pending.get(message.id);
@@ -126,6 +129,18 @@ try {
       assert.notEqual(result.isError, true, JSON.stringify(result.content));
       return JSON.parse(result.content.find(block => block.type === 'text').text);
     };
+    const managed = await tool('leanlink_managed_pair', { run: undefined, action: 'preview',
+      input: {summary:'Compare the two counts.',left:'Two rows.',right:'Three rows.',format:'structured',incremental:true} });
+    assert.equal(managed.status, 'preview');
+    assert.equal(managed.plannedTurns, 3);
+    assert.equal(managed.newTurns, 0);
+    assert.ok(managed.ticket);
+    const refused = await tool('leanlink_managed_pair', {run:undefined, action:'confirm',
+      ticket:managed.ticket, maxTurns:managed.plannedTurns});
+    assert.deepEqual(client.teamForm?.requestedSchema?.required, ['approve']);
+    assert.equal(client.teamForm.requestedSchema.properties.approve.type, 'boolean');
+    assert.equal(refused.status, 'cancelled');
+    assert.equal(refused.newTurns, 0);
     const inline = { run: 'short', inputVersion: 1, opId: 'fast', newRun: { text: 'Verify 0008', steps: ['id'] },
       results: [{ step: 'id', text: '0008', decision: 'accepted', reason: 'Leading zeroes preserved.' }] };
     const receipt = await tool('leanlink_review_results', inline);
@@ -187,7 +202,7 @@ try {
     assert.deepEqual(delivered.receipts, [{ step: 'publish', ref: staged.ref, path,
       bytes: Buffer.byteLength(exact), sha256: staged.sha256 }]);
     assert.equal(await readFile(join(workspace, path), 'utf8'), exact);
-    console.log('PASS: Codex installed LeanLink, selected a team, rendered scoped briefs, verified branch coverage, ' +
+    console.log('PASS: Codex installed LeanLink, previewed managed review, declined the budget, selected a team, rendered scoped briefs, verified branch coverage, ' +
       'replayed an exact result, and staged, reviewed and delivered a verified file without a model turn.');
   } finally {
     await client.close();

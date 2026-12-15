@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { Archive, ToolError, hasVisibleText } from '../leanlink/store.mjs';
 import { runCode, codeHistory } from '../leanlink/code.mjs';
-import { deadlineHint } from './deadline.mjs';
+import { deadlineHint, providerHint } from './deadline.mjs';
 
 const archiveForUser=()=>new Archive(process.env.CODEX_LEANLINK_HOME||join(homedir(),'.leanlink-codex'),process.env.CODEX_LEANLINK_WORKSPACE);
 const clean=text=>text.replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/gu,'');
@@ -14,6 +14,7 @@ const relativePath=text=>unquotePath(text).replace(/^\.[\\/]/u,'');
 const pathKey=name=>name.replaceAll('\\','/').normalize('NFC').toLowerCase();
 const hasGaps=r=>!!r.coverageGaps?.length;
 const messages={
+  'REVIEW_BUSY':'过载保护中，请稍后重新预览。本次没有调用模型。',
   'PROJECT_CONFLICT':'文件有变动，请保留外部修改并重新核对。',
   'PROJECT_IO':'无法读取或暂存，请核对文件、目录和写入权限。',
   'INVALID_PROJECT':'请检查路径、文件类型及重名，不能选择链接或越界文件。',
@@ -41,7 +42,7 @@ export function describeCode(r) {
   const label={probe:'预检',check:'候选测试',baseline:'原版测试'};
   const detail=r[step];
   const isolation=detail?.code==='ISOLATION'||detail?.detail==='ISOLATION';
-  const line=[status,step&&label[step],detail?.file??detail?.tests?.at(-1)?.file,detail?.code,detail?.detail,deadlineHint(r.failure)||r.reason,
+  const line=[status,step&&label[step],detail?.file??detail?.tests?.at(-1)?.file,detail?.code,detail?.detail,deadlineHint(r.failure)||providerHint(r.failure)||r.reason,
     detail?.code==='TEST_SYNTAX'&&'这份测试文件有语法错误。请先修正测试再复核。',
     r.reason==='stale'&&'预检期间文件已变化或无法核对，未提交本次请求。请重新预览。',
     isolation&&'无法确认 Windows MXC 隔离，已停止。请从桌面直接打开 LeanLink.cmd，选 9 检查隔离环境。'].filter(Boolean).join('　');

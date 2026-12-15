@@ -31,11 +31,12 @@ LangGraph、CrewAI、AutoGen 分别完成网页、演示文稿和代码三类任
 
 ## 接入已有工作流
 
-四个示例都可在本地预览。实际执行使用已登录的 Codex 账号。
+五个示例都可在本地预览。实际执行使用已登录的 Codex 账号。
 
 | 框架 | 接入位置 | 已验证版本 |
 | --- | --- | --- |
 | [LangGraph](examples/frameworks/langgraph_pair.py) | StateGraph 节点 | 1.2.24 |
+| [LangChain](examples/frameworks/langchain_pair.py) | RunnableLambda 步骤 | langchain-core 1.7.7 |
 | [CrewAI](examples/frameworks/crewai_pair.py) | Flow 步骤 | 1.15.44 |
 | [AutoGen](examples/frameworks/autogen_pair.py) | AgentChat 消息处理 | 0.7.5 |
 | [Google ADK](examples/frameworks/adk_pair.py) | 自定义 Agent | 2.15.1 |
@@ -49,7 +50,7 @@ python -m pip install langgraph==1.2.24
 python examples/frameworks/langgraph_pair.py
 ```
 
-示例会显示 `plannedTurns: 3` 和 `newTurns: 0`。空库预计需要两次分审和一次汇总，预览没有调用模型。[四个可运行示例](examples/frameworks) · [Python 与 Node.js 接口](packages/codex/README.md#接入已有双人复核流程)
+示例会显示 `plannedTurns: 3` 和 `newTurns: 0`。空库预计需要两次分审和一次汇总，预览没有调用模型。[五个可运行示例](examples/frameworks) · [Python 与 Node.js 接口](packages/codex/README.md#接入已有双人复核流程)
 
 ## 复用已验收分支，少调几次模型？
 

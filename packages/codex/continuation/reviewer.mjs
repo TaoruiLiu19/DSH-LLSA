@@ -6,6 +6,8 @@ import { isDeepStrictEqual } from 'node:util';
 import { setTimeout as delay } from 'node:timers/promises';
 import { isEffortLevel } from '../leanlink/team.mjs';
 import { connect } from './app-server.mjs';
+import { issueKind, providerDetails, sanitizeTelemetry } from './provider-code.mjs';
+export { sanitizeTelemetry } from './provider-code.mjs';
 import { temporaryTextProfile } from './text-profile.mjs';
 
 const schema = {
@@ -33,20 +35,85 @@ function usable(usage) {
 
 const safeId = id => typeof id === 'string' && /^[a-zA-Z0-9_-]{1,128}$/u.test(id);
 
+function providerFailure(events, accepted) {
+  // The listener can buffer notifications before turn/start returns. Match
+  // both IDs and ignore ambiguous terminal histories.
+  const matches = events.filter(({ method, params }) => method === 'turn/completed' &&
+    params.threadId === accepted.threadId && params.turn.id === accepted.turnId);
+  if (matches.length !== 1) return;
+  const { status, error } = matches[0].params.turn;
+  if (status !== 'failed') return;
+  return providerDetails(error?.codexErrorInfo);
+}
+
+// Don't spend retries on a known identity, protocol or quota problem.
+// A matched overload is left to the host's admission policy.
+const retryable = kind => !['auth','quota','protocol','overload','cancelled'].includes(kind);
+
 /** One fresh server, one ephemeral thread and at most one inference request per reviewer. */
 export async function reviewOnce({ brief, model, effort, signal }, {
-  spawnProcess = spawn, timeout, contract, onAccepted, onCompleted, beforeSubmit, patient = false,
+  spawnProcess = spawn, timeout, contract, onAccepted, onCompleted, beforeSubmit, onPressure, patient = false,
+  retryGrace = process.env.CODEX_LEANLINK_RETRY_GRACE === '1',
 } = {}) {
   if (typeof patient !== 'boolean') throw new TypeError('Expected a Boolean patient option');
   const events = [];
   let cwd, bridge, usage, profile, accepted, completed = false, streamed = false;
+  const origin = performance.now();
+  const elapsed = () => Math.round(performance.now() - origin);
+  const metrics = {initMs:0,account:[]};
+  let trace, reserveExpired = false;
+  function telemetry(cause, metered = usage) {
+    const data = {
+      ...metrics, elapsedMs:elapsed(),
+      notices:trace?.notices ?? 0, errors:trace?.errors ?? 0, retries:trace?.retries ?? 0,
+      meter:metered ? 'valid' : trace?.meterAt != null ? 'invalid' : 'missing',
+      lastError:trace?.lastError, httpStatus:trace?.httpStatus,
+    };
+    for (const field of ['firstEvent','lastEvent','firstOutput','terminal','meter']) {
+      const at = trace?.[field+'At'];
+      if (at != null) data[field+'Ms'] = Math.round(at-origin);
+    }
+    if (trace?.retryAt) data.retryOffsetsMs = trace.retryAt.map(at=>Math.round(at-origin));
+    const kind = issueKind(cause);
+    if (cause?.rpcCode != null || cause?.httpStatus != null || cause?.providerCode || kind!=='rpc') {
+      data.lastError = kind;
+      data.httpStatus = cause.httpStatus;
+      data.rpcCode = cause.rpcCode;
+    }
+    return sanitizeTelemetry(data);
+  }
   let phase = 'Invalid review request', accountIssue;
   // Leave room for local admission before the per-turn idle timer starts.
   // Progress never extends the absolute bound. Explicit caller limits also
   // cover setup and cleanup, including configurations with short deadlines.
   const budget = timeout ?? (patient ? 210_000 : 110_000);
-  const deadline = AbortSignal.timeout(budget);
+  // Opt-in, bounded extra time for this already accepted turn only. The
+  // provider may still be backing off when the ordinary patient limit hits.
+  const graceMs = patient && timeout == null && retryGrace === true ? 60_000 : 0;
+  const earlyStop = graceMs ? new AbortController() : undefined;
+  let retrySeen = false;
+  const deadline = graceMs ? AbortSignal.any([earlyStop.signal,AbortSignal.timeout(budget+graceMs)])
+    : AbortSignal.timeout(budget);
+  const cutoff = graceMs ? setTimeout(()=>{
+    if(accepted && retrySeen && !completed)metrics.retryGraceMs=graceMs;
+    else earlyStop.abort(new DOMException('Review timed out','TimeoutError'));
+  },budget) : undefined;
+  cutoff?.unref?.();
   const stop = signal ? AbortSignal.any([signal, deadline]) : deadline;
+  // Prevent a slow preflight from spending a turn with little chance of
+  // completing. No new cutoff applies after submission. Short caller budgets
+  // stay under the caller's control.
+  const reserveMs = timeout == null ? (patient ? 60_000 : 30_000) : 0;
+  function preflightBudget(wait = 0) {
+    stop.throwIfAborted();
+    const left = budget - elapsed();
+    if (left - wait < reserveMs) {
+      metrics.reserveMs = reserveMs;
+      metrics.remainingMs = Math.max(0,left);
+      reserveExpired = true;
+      throw new Error('Insufficient time to start a review');
+    }
+  }
   async function run() {
     if (typeof brief !== 'string' || !brief.trim() || Buffer.byteLength(brief) > 32768 ||
         typeof model !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,99}$/u.test(model) ||
@@ -60,7 +127,7 @@ export async function reviewOnce({ brief, model, effort, signal }, {
       developerInstructions: contract?.instructions ?? developerInstructions, reviewOnly: true,
       // Patient callers prefer waiting for the accepted request over losing
       // it to a shorter idle timer. Setup still consumes the same budget.
-      signal: stop, turnTimeout: patient || timeout != null ? budget : 80_000,
+      signal: stop, turnTimeout: patient || timeout != null ? budget+graceMs : 80_000,
       refreshOnProgress: !patient && timeout == null,
       spawnProcess(command, args, options) {
         const env = Object.fromEntries(Object.entries(options.env).filter(([key]) => inherited.test(key)));
@@ -68,43 +135,68 @@ export async function reviewOnce({ brief, model, effort, signal }, {
           { ...options, env, signal: stop });
       },
     });
-    bridge = open();
-    await bridge.initialize();
+    async function initialize() {
+      const then = elapsed();
+      try {
+        bridge = open();
+        await bridge.initialize();
+      } finally { metrics.initMs += elapsed()-then; }
+    }
+    await initialize();
     phase = 'Signed-in Codex ChatGPT account required';
     // An account/read timeout can outlive the app server's first connection.
     // Reconnect once on a transport error, within the same overall deadline.
     // Neither a confirmed wrong identity nor a paid turn can enter this loop.
     let account, emptyReads = 0;
     for (let attempt = 0; attempt < 3; attempt++) {
-      stop.throwIfAborted();
+      preflightBudget();
+      const then = elapsed();
       try {
         account = await bridge.checkWorkspaceAccount();
         // A failed RPC did not tell us whether a user was signed in.
         accountIssue = account == null ? 'unavailable' : account === 'chatgpt' ? undefined : 'identity';
+        metrics.account.push({ms:elapsed()-then,kind:accountIssue ?? 'ok'});
         if (account != null || ++emptyReads === 2) break;
       } catch (cause) {
+        const kind = deadline.aborted ? 'timeout' : stop.aborted ? 'cancelled' : issueKind(cause);
+        metrics.account.push({ms:elapsed()-then,kind,code:cause?.rpcCode,httpStatus:cause?.httpStatus});
         accountIssue = 'transport';
-        if (attempt === 2) throw cause;
+        if (attempt === 2 || !retryable(kind) || stop.aborted) throw cause;
         if (attempt === 1) {
           accountIssue = 'reconnect';
           await bridge.close();
           bridge = undefined;
+          preflightBudget(1200);
           await delay(1200, undefined, {signal:stop});
-          bridge = open();
-          await bridge.initialize();
+          await initialize();
           continue;
         }
       }
+      preflightBudget(350);
       await delay(350, undefined, {signal:stop});
     }
     stop.throwIfAborted();
     if (account !== 'chatgpt') throw new Error(phase);
     phase = 'Codex review failed or could not be verified';
+    preflightBudget();
     const result = await bridge.run({ mode: 'inline', prefix: '', suffix: brief, model, effort, schema: contract?.schema ?? schema },
-      events, undefined, { beforeSubmit, onAccepted: info => {
+      events, undefined, { onPressure:event=>{
+        // Only the transport can emit this, after matching thread and turn.
+        const t=event.telemetry;
+        if(t.retries>=2 && ['connect','timeout','rpc'].includes(t.lastError))retrySeen=true;
+        return onPressure?.(event);
+      }, beforeSubmit: () => {
+        preflightBudget();
+        if (beforeSubmit && beforeSubmit() !== true) return false;
+        preflightBudget();
+        metrics.setupMs = elapsed();
+        return true;
+      }, onAccepted: info => {
+        metrics.admissionMs = elapsed();
         accepted = info;
         return onAccepted?.(info);
       } });
+    trace = result.trace;
     completed = true;
     streamed = result.streamed === true;
     phase = 'Missing or inconsistent Codex review usage';
@@ -139,14 +231,15 @@ export async function reviewOnce({ brief, model, effort, signal }, {
     // The default deadline crossing during teardown alone cannot undo it.
     if (timeout != null) stop.throwIfAborted();
     else signal?.throwIfAborted();
-    return result;
+    return { ...result, telemetry:telemetry() };
   } catch (cause) {
+    trace ??= cause?.trace;
     const started = events.some(event => event.method === 'turn/start');
     // Never return server errors, local paths, the brief or partial model output to the caller.
     const kind = cause?.code === 'CODEX_TURN_TIMEOUT' ? 'idle' :
       cause?.code === 'CODEX_RPC_TIMEOUT' ? 'rpc' : cause?.code === 'CODEX_CLOSE_TIMEOUT' ? 'cleanup' : undefined;
-    const expired = !signal?.aborted && (deadline.aborted || !!kind);
-    const stale = !started && !stop.aborted && cause?.code === 'CODEX_STALE_INPUT';
+    const expired = !signal?.aborted && (deadline.aborted || reserveExpired || !!kind);
+    const stale = !started && !expired && !stop.aborted && cause?.code === 'CODEX_STALE_INPUT';
     if (expired) phase = 'Codex review timed out';
     else if (stop.aborted) phase = 'Codex review cancelled';
     else if (stale) phase = 'Review input changed before submission';
@@ -162,7 +255,9 @@ export async function reviewOnce({ brief, model, effort, signal }, {
       cause?.message === 'Review thread has external tools' ? 'tools' :
       cause?.message === 'Unexpected review model or permissions' ? 'permissions' : 'preflight';
     if (accountIssue && !started && !stop.aborted) error.accountIssue = accountIssue;
-    error.setupRetryable = !started && !stop.aborted && ['startup', 'preflight'].includes(error.stage);
+    if (error.stage === 'inference' && accepted && !cause?.recoveryBlocked)
+      Object.assign(error, providerFailure(events, accepted));
+    error.setupRetryable = !started && !stop.aborted && retryable(issueKind(cause)) && ['startup', 'preflight'].includes(error.stage);
     if (usage) error.usage = usage;
     else if (started && usable(cause?.usage)) error.usage = cause.usage;
     if (expired) {
@@ -174,6 +269,9 @@ export async function reviewOnce({ brief, model, effort, signal }, {
         !started ? 'setup' : !accepted ? 'admission' : !observed.answer ? 'inference' :
         !observed.terminal ? 'completion' : 'usage';
     }
+    error.telemetry = telemetry(cause,error.usage);
     throw error;
+  } finally {
+    clearTimeout(cutoff);
   }
 }

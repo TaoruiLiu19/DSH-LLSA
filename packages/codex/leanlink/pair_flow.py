@@ -5,6 +5,7 @@ caller's original workflow without creating a process or touching the archive.
 Use one instance per concurrent worker and a stable workspace per task family.
 """
 import asyncio
+from copy import deepcopy
 from concurrent.futures import Future, wait
 import json
 import os
@@ -38,12 +39,14 @@ class _Bridge:
         self._home = home
         self._wal = local_wal
         self._patient = patient
+        self._retry_grace = patient and os.environ.get("CODEX_LEANLINK_RETRY_GRACE") == "1"
         self._io = threading.Lock()
         self._worker = None
         self._closed = False
 
     def _spawn(self):
         env = os.environ.copy()
+        env["CODEX_LEANLINK_RETRY_GRACE"] = "1" if self._retry_grace else "0"
         if self._home is not None:
             env["CODEX_LEANLINK_HOME"] = os.path.abspath(self._home)
         if self._wal:
@@ -56,8 +59,8 @@ class _Bridge:
 
     def _timeout(self, message):
         # Match reviewer.mjs deadlines even when the two readers run serially.
-        turns = message["maxTurns"] if message["action"] == "run" else 0
-        return 30 + turns * (210 if self._patient else 110)
+        turns = message["maxTurns"] if message["action"] in ("run", "resume") else 0
+        return 30 + turns * (270 if self._retry_grace else 210 if self._patient else 110)
 
     @staticmethod
     def _transfer(worker, data, reply):
@@ -158,6 +161,21 @@ class _Bridge:
             msg["expected"] = expected
         return self._send(msg)
 
+    def preview_resume(self, task):
+        """Verify retained work locally and return a one-shot recovery plan."""
+        return self._send(dict(action="previewResume", input=task))
+
+    def resume(self, task, *, expected, max_turns):
+        """Confirm a recovery with its original task, ticket and exact budget."""
+        _budget(max_turns)
+        if (not isinstance(expected, dict) or expected.get("status") != "preview"
+                or type(expected.get("plannedTurns")) is not int
+                or expected["plannedTurns"] != max_turns or (max_turns > 2 and expected.get("kind") != "restart")
+                or not isinstance(expected.get("ticket"), str)
+                or not re.fullmatch("[0-9a-f]{64}", expected["ticket"])):
+            raise ValueError("Confirm a recovery preview and its exact turn limit")
+        return self._send(dict(action="resume", input=task, expected=expected, maxTurns=max_turns))
+
     def _plan(self, task, native, max_turns, native_parallel, auto_cost, policy):
         if self._closed:
             raise RuntimeError("Closed review channel")
@@ -194,8 +212,22 @@ def _use_native(expected, max_turns, native_parallel, auto_cost, policy):
 
 def _approved(receipt):
     if not receipt.get("deliverable"):
-        raise RuntimeError("No approved result for " + receipt["run"] + ". Check local history.")
+        code = next((call["providerCode"] for call in receipt.get("calls", []) if call.get("providerCode")), None)
+        detail = " (" + code + ")" if code else ""
+        hint = " Check local history."
+        if receipt.get("status") == "incomplete" and not receipt.get("historical") and not receipt.get("recovery"):
+            hint += " Check recovery with preview_resume(task) before resubmitting."
+        raise RuntimeError("No approved result for " + receipt["run"] + detail + "." + hint)
     return receipt["final"]
+
+
+def _review_limit(plan, cap):
+    # Never let a host callback replace the preview or widen its budget.
+    limit = plan.get("plannedTurns")
+    _budget(limit)
+    if plan.get("status") != "preview" or limit > cap:
+        raise RuntimeError("Invalid paired review plan")
+    return limit
 
 
 class SyncPairFlow(_Bridge):
@@ -212,6 +244,16 @@ class SyncPairFlow(_Bridge):
 
     def _send(self, message):
         return self._exchange(message)
+
+    def review(self, task, *, approve=None, max_turns=3):
+        """Return verified text. Only a trusted callback may authorize new calls."""
+        _budget(max_turns)
+        task = deepcopy(task)
+        plan = self.preview(task, max_turns=max_turns)
+        limit = _review_limit(plan, max_turns)
+        if limit and (approve is None or approve(deepcopy(task), deepcopy(plan)) is not True):
+            raise PermissionError("Review not authorized. No new turns started.")
+        return _approved(self.run(task, expected=plan, max_turns=limit))
 
     def dispatch(self, task, *, native, max_turns, native_parallel=False, auto_cost=False, **policy):
         expected = self._plan(task, native, max_turns, native_parallel, auto_cost, policy)
@@ -258,6 +300,22 @@ class PairFlow(_Bridge):
 
     async def run(self, task, *, max_turns, expected=None):
         return await super().run(task, max_turns=max_turns, expected=expected)
+
+    async def preview_resume(self, task):
+        return await super().preview_resume(task)
+
+    async def resume(self, task, *, expected, max_turns):
+        return await super().resume(task, expected=expected, max_turns=max_turns)
+
+    async def review(self, task, *, approve=None, max_turns=3):
+        """Await host consent for any new turns. Replays require no extra calls."""
+        _budget(max_turns)
+        task = deepcopy(task)
+        plan = await self.preview(task, max_turns=max_turns)
+        limit = _review_limit(plan, max_turns)
+        if limit and (approve is None or await approve(deepcopy(task), deepcopy(plan)) is not True):
+            raise PermissionError("Review not authorized. No new turns started.")
+        return _approved(await self.run(task, expected=plan, max_turns=limit))
 
     async def dispatch(self, task, *, native, max_turns, native_parallel=False, auto_cost=False, **policy):
         """For auto_cost, native must be a comparable single-turn callback."""

@@ -4,6 +4,8 @@ import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {mkdtempSync,realpathSync,writeFileSync,readFileSync,rmSync} from 'node:fs';
 import {Archive} from './store.mjs';
+import {pressureInfo} from './review-pressure.mjs';
+import {describeCode} from '../ui/code.mjs';
 import {runCode,codeHistory} from './code.mjs';
 import {codeRequest} from './code-request.mjs';
 import {readProject} from './code-files.mjs';
@@ -30,6 +32,32 @@ function fixture(t){
   return {a,root,task,read,write,call,count:()=>n};
 }
 const error=code=>e=>e.code===code;
+test('code tasks share overload state and never repeat a failed generation',async t=>{
+  const {a,call,task}=fixture(t);
+  const check=async()=>verdict('PASS');
+  let calls=0;
+  const review=async()=>{
+    calls++;
+    throw Object.assign(new Error('private content'),{started:true,accepted:true,reason:'runtime',stage:'inference',
+      providerCode:'rateLimitExceeded',httpStatus:429});
+  };
+  const failed=await call('generate',undefined,{review,check});
+  assert.equal(failed.failure.providerCode,'rateLimitExceeded');
+  assert.equal(failed.newTurns,1);
+  assert.equal(failed.calls[0].usage,null);
+  assert.match(describeCode(failed),/限流/);
+  assert.doesNotMatch(JSON.stringify(failed),/private content/);
+  assert.equal(pressureInfo(a,'local').serial,true);
+  assert.equal((await call('generate',undefined,{review,check})).newTurns,0);
+  task.task='另一份任务';
+  const controller=new AbortController();
+  const waiting=call('generate',undefined,{review,check,signal:controller.signal});
+  await new Promise(resolve=>setImmediate(resolve));
+  controller.abort();
+  await assert.rejects(waiting,{name:'AbortError'});
+  assert.equal((await call('show')).status,'new');
+  assert.equal(calls,1);
+});
 test('real probe, verify, explicit apply, receipt replay and input selection',async t=>{
   const {call,read,count,task}=fixture(t);
   const request=codeRequest(readProject(task),task.task);

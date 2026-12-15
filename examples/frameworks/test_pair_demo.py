@@ -14,7 +14,7 @@ import pair_demo
 
 
 HOSTS = {"adk": "google-adk", "autogen": "autogen-agentchat",
-         "crewai": "crewai", "langgraph": "langgraph"}
+         "crewai": "crewai", "langgraph": "langgraph", "langchain": "langchain-core"}
 
 
 class ExampleTests(unittest.TestCase):

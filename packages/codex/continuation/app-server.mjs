@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { EventEmitter } from 'node:events';
 import { resolve } from 'node:path';
 import { createInterface } from 'node:readline';
+import { isProviderHttpStatus, isRpcCode, issueKind, providerDetails } from './provider-code.mjs';
 
 const instructions = resolve(import.meta.dirname, 'model-instructions.txt');
 const quietItem = new Set(['userMessage', 'agentMessage', 'reasoning', 'plan']);
@@ -119,8 +120,16 @@ export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTi
       if (!request) return;
       pending.delete(event.id);
       clearTimeout(request.timeout);
-      if (event.error) request.reject(new Error(`${request.method}: ${event.error.message}`));
-      else request.resolve(event.result);
+      if (!event.error) request.resolve(event.result);
+      else if (!reviewOnly) request.reject(new Error(`${request.method}: ${event.error.message}`));
+      else {
+        const {code, data} = event.error;
+        const failure = new Error(`Codex RPC failed: ${request.method}`);
+        if (isRpcCode(code)) failure.rpcCode = code;
+        if (isProviderHttpStatus(data?.httpStatusCode)) failure.httpStatus = data.httpStatusCode;
+        Object.assign(failure, providerDetails(data?.codexErrorInfo));
+        request.reject(failure);
+      }
       return;
     }
     notices.emit('event', event);
@@ -129,7 +138,7 @@ export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTi
   child.stdin.on('error', abort);
   // Windows can report a clean exit before stdout has emitted the last
   // receipt. Close admission immediately. Only drain an existing text turn.
-  const eof = new Error('Codex review output ended');
+  const eof = Object.assign(new Error('Codex review output ended'), {code:'CODEX_EOF'});
   const endReview = () => abort(eof);
   child.on('exit', (code, exitSignal) => {
     if (!reviewOnly || code !== 0 || exitSignal)
@@ -167,7 +176,7 @@ export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTi
     });
   }
 
-  async function run(request, events, previous, { onAccepted, beforeSubmit, allowUnmeteredCompletion = false } = {}) {
+  async function run(request, events, previous, { onAccepted, beforeSubmit, onPressure, allowUnmeteredCompletion = false } = {}) {
     if (brokerError || draining) throw brokerError ?? draining;
     const { mode, prefix, suffix, model, effort, schema } = request;
     let threadId = previous?.threadId;
@@ -290,6 +299,40 @@ export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTi
         recoveryTimer = setTimeout(async () => { if (await recover()) maybeFinish(); }, 75);
       }
     }
+    let pressureSent = false;
+    function notifyPressure(trace) {
+      if (!accepted || !trace || trace.retries < 2 || pressureSent || typeof onPressure !== 'function') return;
+      pressureSent = true;
+      const {notices, errors, retries, lastError, httpStatus} = trace;
+      // Admission bookkeeping must not interrupt the accepted turn or hold
+      // the response listener. Never expose mutable trace state to the host.
+      try {
+        Promise.resolve(onPressure({telemetry:{notices, errors, retries, lastError, httpStatus}})).catch(() => {});
+      } catch { /* best effort */ }
+    }
+    // One bounded summary per observed turn. Only the accepted turn's
+    // summary is returned. Retry or status chatter never extends a timer.
+    function note(state, method, params) {
+      const now = performance.now();
+      const trace = state.trace ??= { firstEventAt:now, notices:0, errors:0, retries:0 };
+      trace.notices++;
+      trace.lastEventAt = now;
+      if (method === 'thread/tokenUsage/updated') trace.meterAt ??= now;
+      if (method === 'turn/completed') trace.terminalAt ??= now;
+      if (method === 'error') {
+        trace.errors++;
+        if (params.willRetry === true) {
+          trace.retries++;
+          // Measured notice times only. A retry hint is neither a billable
+          // new turn nor proof of the provider's actual backoff interval.
+          if (trace.retries <= 8) (trace.retryAt ??= []).push(now);
+        }
+        const info = providerDetails(params.error?.codexErrorInfo);
+        trace.lastError = issueKind(info);
+        trace.httpStatus = info?.httpStatus;
+        notifyPressure(trace);
+      }
+    }
     function listener(event) {
       const { method, params } = event;
       if (params?.threadId !== threadId) return;
@@ -303,8 +346,10 @@ export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTi
       if (!turnId) return;
       const state = observed.get(turnId) ?? {};
       observed.set(turnId, state);
+      if (reviewOnly) note(state, method, params);
       if (reviewOnly && outputDeltas.has(method) && typeof params.delta === 'string' && params.delta.length) {
         state.progress = true;
+        state.trace.firstOutputAt ??= state.trace.lastEventAt;
         progress(turnId,state);
       } else if (method === 'thread/tokenUsage/updated') {
         events.push(event);
@@ -333,7 +378,10 @@ export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTi
           rejectConflictingObservation(`Unexpected Codex continuation item: ${item.type}`);
           child.kill();
         } else if (method === 'item/completed' && item.type === 'agentMessage') {
-          if (typeof item.text === 'string' && item.text.length) progress(turnId,state);
+          if (typeof item.text === 'string' && item.text.length) {
+            if (reviewOnly) state.trace.firstOutputAt ??= state.trace.lastEventAt;
+            progress(turnId,state);
+          }
           events.push({ method, params: { threadId, turnId, item } });
           if (state.recovered && state.message !== item.text) {
             rejectConflictingObservation('Stored and streamed coordinator answers differ');
@@ -359,6 +407,9 @@ export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTi
         timer = armTimeout();
       }
       accepted = { threadId, turnId: boundary, model, effort, inputSha256: sha256(messageText(request)) };
+      // A response and its notifications may arrive in the same I/O
+      // chunk. Match the eventual ID before releasing a waiting sibling.
+      notifyPressure(observed.get(boundary)?.trace);
       if (onAccepted) await onAccepted(accepted);
       if (reviewOnly && brokerError === eof) abortWait(eof);
       if (failure) throw failure;
@@ -368,7 +419,7 @@ export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTi
         if (error !== deadline || !(await recover()) || failure) throw error;
       }
       if (reviewOnly && failure) throw failure;
-      const { terminal, usage, message, recovered, progress: streamed } = observed.get(boundary);
+      const { terminal, usage, message, recovered, progress: streamed, trace } = observed.get(boundary);
       if (terminal.id !== boundary) throw new Error('Mismatched Codex completed turn');
       const counters = turnCounters(usage?.last) ?? null;
       if (!counters && !allowUnmeteredCompletion) throw new Error('Invalid Codex turn token counters');
@@ -378,13 +429,14 @@ export function connect(cwd, { spawnProcess = spawn, rpcTimeout = 20_000, turnTi
         count === null || lastTotal[key] === null || total[key] === null ||
         total[key] - lastTotal[key] === count) : undefined;
       return { threadId, turnId: boundary, usage: counters, message, thread_total_usage: total,
-        ...(streamed ? { streamed:true } : {}),
+        ...(streamed ? { streamed:true } : {}), ...(trace ? { trace } : {}),
         total_delta_matches: deltaCheck, ...(recovered ? { completion_source: 'stored_turn' } : {}) };
     } catch (error) {
       // A failed follow-up can emit the previous call's `last`, with unchanged thread totals.
       error.usage = previous && !previous.thread_total_usage ? undefined
         : failedTurnUsage(observed.get(boundary)?.usage, previous?.thread_total_usage);
-      const { terminal, message, progress } = observed.get(boundary) ?? {};
+      const { terminal, message, progress, trace } = observed.get(boundary) ?? {};
+      if (trace) error.trace = trace;
       if (reviewOnly) error.observed = {
         progress: !!progress, answer: typeof message === 'string' && !!message, terminal: !!terminal,
       };

@@ -9,6 +9,7 @@ import { createInterface } from 'node:readline';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { Archive } from './store.mjs';
+import { createPairFlow } from './flow.mjs';
 import { findTool, invoke, listTools } from './tools.mjs';
 
 const server = fileURLToPath(new URL('./server.mjs', import.meta.url));
@@ -38,8 +39,10 @@ test('workspace omission is allowed only for a pinned artifact stage', async t =
   }
 });
 
-function connect(t, home, pinnedWorkspace, artifactRoot) {
+function connect(t, home, pinnedWorkspace, artifactRoot, disableConsult = false) {
   const env = {...process.env, CODEX_LEANLINK_HOME: home};
+  if (disableConsult) env.CODEX_LEANLINK_DISABLE_CONSULT='1';
+  else delete env.CODEX_LEANLINK_DISABLE_CONSULT;
   delete env.CODEX_LEANLINK_WORKSPACE;
   delete env.CODEX_LEANLINK_ARTIFACT_ROOT;
   if (pinnedWorkspace !== undefined) env.CODEX_LEANLINK_WORKSPACE = pinnedWorkspace;
@@ -278,7 +281,7 @@ test('negotiates MCP lifecycle and distinguishes protocol and tool errors', {tim
   const {result} = await client.rpc('tools/list', {});
   assert.deepEqual(result.tools.map(tool => tool.name),
     ['leanlink_submit', 'leanlink_checkpoint', 'leanlink_review', 'leanlink_lookup', 'leanlink_read',
-      'leanlink_review_results', 'leanlink_choose_team', 'leanlink_consult']);
+      'leanlink_review_results', 'leanlink_choose_team', 'leanlink_consult', 'leanlink_managed_pair']);
   await client.call('consult', { text: 'short', branches: [{step: 'a', brief: 'check'}] }, 'INVALID_ARGUMENT');
   await client.call('consult', { inputVersion: 1, branches: [{step: 'a', brief: 'x'}, {step: 'b', brief: 'y'}] }, 'NOT_FOUND');
   const unsupported = await client.rpc('tools/call', {name: 'leanlink_choose_team'});
@@ -291,6 +294,107 @@ test('negotiates MCP lifecycle and distinguishes protocol and tool errors', {tim
   await client.call('submit', {expectedVersion: 0, opId: 'a', path: 'C:/secret', text: 'ok'}, 'INVALID_ARGUMENT');
   await client.call('submit', {expectedVersion: 0, opId: 'a', text: '\ud800'}, 'INVALID_ARGUMENT');
   await client.close();
+});
+
+test('MCP disabling consultation removes both paid entry points', {timeout:15_000},async t=>{
+  const client=connect(t,await testHome(t),key.workspace,undefined,true);
+  try{
+    await client.ready();
+    const {result}=await client.rpc('tools/list',{});
+    for(const name of ['leanlink_consult','leanlink_managed_pair']){
+      assert(!result.tools.some(tool=>tool.name===name));
+      assert.equal((await client.rpc('tools/call',{name,arguments:{}})).error.code,-32602);
+    }
+    assert(result.tools.some(tool=>tool.name==='leanlink_review_results'));
+  }finally{await client.close();}
+});
+
+test('MCP replays a completed managed pair across processes with no form or repeat delivery fields', {timeout:15_000},async t=>{
+  const home=await testHome(t);
+  const workspace=key.workspace;
+  const input={summary:'total',left:'a',right:'b',incremental:true};
+  const review=async ({step='main'})=>({
+    text:step==='main'?JSON.stringify({L_ok:true,L_check:'left',L_quote:'',R_ok:true,R_check:'right',R_quote:'',final:'approved'}):'fixture-only',
+    threadId:'private-thread-'+step,turnId:'private-turn-'+step,usage:{input_tokens:100,cached_input_tokens:3,output_tokens:5}
+  });
+  review.guarded=true;
+  const flow=createPairFlow({workspace,home,review});
+  try{
+    const r=await flow.run({...input,structured:'auto'},{maxTurns:3});
+    assert(r.deliverable);
+  }finally{flow.close();}
+  const client=connect(t,home,workspace);
+  try{
+    await client.ready();
+    const {result}=await client.rpc('tools/call',{name:'leanlink_managed_pair',arguments:{workspace,action:'preview',input}});
+    const r=JSON.parse(result.content[0].text);
+    assert.equal(r.deliverable,true);assert.equal(r.replayed,true);assert.equal(r.newTurns,0);
+    assert.equal(r.final,'approved');assert.equal(r.originalUsage.input,300);
+    assert.doesNotMatch(JSON.stringify(r),/private|fixture-only|ticket|threadId|turnId/);
+  }finally{await client.close();}
+});
+
+test('MCP managed previews never start work without form support or with a forged confirmation', {timeout:15_000}, async t=>{
+  const home=await testHome(t);
+  const client=connect(t,home,key.workspace);
+  try {
+    await client.ready();
+    const call=args=>client.rpc('tools/call',{name:'leanlink_managed_pair',arguments:{workspace:key.workspace,...args}});
+    const parsed=reply=>JSON.parse(reply.result.content[0].text);
+    const preview={action:'preview',input:{summary:'sum',left:'a',right:'b',incremental:true}};
+    const p=parsed(await call(preview));
+    assert.equal(p.confirmation,'unavailable');
+    assert.equal(p.ticket,undefined);assert.equal(p.newTurns,0);
+    assert.equal(p.plannedTurns,3);assert.match(p.message,/PairFlow/);
+    assert.equal(parsed(await call({action:'confirm',ticket:'f'.repeat(64),maxTurns:3})).code,'PLAN_CHANGED');
+    assert.equal(parsed(await call({...preview,workspace:'other'})).code,'SCOPE_MISMATCH');
+    assert.equal(parsed(await call({...preview,maxTurns:3})).code,'INVALID_ARGUMENT');
+    await client.call('lookup',{run:p.run},'NOT_FOUND');
+  }finally{await client.close();}
+});
+
+test('MCP pair confirmation honors decline, closed budgets and client cancellation before spend', {timeout:15_000},async t=>{
+  const home=await testHome(t);
+  const client=connect(t,home,key.workspace);
+  try{
+    await client.ready(initialize.protocolVersion,{elicitation:{form:{}}});
+    const request=args=>({name:'leanlink_managed_pair',arguments:{workspace:key.workspace,...args}});
+    const send=msg=>client.send(JSON.stringify({jsonrpc:'2.0',...msg})+'\n');
+    const parsed=reply=>JSON.parse(reply.result.content[0].text);
+    const preview=()=>client.rpc('tools/call',request({action:'preview',input:{summary:'sum',left:'first',right:'second'}})).then(parsed);
+    const start=async id=>{
+      const p=await preview();
+      assert.equal(p.newTurns,0);
+      assert.match(p.ticket,/^[a-f0-9]{64}$/u);
+      const confirm={action:'confirm',ticket:p.ticket,maxTurns:p.plannedTurns};
+      assert.equal(parsed(await client.rpc('tools/call',request({...confirm,maxTurns:2}))).code,'TURN_LIMIT');
+      send({id,method:'tools/call',params:request(confirm)});
+      const elicitation=await client.next();
+      assert.equal(elicitation.method,'elicitation/create');
+      assert.equal(elicitation.params.requestedSchema.properties.approve.default,false);
+      assert.match(elicitation.params.message,/3 次/);
+      assert.doesNotMatch(JSON.stringify(elicitation.params),/first|second/);
+      return {p,confirm,formId:elicitation.id};
+    };
+    const first=await start('pair-a');
+    assert.equal(parsed(await client.rpc('tools/call',request(first.confirm))).code,'CONSULT_BUSY');
+    send({id:first.formId,result:{action:'decline'}});
+    assert.equal(parsed(await client.next()).status,'cancelled');
+    assert.equal(parsed(await client.rpc('tools/call',request(first.confirm))).code,'PLAN_CHANGED');
+    const second=await start('pair-b');
+    send({method:'notifications/cancelled',params:{requestId:'pair-b'}});
+    const abort=await client.next();
+    assert.equal(abort.method,'notifications/cancelled');assert.equal(abort.params.requestId,second.formId);
+    send({id:second.formId,result:{action:'decline'}});
+    await client.rpc('ping',{});
+    assert.equal(parsed(await client.rpc('tools/call',request(second.confirm))).code,'PLAN_CHANGED');
+    const third=await start('pair-c');
+    send({id:third.formId,error:{code:-32601,message:'No form implementation'}});
+    const unavailable=parsed(await client.next());
+    assert.equal(unavailable.status,'unavailable');assert.equal(unavailable.newTurns,0);
+    assert.match(unavailable.message,/PairFlow/);
+    await client.call('lookup',{run:first.p.run},'NOT_FOUND');
+  }finally{await client.close();}
 });
 
 test('elicits the native form and returns only the submitted selections', {timeout: 15_000}, async t => {

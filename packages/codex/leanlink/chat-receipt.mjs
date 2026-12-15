@@ -3,7 +3,7 @@
 export function chatReceipt(receipt) {
   if (!Array.isArray(receipt.results)) return receipt;
   const {results,...header}=receipt;
-  const rows=results.map(({threadId,turnId,usage,timing,model,effort,...data})=>data);
+  const rows=results.map(({threadId,turnId,usage,timing,telemetry,model,effort,...data})=>data);
   const sameModel=results.every(r=>r.model===results[0].model&&r.effort===results[0].effort);
   if (sameModel && results[0]?.model) {
     header.model=results[0].model;

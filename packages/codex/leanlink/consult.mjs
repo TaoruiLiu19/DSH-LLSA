@@ -1,9 +1,12 @@
+import { tableWire } from './table-wire.mjs';
 import { createHash } from 'node:crypto';
 import { hasVisibleText, ToolError } from './store.mjs';
 import { planReaders, readersCurrent, indexReader, rememberMissingReader } from './branch-reuse.mjs';
 import { checkCount, vectorContract, vectorText } from './review-vector.mjs';
 import { structuredContract, structuredText, structuredReader } from './structured.mjs';
-import { prepareResume, runResume } from './resume.mjs';
+import { prepareResume, runResume, restartCurrent, saveRestart } from './resume.mjs';
+import { isProviderCode, isProviderHttpStatus, sanitizeTelemetry, unsubmitted } from '../continuation/provider-code.mjs';
+import { overloaded, transportPressure, recordPressure, withAdmission } from './review-pressure.mjs';
 
 const sha = value => createHash('sha256').update(value).digest('hex');
 const invalid = message => new ToolError('INVALID_ARGUMENT', message);
@@ -104,23 +107,25 @@ export function counts(usage) {
   return { input, cached, output };
 }
 
-// Do not trust a contradictory "not started" flag over an acceptance,
-// turn ID or meter. Any such failure must remain visible in the budget.
-export function unsubmitted(error) {
-  return error?.started === false && (error.accepted === false || error.accepted === undefined) &&
-    error.turnId == null && error.usage == null &&
-    !['progress','answer','terminal','usage'].some(key=>error.observed?.[key]===true);
-}
+export { unsubmitted };
 
-async function execute(request, review, signal, current, retried = false) {
+async function execute(request, review, signal, current, pressure, retried = false) {
   const { step, model, effort, count } = request;
   const branch = { step, model, effort, ...(count === undefined ? {} : { count }),
     ...(request.structured?{structured:true}:{}), ...(retried ? { setupAttempts: 2 } : {}) };
   if (signal?.aborted) return { ...branch, error: 'cancelled', started: false, usage: null };
+  let warned=false;
+  const onPressure=event=>{
+    if(!warned && transportPressure(event)){warned=true;pressure(event);}
+  };
   try {
     const options = request.structured ? {contract:structuredContract(request.readerRevision ?? 1)} :
       count === undefined ? undefined : { contract: vectorContract(count) };
-    const { text, usage, threadId, turnId } = await review({ ...request, signal }, { ...options, beforeSubmit:current });
+    const reply=await review({ ...request, signal }, { ...options, beforeSubmit:current, onPressure });
+    const { text, usage, threadId, turnId }=reply;
+    const telemetry=sanitizeTelemetry(reply.telemetry);
+    if(telemetry)branch.telemetry=telemetry;
+    if(!warned && transportPressure({telemetry}))pressure({telemetry},false);
     const tokens = counts(usage);
     if (signal?.aborted) return { ...branch, error: 'cancelled', started: true, usage: tokens };
     if (!tokens || !hasVisibleText(text) || !text.isWellFormed() || Buffer.byteLength(text) > 65536 || !threadId || !turnId) {
@@ -132,11 +137,13 @@ async function execute(request, review, signal, current, retried = false) {
     return { ...branch, text:checked, threadId, turnId, usage: tokens };
   } catch (error) {
     // Only the local preflight can be repeated, never a turn or unknown failure.
-    if (!retried && unsubmitted(error) && !signal?.aborted && error.setupRetryable === true &&
+    const unstable=overloaded(error)||transportPressure(error);
+    if(!warned && unstable)pressure(error);
+    if (!retried && !unstable && unsubmitted(error) && !signal?.aborted && error.setupRetryable === true &&
         (error.reason === undefined || error.reason === 'runtime') &&
         (error.stage === undefined || ['startup','preflight'].includes(error.stage))) {
       if (current && !current()) return { ...branch, error:'stale', started:false, usage:null };
-      return execute(request, review, signal, current, true);
+      return execute(request, review, signal, current, pressure, true);
     }
     return { ...branch, error: signal?.aborted ? 'cancelled' : 'review_failed',
       ...(error?.stage ? { stage: error.stage } : {}),
@@ -147,6 +154,8 @@ async function execute(request, review, signal, current, retried = false) {
 
 export function failureDetails(error) {
   const info={};
+  const telemetry=sanitizeTelemetry(error?.telemetry);
+  if(telemetry)info.telemetry=telemetry;
   if (['deadline','cancelled','runtime','stale'].includes(error?.reason)) info.reason=error.reason;
   if (info.reason==='deadline') {
     if (['setup','admission','inference','completion','usage','cleanup'].includes(error.deadlineStage))
@@ -158,6 +167,8 @@ export function failureDetails(error) {
       info.observed=Object.fromEntries(keys.map(k=>[k,error.observed[k]]));
   }
   if (['transport','reconnect','unavailable','identity'].includes(error?.accountIssue)) info.accountIssue=error.accountIssue;
+  if (isProviderCode(error?.providerCode)) info.providerCode=error.providerCode;
+  if (isProviderHttpStatus(error?.httpStatus)) info.httpStatus=error.httpStatus;
   if (typeof error?.accepted==='boolean') info.accepted=error.accepted;
   for (const field of ['threadId','turnId']) {
     if (typeof error?.[field]==='string'&&/^[a-z0-9_-]{1,96}$/iu.test(error[field])) info[field]=error[field];
@@ -166,10 +177,19 @@ export function failureDetails(error) {
 }
 
 const builtin=(request, options)=>import('../continuation/reviewer.mjs').then(m=>m.reviewOnce(request,options));
-export function continueReserved(archive,job,{review,signal,patient=false}={}){
+export function continueReserved(archive,job,{review,signal,patient=false,isCurrent}={}){
+  if(job.restart){
+    const {scope,requests,prev}=job;
+    // A restarted consult lacks the original chat slice boundaries. Do
+    // not invent a reusable chat fingerprint from its materialized brief.
+    const plan=planReaders(archive,scope,requests,job.text,requests,{quick:job.quick,reuse:false,maxNew:2});
+    return runReserved(archive,{scope,requests,inputRef:prev.inputRef,seq:prev.throughSeq,plan,restart:job},
+      {review,signal,patient,isCurrent,parallel:false,stopOnIncomplete:true});
+  }
   const base=review??builtin;
   const worker=patient?(request,options)=>base(request,{...options,patient}):base;
-  return runResume(archive,job,(request,current)=>execute(request,worker,signal,current),signal);
+  return runResume(archive,job,(request,current)=>execute(request,worker,signal,
+    ()=> (!isCurrent || isCurrent()) && current(),error=>recordPressure(archive,job.scope.workspace,error)),signal);
 }
 
 export async function consult(archive, args, { signal, review, stopOnIncomplete = false, parallel = !stopOnIncomplete } = {}) {
@@ -177,52 +197,74 @@ export async function consult(archive, args, { signal, review, stopOnIncomplete 
     const preview=args.resume==='preview';
     if((!preview&&args.resume!=='confirm')||args.inputVersion===undefined||
        ['branches','text','reuse','serial'].some(k=>args[k]!==undefined)||
-       (preview?(args.ticket!==undefined||args.maxNew!==0):(args.maxNew!==1||!args.ticket)))
-      throw invalid('Preview with inputVersion and maxNew=0. Confirm explicitly with the ticket and maxNew=1.');
-    const job=prepareResume(archive,{...args,maxTurns:args.maxNew},{preview});
-    if(preview||job.replay)return job.replay??job;
-    return continueReserved(archive,job,{review,signal});
+       (preview?(args.ticket!==undefined||args.maxNew!==0):(![1,2].includes(args.maxNew)||!args.ticket)))
+      throw invalid('Preview with inputVersion and maxNew=0. Confirm explicitly with the ticket and the exact previewed maxNew.');
+    return withAdmission(archive,signal,
+      admit=>prepareResume(archive,{...args,maxTurns:args.maxNew},{preview,admit,limitCode:'INVALID_ARGUMENT'}),
+      job=>preview||job.replay ? job.replay??job : continueReserved(archive,job,{review,signal}));
   }
   if(!Array.isArray(args.branches)||args.ticket!==undefined)throw invalid('Supply two branches for a new pair');
   if (typeof parallel !== 'boolean') throw invalid('Expected a boolean parallel option');
-  const reserved = archive.transaction(()=>reserveConsult(archive, args));
-  return runReserved(archive,reserved,{signal,review,stopOnIncomplete,parallel});
+  return withAdmission(archive,signal,admit=>archive.transaction(()=>{
+    const reserved=reserveConsult(archive,args);
+    if(!reserved.replay && !reserved.plan.hits.every(Boolean))admit(reserved.scope);
+    return reserved;
+  }),(reserved,serial)=>runReserved(archive,reserved,{signal,review,stopOnIncomplete,parallel:parallel&&!serial}));
 }
 
 export async function runReserved(archive, reserved, { signal, review, isCurrent, stopOnIncomplete = false, parallel = !stopOnIncomplete, patient = false } = {}) {
   if (reserved.replay) return reserved.replay;
-  const { scope, requests, inputRef, seq, plan } = reserved;
+  const { scope, requests, inputRef, seq, plan, restart } = reserved;
   const { workspace, run, inputVersion } = scope;
   // Keep the original review identity for the built-in admission handshake.
   const base = review ?? builtin;
   const worker = patient ? (request, options) => base(request, { ...options, patient }) : base;
+  let stopPending=false;
+  const pressure=(error,halt=true)=>{
+    if(halt)stopPending=true;
+    recordPressure(archive,workspace,error);
+  };
   const answers = [];
   const start = performance.now();
   const elapsed = () => Math.round(performance.now() - start);
   const currentPlan = () => {
     const head = archive.run(workspace, run);
-    return (!isCurrent || isCurrent()) && head.input_version === inputVersion &&
+    return (!restart || restartCurrent(archive,restart)) && (!isCurrent || isCurrent()) && head.input_version === inputVersion &&
       head.last_seq === seq && readersCurrent(archive,scope,requests,plan);
   };
   const dispatch = async (i, previous, release) => {
     const request = requests[i];
+    const skipped=()=>({step:request.step,model:request.model,effort:request.effort,
+      ...(request.count===undefined?{}:{count:request.count}),...(request.structured?{structured:true}:{}),
+      error:'skipped',started:false,usage:null});
     if (!currentPlan()) {
       return { step: request.step, error: 'stale', started: false, usage: null };
     }
     // A missing first answer must not discard an already verified second
     // reader. Only skip work that would actually dispatch another request.
     if (plan.hits[i] && !signal?.aborted) return plan.hits[i];
-    if (stopOnIncomplete && previous && (!previous.text || Array.from(previous.text).length > preview)) {
+    if (stopPending || (stopOnIncomplete && previous && (!previous.text || Array.from(previous.text).length > preview))) {
       // The bounded client cannot adjudicate a partial or truncated pair.
-      return { step: request.step, error: 'skipped', started: false, usage: null };
+      return skipped();
     }
-    if (review || !parallel) return execute(request, worker, signal, currentPlan);
+    // A sibling can report overload while this reader is still logging in.
+    // Stop before turn/start, without invalidating answers already received.
+    const submit=async runner=>{
+      const table=plan.quick && !restart && (!review || review.tableWire===true) && tableWire(request.brief);
+      const wire=table?.savedBytes ? {...request,brief:table.brief} : request;
+      const answer=await execute(wire, runner, signal, ()=>!stopPending && currentPlan(), pressure);
+      if(wire!==request)answer.table={rows:table.rows,savedBytes:table.savedBytes};
+      if(stopPending && answer.started===false && answer.reason==='stale')
+        return skipped();
+      return answer;
+    };
+    if (review) return submit(worker);
     const timing = { startMs:elapsed(), acceptedMs:null, endMs:null };
     const timed = (r, options) => worker(r, { ...options,
       onAccepted() { timing.acceptedMs = elapsed(); release?.(); },
       onCompleted() { timing.endMs = elapsed(); },
     });
-    return { ...await execute(request, timed, signal, currentPlan), timing };
+    return { ...await submit(timed), timing };
   };
   if (parallel && !plan.hits.some(Boolean)) {
     // Let the first Codex process authenticate and open its thread before
@@ -247,20 +289,27 @@ export async function runReserved(archive, reserved, { signal, review, isCurrent
       if (!text || stale) return metadata;
       const record = { ...scope, opId: '#consult-result-' + inputVersion + '-' + i, step: metadata.step, kind: 'result', text };
       const { ref } = archive.appendEntry('consult_result', record, prev => archive.checkpointEntry(record, prev));
-      indexReader(archive,workspace,plan.keys[i],ref);
+      if(!restart || plan.quick)indexReader(archive,workspace,plan.keys[i],ref);
       const chars = Array.from(text);
       return { ...metadata, ref, text: chars.slice(0, preview).join(''), ...(chars.length > preview ? { truncated: true } : {}) };
     });
     const ready = results.filter(r => r.ref).length;
     const status = stale ? 'stale' : ready === 2 ? 'ready' : ready === 1 ? 'partial' : 'failed';
-    if(status==='partial'&&!plan.quick){
+    if(status==='partial'&&!plan.quick&&!restart){
       const i=results.findIndex(row=>!row.ref);
       rememberMissingReader(archive,inputRef,requests[i],plan.keys[i]);
     }
     const receipt = { inputVersion, inputRef, throughSeq: stale ? seq : seq + ready, status, results,
       newTurns:answers.filter(r=>r.started!==false).length };
+    if(restart && stale){
+      // Preserve charges even if the task changed after admission. Keep
+      // the original consult snapshot intact and never publish these texts.
+      saveRestart(archive,restart,receipt);
+      return receipt;
+    }
     archive.db.prepare('UPDATE consult_runs SET receipt=? WHERE workspace=? AND run=? AND input_version=?')
       .run(JSON.stringify(receipt), workspace, run, inputVersion);
+    if(restart)saveRestart(archive,restart,receipt);
     return receipt;
   });
 }

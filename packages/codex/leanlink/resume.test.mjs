@@ -9,7 +9,8 @@ import {consult} from './consult.mjs';
 import {consultationArgs} from './tools.mjs';
 import {chatReceipt} from './chat-receipt.mjs';
 import {previewQuick,previewResume,quickReview,resumeQuick} from './quick.mjs';
-import {prepareResume} from './resume.mjs';
+import {prepareResume,runResume} from './resume.mjs';
+import {readRecent} from '../ui/history.mjs';
 
 const scope={workspace:'test',run:'sales'};
 const prompt='Join the two rows in order.\n【left】\nleft 2 3\n【right】\nright 4 5';
@@ -96,6 +97,8 @@ test('MCP resumes the exact missing slice once after review of the survivor; met
   assert.equal(r.status,'ready');assert.equal(r.newTurns,1);assert.equal(r.throughSeq,4);
   assert.equal(r.results[0].ref,left.ref);assert.equal(r.results[0].decision,'accepted');
   assert.deepEqual(chatReceipt(r).usage,{input:530,cached:120,output:31});
+  assert.deepEqual(chatReceipt(r).recovery.previousKnownUsage,{input:530,cached:120,output:31});
+  assert.equal(chatReceipt(r).recovery.previousUsageUnknown,true);
   assert.equal(a.coverage(current,4).coverage.complete,false);
   const record=a.reviewResults({...current,expectedSeq:4,opId:'result2',results:[{step:'right',ref:r.results[1].ref,decision:'accepted',reason:'checked'}]});
   assert.equal(record.coverage.complete,true);
@@ -117,6 +120,42 @@ test('no automatic dispatch, confirmation cannot replace original settings or re
   assert.throws(()=>previewResume(a,scope),{code:'RECOVERY_UNAVAILABLE'});
   a.review({...scope,opId:'reject',ref:initial.results[0].ref,decision:'rejected',reason:'bad'});
   await assert.rejects(call(confirm(p)),{code:'RECOVERY_UNAVAILABLE'});
+});
+
+test('admission runs after consent and rolls back without consuming the recovery ticket',async t=>{
+  const {a,call}=setup(t);
+  await call(req,interrupted);
+  let attempts=0;
+  const admit=s=>{
+    assert(a.db.isTransaction);
+    assert.deepEqual(s,current);
+    attempts++;
+    a.db.exec('CREATE TABLE provisional_admission(n INTEGER)');
+    throw Object.assign(new Error('busy'),{code:'BUSY'});
+  };
+  const p=prepareResume(a,current,{preview:true,admit});
+  const input={...current,maxTurns:1,ticket:p.ticket};
+  assert.throws(()=>prepareResume(a,{...input,ticket:'changed'},{admit}),{code:'PLAN_CHANGED'});
+  assert.throws(()=>prepareResume(a,{...input,maxTurns:0},{admit}),{code:'TURN_LIMIT'});
+  assert.equal(attempts,0);
+  assert.throws(()=>prepareResume(a,input,{admit}),{code:'BUSY'});
+  assert.equal(a.db.prepare("SELECT 1 FROM sqlite_schema WHERE name='provisional_admission'").get(),undefined);
+  assert.deepEqual(await call(preview),p);
+  assert.equal((await call(confirm(p),both)).status,'ready');
+  assert.equal(prepareResume(a,input,{admit}).replay.newTurns,0);
+  assert.equal(attempts,1);
+});
+
+test('a reservation that is no longer current cannot dispatch a reader',async t=>{
+  const {a,call}=setup(t);
+  await call(req,interrupted);
+  const p=await call(preview);
+  const job=prepareResume(a,{...current,maxTurns:1,ticket:p.ticket});
+  a.submit({...scope,opId:'edit',expectedVersion:1,text:'revision'});
+  let calls=0;
+  await assert.rejects(runResume(a,job,()=>{calls++}),{code:'PLAN_CHANGED'});
+  assert.equal(calls,0);
+  assert.equal((await call(confirm(p))).status,'unconfirmed');
 });
 
 test('a durable, indeterminate recovery can never be reserved again after restarting',async t=>{
@@ -182,6 +221,124 @@ test('Quick resumes only the missing reader plus final review, pinned to the pre
   assert.equal(replay.newTurns,0);assert.equal(replay.final,'14');
   assert.equal(previewResume(a,scope).plannedTurns,0);
   assert.equal((await resumeQuick(open(),options,{review:never})).newTurns,0);
+});
+
+test('Quick partial preview binds both receipts, usage and identity before charging',async t=>{
+  for(const patch of [
+    "json_set(receipt,'$.workspace','other')",
+    "json_set(receipt,'$.results[1].error','changed')",
+    "json_set(receipt,'$.calls[0].usage.input',25)",
+    "json_set(receipt,'$.newTurns',1)",
+    "json_set(receipt,'$.recovery',json('{}'))",
+    "json_set(receipt,'$.final','orphan')",
+  ]){
+    const {a}=setup(t);
+    await quickReview(a,task,{review:interrupted});
+    const p=previewResume(a,scope);
+    a.db.exec('UPDATE quick_reviews SET receipt='+patch);
+    assert.throws(()=>previewResume(a,scope),{code:'RECOVERY_UNAVAILABLE'});
+    await assert.rejects(resumeQuick(a,{...p,maxTurns:2},{review:never}),{code:'RECOVERY_UNAVAILABLE'});
+  }
+});
+
+test('a failed main after a replaced reader remains terminal and keeps all metered history',async t=>{
+  const {a,open}=setup(t);
+  await quickReview(a,task,{review:interrupted});
+  const p=previewResume(a,scope);
+  assert.equal(p.previousUsageUnknown,true);
+  assert.deepEqual(p.previousKnownUsage,{input:530,cached:120,output:31});
+  const stages=[],params={...p,maxTurns:2};
+  const result=await resumeQuick(a,params,{review:async(r,o)=>{
+    stages.push(r.step??'main');
+    if(r.step)return both(r,o);
+    throw Object.assign(new Error(),{started:true,accepted:true,reason:'runtime'});
+  }});
+  assert.deepEqual(stages,['right','main']);
+  assert.equal(result.status,'incomplete');
+  assert.equal(result.final,undefined);
+  assert.deepEqual(result.recovery.previousKnownUsage,p.previousKnownUsage);
+  assert.equal(result.recovery.previousUsageUnknown,true);
+  assert.deepEqual(result.calls.map(c=>c.usage),[p.previousKnownUsage,null]);
+  assert.equal(previewResume(open(),scope).plannedTurns,0);
+  const replay=await resumeQuick(open(),params,{review:never});
+  assert.equal(replay.newTurns,0);
+  assert.equal(replay.final,undefined);
+  assert.equal((await quickReview(open(),task,{review:never})).newTurns,0);
+});
+
+for(const which of ['left','right'])test('revalidate '+which+' bytes before accepting a recovered pair',async t=>{
+  const {a,open}=setup(t);
+  await quickReview(a,task,{review:interrupted});
+  const p=previewResume(a,scope);
+  const result=await resumeQuick(a,{...p,maxTurns:2},{review:async(r,o)=>{
+    if(!r.step)open().db.prepare("UPDATE entries SET body=x'6162' WHERE kind='result' AND step=?").run(which);
+    return both(r,o);
+  }});
+  assert.equal(result.status,'incomplete');
+  assert.equal(result.final,undefined);
+  assert.equal(result.newTurns,2);
+  assert.equal(a.coverage(current,result.throughSeq).coverage.complete,false);
+  assert.equal((await resumeQuick(open(),{...p,maxTurns:2},{review:never})).newTurns,0);
+});
+
+test('reconfirming an expired or unapproved recovery never reissues its final answer',async t=>{
+  for(const edit of [
+    a=>a.submit({...scope,opId:'edited',text:'revision',expectedVersion:1}),
+    a=>a.db.exec("UPDATE entries SET decision='rejected' WHERE target_ref IS NOT NULL"),
+    a=>a.db.exec("UPDATE entries SET body=x'6162' WHERE kind='result'"),
+    a=>a.db.exec("UPDATE pair_recovery SET final_quick=json_set(final_quick,'$.final','foreign')"),
+    a=>a.db.exec("UPDATE quick_reviews SET receipt=json_set(receipt,'$.final','foreign')"),
+    a=>a.db.exec("UPDATE entries SET body=x'6162' WHERE kind='input'"),
+  ]){
+    const {a,open}=setup(t);
+    await quickReview(a,task,{review:interrupted});
+    const params={...previewResume(a,scope),maxTurns:2};
+    assert.equal((await resumeQuick(a,params,{review:both})).final,'14');
+    assert.equal(readRecent(a,scope.workspace,scope.run).final,'14');
+    edit(a);
+    for (const r of [await resumeQuick(open(),params,{review:never}),
+         await quickReview(open(),{...task,maxTurns:0},{review:never}),readRecent(a,scope.workspace,scope.run)]){
+      assert.equal(r.newTurns,0);
+      assert.equal(r.historical,true);
+      assert.equal(r.final,undefined);
+    }
+  }
+});
+
+test('the last pre-submit check rejects damaged contracts without sending the main turn',async t=>{
+  const {a,open}=setup(t);
+  await quickReview(a,task,{review:interrupted});
+  const params={...previewResume(a,scope),maxTurns:2};
+  let submitted=0,checked=0;
+  const result=await resumeQuick(a,params,{review:async(r,o)=>{
+    if(!r.step){
+      open().db.exec("UPDATE consult_runs SET briefs='{'");
+      checked++;
+      assert.throws(()=>o.beforeSubmit(),{code:'PLAN_CHANGED'});
+      throw Object.assign(new Error(),{started:false,accepted:false,reason:'stale'});
+    }
+    submitted++;
+    return both(r,o);
+  }});
+  assert.equal(checked,1);
+  assert.equal(submitted,1);
+  assert.equal(result.newTurns,1);
+  assert.equal(result.final,undefined);
+  assert.equal(result.status,'incomplete');
+  assert.equal((await resumeQuick(open(),params,{review:never})).newTurns,0);
+});
+
+test('reconfirmation and history both bind the original Quick digest',async t=>{
+  const {a,open}=setup(t);
+  await quickReview(a,task,{review:interrupted});
+  const params={...previewResume(a,scope),maxTurns:2};
+  assert.equal((await resumeQuick(a,params,{review:both})).final,'14');
+  a.db.exec("UPDATE quick_reviews SET digest='changed'");
+  for(const r of [await resumeQuick(open(),params,{review:never}),readRecent(a,scope.workspace,scope.run)]){
+    assert.equal(r.historical,true);
+    assert.equal(r.final,undefined);
+    assert.equal(r.newTurns,0);
+  }
 });
 
 test('failed recovery is terminal, malformed vector never triggers aggregation',async t=>{

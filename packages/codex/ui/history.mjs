@@ -2,6 +2,8 @@ import { stripVTControlCharacters } from 'node:util';
 import { ID_PATTERN, ToolError } from '../leanlink/store.mjs';
 import { withholdDisputed } from '../leanlink/quick.mjs';
 import { incrementalCurrent } from '../leanlink/branch-reuse.mjs';
+import { earlierQuickAttempts, noneSent } from '../leanlink/recovery-attempts.mjs';
+import { recoveryCurrent } from '../leanlink/resume.mjs';
 import { counts } from '../leanlink/consult.mjs';
 
 const id = new RegExp(ID_PATTERN);
@@ -58,9 +60,11 @@ function replay(archive,row) {
   if (row.recovering || row.receipt === null)
     return { ...base, status:'unconfirmed', historical:currentVersion !== 1 };
   const saved = decode(row, row.receipt);
-  const historical=currentVersion!==saved.inputVersion || currentSeq!==saved.throughSeq ||
-    !incrementalCurrent(archive,saved);
-  if(historical && saved.incremental)delete saved.final;
+  // Validate the original record, before normalization of usage and status.
+  const original=JSON.parse(row.receipt);
+  const verified=incrementalCurrent(archive,original,row) && recoveryCurrent(archive,original);
+  const historical=currentVersion!==saved.inputVersion || currentSeq!==saved.throughSeq || !verified;
+  if(!verified || (historical && saved.pair))delete saved.final;
   return { ...saved, ...base, historical };
 }
 
@@ -72,11 +76,12 @@ function summary(value) {
   return chars.slice(0, 48).join('') + (chars.length > 48 ? '…' : '');
 }
 
-function metering(row, receipt) {
+function metering(archive,row, receipt) {
   // A completed recovery replaces the replay receipt. The original calls
   // remain in initial_quick and are counted once, never from a retained reader.
   const prior = row.initial ? decode(row, row.initial) : null;
-  const calls = [...(prior?.calls ?? []), ...(receipt.calls ?? [])];
+  const previous=prior?earlierQuickAttempts(archive,{workspace:row.workspace,run:row.run,inputVersion:1},row.initial):[];
+  const calls = [...previous.flatMap(raw=>decode(row,raw).calls), ...(prior?.calls ?? []), ...(receipt.calls ?? [])];
   const known = calls.filter(c => c.usage);
   const total = key => known.reduce((sum, c) => sum + c.usage[key], 0);
   const input = total('input'), cached = total('cached'), output = total('output');
@@ -96,10 +101,12 @@ export function listRecent(archive, workspace = archive.workspacePin ?? 'quick',
       const time = typeof finishedAt === 'string' && Number.isFinite(Date.parse(finishedAt))
         ? new Date(finishedAt).toISOString() : null;
       const partial = status === 'incomplete' && receipt.reason === 'partial';
-      const main=status==='incomplete' && receipt.pair && !receipt.recovery &&
+      const restart=status==='incomplete' && receipt.pair && receipt.reason==='failed' &&
+        noneSent({...receipt,status:'failed'});
+      const main=status==='incomplete' && receipt.pair && (!receipt.recovery || receipt.mainSetup?.started===false) &&
         (receipt.mainSetup?.started===false || receipt.calls?.at(-1)?.step==='@main') &&
         ['deadline','runtime','response_invalid'].includes(receipt.reason);
-      return { ...item, status, historical, partial,...(main?{main:true}:{}), finishedAt:time, ...metering(row, receipt) };
+      return { ...item, status, historical, partial,...(restart?{restart:true}:{}),...(main?{main:true}:{}), finishedAt:time, ...metering(archive,row, receipt) };
     } catch (error) {
       if (error.code !== 'ARCHIVE_INTEGRITY') throw error;
       return { ...item, status:'unconfirmed', finishedAt:null, knownTurns:0, unknownTurns:null, tokens:null };
@@ -124,7 +131,7 @@ export function formatRecent(rows) {
   lines.push('工作区 ' + rows[0].workspace + '    最近的 Quick 复核工单（按最近活动排序）');
   for (const [index, row] of rows.entries()) {
     const time = row.finishedAt ? localTime.format(new Date(row.finishedAt)) : '时间未记录';
-    const status = (row.historical ? '历史回执，已有更新 · ' : '') + (row.main?'主审未完成':row.partial ? '分审未完成' : labels[row.status]);
+    const status = (row.historical ? '历史回执，已有更新 · ' : '') + (row.restart&&!row.historical?'未提交，可预览恢复':row.main?'主审未完成':row.partial ? '分审未完成' : labels[row.status]);
     lines.push(`${index + 1}  ${time}  ${status}  ${row.run}` + (row.summary ? '  「' + row.summary + '」' : ''));
     const known = row.tokens !== null && (row.knownTurns || row.unknownTurns === 0)
       ? `已知 ${row.knownTurns} 回合，共 ${row.tokens} Token（未命中输入 ${row.input - row.cached}，缓存输入 ${row.cached}，输出 ${row.output}）`

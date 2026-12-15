@@ -3,7 +3,8 @@ import { EventEmitter } from 'node:events';
 import { existsSync, readdirSync } from 'node:fs';
 import { PassThrough } from 'node:stream';
 import test from 'node:test';
-import { reviewOnce } from './reviewer.mjs';
+import { reviewOnce, sanitizeTelemetry } from './reviewer.mjs';
+import { isProviderCode, isProviderHttpStatus } from './provider-code.mjs';
 
 const request = { brief: '核对材料。', model: 'gpt-6.2-sol', effort: 'medium' };
 const counters = { inputTokens: 105, cachedInputTokens: 90, outputTokens: 12,
@@ -36,7 +37,7 @@ function fixture({ model = request.model, servers = [], account = 'chatgpt', ans
       calls.push({ method, params });
       if (method === 'initialize') send({ id, result: {} });
       else if (method === 'account/read') {
-        if (onAccount) return onAccount(() => send({id,result:{account:{type:'chatgpt'}}}));
+        if (onAccount) return onAccount(() => send({id,result:{account:{type:'chatgpt'}}}), error => send({id,error}));
         const value = Array.isArray(account) ? account.shift() : account;
         if (value === 'error') send({ id, error: { message: 'unavailable' } });
         else send({ id, result: { account: value == null ? null : { type: value } } });
@@ -44,7 +45,7 @@ function fixture({ model = request.model, servers = [], account = 'chatgpt', ans
       else if (method === 'thread/start') send({ id, result: { thread: { id: threadId, ephemeral: true }, model,
         sandbox: { type: sandbox }, approvalPolicy: 'never', modelProvider: provider } });
       else if (method === 'mcpServerStatus/list') {
-        if (onTools) return onTools();
+        if (onTools) return onTools(() => send({ id, result: { data: servers } }));
         send({ id, result: { data: servers } });
       }
       else if (method === 'turn/start') {
@@ -66,7 +67,16 @@ function fixture({ model = request.model, servers = [], account = 'chatgpt', ans
 test('two independent one-shot reviews use empty workspaces and only the supplied evidence', async () => {
   const mock = fixture({ servers: [{ name: 'node_repl', runtimeStatus: 'disabled', tools: {} }] });
   const replies = await Promise.all([request.brief, 'b'].map(brief => reviewOnce({ ...request, brief }, mock)));
-  assert.deepEqual(replies.toSorted((a, b) => a.threadId.localeCompare(b.threadId)), [0, 1].map(index => ({
+  assert.deepEqual(replies.map(({telemetry,...reply})=>{
+    assert.equal(telemetry.meter,'valid');
+    assert.equal(telemetry.notices,3);
+    assert.equal(telemetry.retries,0);
+    assert.equal(telemetry.account[0].kind,'ok');
+    assert(telemetry.setupMs<=telemetry.admissionMs && telemetry.admissionMs<=telemetry.elapsedMs);
+    assert(telemetry.firstEventMs<=telemetry.firstOutputMs && telemetry.terminalMs<=telemetry.lastEventMs);
+    assert(telemetry.meterMs<=telemetry.elapsedMs);
+    return reply;
+  }).toSorted((a, b) => a.threadId.localeCompare(b.threadId)), [0, 1].map(index => ({
     text: '通过', usage, threadId: 'review-' + index, turnId: 'only',
   })));
   assert.equal(new Set(mock.sessions.map(s => s.options.cwd)).size, 2);
@@ -132,6 +142,7 @@ test('two account transport failures reconnect once without repeating inference'
   const mock = fixture({account:['error','error','chatgpt']});
   const answer=await reviewOnce(request,mock);
   assert.equal(answer.threadId,'review-1');
+  assert.deepEqual(answer.telemetry.account.map(row=>row.kind),['rpc','rpc','ok']);
   assert.equal(mock.sessions.length,2);
   assert.equal(mock.turns().length,1);
   assert.equal(mock.calls.filter(c=>c.method==='thread/start').length,1);
@@ -262,6 +273,90 @@ test('cancellation before admission preserves only confirmed IDs and never charg
   }
 });
 
+test('only the accepted turn supplies structured service errors, without a new request',async()=>{
+  const codes=['serverOverloaded','rateLimitExceeded','usageLimitExceeded','responseStreamDisconnected',
+    'responseStreamConnectionFailed','responseTooManyFailedAttempts','httpConnectionFailed',
+    'internalServerError','contextWindowExceeded'];
+  for (const code of codes) assert(isProviderCode(code));
+  for (const invalid of [null,{},['serverOverloaded'],'__proto__','serveroverloaded','serverOverloaded\n'])
+    assert.equal(isProviderCode(invalid),false);
+  for (const invalid of [399,600,429.1,'429',null,{}]) assert.equal(isProviderHttpStatus(invalid),false);
+  for (const status of [400,429,503,599]) assert(isProviderHttpStatus(status));
+  for (const [info,expected,http] of [
+    ...codes.map(code=>[code,code]),
+    [{httpConnectionFailed:{httpStatusCode:503,details:'SECRET'}},'httpConnectionFailed',503],
+    [{responseStreamDisconnected:{httpStatusCode:429}},'responseStreamDisconnected',429],
+    [{responseStreamConnectionFailed:{httpStatusCode:'429'}},'responseStreamConnectionFailed'],
+    [{responseTooManyFailedAttempts:{httpStatusCode:600}},'responseTooManyFailedAttempts'],
+    [{serverOverloaded:{}},'serverOverloaded'],
+    [undefined],['unknown'],[{unknown:{httpStatusCode:429}}],[{serverOverloaded:'SECRET'}],
+    [{httpConnectionFailed:{httpStatusCode:503},serverOverloaded:{}}], [['serverOverloaded']],
+  ]) {
+    const mock=fixture({onRequest:({accept,emit})=>{
+      // Before admission the transport buffers events for more than one ID.
+      const foreign={id:'other',status:'failed',error:{codexErrorInfo:'rateLimitExceeded'}};
+      emit('turn/completed',{turnId:'other',turn:foreign});
+      emit('turn/completed',{threadId:'other',turn:{...foreign,id:'only'}});
+      accept();
+      emit('thread/tokenUsage/updated',{tokenUsage:{last:counters,total:counters}});
+      emit('turn/completed',{turn:{id:'only',status:'failed',
+        error:{message:'SECRET serverOverloaded HTTP 429',codexErrorInfo:info}}});
+    }});
+    await assert.rejects(reviewOnce(request,mock),e=>{
+      assert.equal(e.stage,'inference');
+      assert.equal(e.reason,'runtime');
+      assert(e.started&&e.accepted&&!e.setupRetryable);
+      assert.deepEqual(e.usage,usage);
+      assert.equal(e.telemetry.meter,'valid');
+      assert.equal(e.providerCode,expected);
+      assert.equal(e.httpStatus,http);
+      assert.equal(Object.hasOwn(e,'providerCode'),expected!==undefined);
+      assert.equal(Object.hasOwn(e,'httpStatus'),http!==undefined);
+      assert.doesNotMatch(e.message+JSON.stringify(e),/SECRET|核对材料/);
+      return true;
+    });
+    assert.equal(mock.turns().length,1);
+  }
+});
+
+test('an unmetered overload remains an accepted failure with unknown usage',async t=>{
+  const r=await admitted(t,{patient:true});
+  r.emit('turn/completed',{turn:{id:'only',status:'failed',
+    error:{codexErrorInfo:'serverOverloaded',message:'SECRET'}}});
+  r.tick(250);
+  await assert.rejects(r.result,e=>{
+    assert.equal(e.providerCode,'serverOverloaded');
+    assert.equal(e.usage,undefined);
+    assert(e.started&&e.accepted&&!e.setupRetryable);
+    assert.doesNotMatch(e.message+JSON.stringify(e),/SECRET/);
+    return true;
+  });
+});
+
+test('cancelled, conflicting, completed and interrupted turns never imply overload',async()=>{
+  for (const caseName of ['cancelled','conflicting','completed','interrupted','duplicate']) {
+    const controller=new AbortController();
+    const mock=fixture({onRequest:({accept,emit})=>{
+      accept();
+      const turn={id:'only',status:['completed','interrupted'].includes(caseName)?caseName:'failed',
+        error:{codexErrorInfo:'serverOverloaded'}};
+      emit('turn/completed',{turn});
+      if(caseName==='cancelled')controller.abort();
+      if(caseName==='conflicting')emit('turn/completed',{turn:{id:'only',status:'completed'}});
+      if(caseName==='duplicate')emit('turn/completed',{turn:{...turn,error:{codexErrorInfo:'rateLimitExceeded'}}});
+      emit('item/completed',{item:{type:'agentMessage',text:'invalid JSON'}});
+      emit('thread/tokenUsage/updated',{tokenUsage:{last:counters,total:counters}});
+    }});
+    await assert.rejects(reviewOnce({...request,signal:controller.signal},mock),e=>{
+      assert.equal(e.providerCode,undefined);
+      assert.equal(e.httpStatus,undefined);
+      assert.equal(e.setupRetryable,false);
+      return true;
+    });
+    assert.equal(mock.turns().length,1);
+  }
+});
+
 test('a runtime failure keeps admission and never returns an inconsistent count or a raw error',async()=>{
   const mock=fixture({status:'failed',total:{...counters,inputTokens:106}});
   await assert.rejects(reviewOnce(request,mock),e=>{
@@ -288,11 +383,11 @@ function clock(t) {
   return ms=>t.mock.timers.tick(ms);
 }
 
-async function admitted(t,{setup=0,ack=0,timeout,signal,onClose,patient}={}) {
+async function admitted(t,{setup=0,ack=0,timeout,signal,onClose,patient,retryGrace}={}) {
   const tick=clock(t);
   const login=Promise.withResolvers(), admission=Promise.withResolvers(), accepted=Promise.withResolvers();
   const mock=fixture({onAccount:login.resolve,onRequest:admission.resolve,onClose});
-  const result=reviewOnce({...request,signal},{...mock,timeout,patient,onAccepted:accepted.resolve});
+  const result=reviewOnce({...request,signal},{...mock,timeout,patient,retryGrace,onAccepted:accepted.resolve});
   result.catch(()=>{});
   const authorize=await login.promise;
   tick(setup);
@@ -311,6 +406,29 @@ async function admitted(t,{setup=0,ack=0,timeout,signal,onClose,patient}={}) {
   const pulse=()=>emit('item/agentMessage/delta',{delta:'SECRET'});
   return {result,tick,emit,answer,terminal,meter,pulse,child:mock.sessions[0].child};
 }
+
+function signalRetries(r){
+  for(let i=0;i<2;i++)r.emit('error',{willRetry:true,error:{codexErrorInfo:'responseStreamConnectionFailed'}});
+}
+test('opt-in patient grace keeps the accepted retry alive once and meters the same turn',async t=>{
+  const r=await admitted(t,{patient:true,retryGrace:true});
+  signalRetries(r);r.tick(245_000);r.answer();r.meter();r.terminal();
+  const result=await r.result;
+  assert.equal(result.telemetry.retryGraceMs,60000);
+  assert.equal(result.telemetry.retries,2);
+});
+for(const [label,opts,notify,limit] of [
+  ['hard stop',{patient:true,retryGrace:true},true,270_000],
+  ['ordinary patient',{patient:true,retryGrace:false},true,210_000],
+  ['no retries',{patient:true,retryGrace:true},false,210_000],
+  ['explicit timeout',{patient:true,retryGrace:true,timeout:800},true,800],
+])test('retry grace respects '+label,async t=>{
+  const r=await admitted(t,opts);
+  if(notify)signalRetries(r);
+  r.tick(limit);
+  await assert.rejects(r.result,e=>e.accepted && e.reason==='deadline' &&
+    e.telemetry.retryGraceMs===(limit===270_000?60_000:undefined));
+});
 
 test('the final live-input guard runs after setup and cannot submit stale evidence',async()=>{
   for(const check of [()=>false,()=>{throw new Error('SECRET')},()=>Promise.resolve(true)]){
@@ -596,7 +714,189 @@ test('unverified counters cannot be reported as measured progress on timeout',as
   await assert.rejects(r.result,e=>{
     assert.equal(e.reason,'deadline');
     assert.equal(e.observed.usage,false);
+    assert.equal(e.telemetry.meter,'invalid');
+    assert.equal(e.telemetry.notices,1);
     assert.equal(e.usage,undefined);
     return true;
   });
+});
+
+test('only bounded diagnostic fields pass from an adapter to an archived receipt',()=>{
+  const secret='https://SECRET.example/login';
+  assert.equal(sanitizeTelemetry(null),undefined);
+  assert.equal(sanitizeTelemetry({status:secret,notices:-1,errors:1.5,firstOutputMs:null,
+    lastError:secret,account:[{kind:secret,ms:42}],rpcCode:Number.MAX_SAFE_INTEGER}),undefined);
+  const valid={initMs:4,setupMs:30,admissionMs:50,elapsedMs:90,firstEventMs:49,
+    lastEventMs:87,retries:1,notices:3,errors:1,meter:'missing',httpStatus:429,lastError:'overload',
+    account:[{kind:'rpc',code:-32603,ms:12},{kind:'ok',ms:4}]};
+  assert.deepEqual(sanitizeTelemetry({...valid,host:secret,message:secret,
+    account:[{...valid.account[0],detail:secret},valid.account[1],null,{kind:'auth',ms:22}]}),valid);
+  assert.deepEqual(sanitizeTelemetry({account:[{kind:'rpc',ms:4,code:secret,httpStatus:'429'}]}),
+    {account:[{kind:'rpc',ms:4}]});
+});
+
+test('account RPC preserves numeric codes and safe categories, never repeats permanent failures',async()=>{
+  const message='SECRET https://confidential.invalid invalid credentials';
+  for(const [code,data,kind] of [
+    [-32601,{},'protocol'],[-32602,{},'protocol'],[-32603,{httpStatusCode:401},'auth'],
+    [-32603,{codexErrorInfo:{httpConnectionFailed:{httpStatusCode:429}}},'overload'],
+    [-32603,{codexErrorInfo:'usageLimitExceeded'},'quota'],
+  ]){
+    let reads=0;
+    const mock=fixture({onAccount:(_,fail)=>{reads++;fail({code,message,data:{...data,debug:message}})}});
+    await assert.rejects(reviewOnce(request,mock),e=>{
+      assert.equal(e.started,false);
+      assert.equal(e.accepted,false);
+      assert.equal(e.setupRetryable,false);
+      assert.equal(e.telemetry.rpcCode,code);
+      assert.equal(e.telemetry.lastError,kind);
+      assert.equal(e.telemetry.account.length,1);
+      assert.equal(e.telemetry.account[0].code,code);
+      assert.equal(e.telemetry.account[0].kind,kind);
+      assert(e.telemetry.account[0].ms>=0);
+      assert.doesNotMatch(JSON.stringify(e)+e.message,/SECRET|confidential|credential|https/);
+      return true;
+    });
+    assert.equal(reads,1);
+    assert.equal(mock.turns().length,0);
+  }
+});
+
+test('an ambiguous account RPC code is preserved on transient recovery, with one inference',async()=>{
+  let attempt=0;
+  const mock=fixture({onAccount:(ok,fail)=>{
+    if(++attempt===1)return fail({code:-32603,message:'SECRET user data HTTP 401 serverOverloaded'});
+    ok();
+  }});
+  const {telemetry}=await reviewOnce(request,mock);
+  assert.deepEqual(telemetry.account.map(x=>[x.kind,x.code]),[['rpc',-32603],['ok',undefined]]);
+  assert.doesNotMatch(JSON.stringify(telemetry),/SECRET|401|serverOverloaded/);
+  assert.equal(mock.turns().length,1);
+});
+
+test('only matched retry notices are counted and retained on successful completion',async()=>{
+  const mock=fixture({onRequest:({accept,emit})=>{
+    const err={willRetry:true,error:{message:'SECRET',codexErrorInfo:{responseStreamConnectionFailed:{details:'SECRET'}}}};
+    emit('error',{...err,turnId:'other'});
+    emit('error',{...err,threadId:'other'});
+    emit('error',err);
+    accept();
+    emit('error',{...err,willRetry:'true'});
+    emit('item/completed',{item:{type:'agentMessage',text:'{"answer":"ok"}'}});
+    emit('turn/completed',{turn:{id:'only',status:'completed'}});
+    emit('thread/tokenUsage/updated',{tokenUsage:{last:counters,total:counters}});
+  }});
+  const {telemetry}=await reviewOnce(request,mock);
+  assert.equal(telemetry.retries,1);
+  assert.equal(telemetry.notices,5);
+  assert.equal(telemetry.errors,2);
+  assert.equal(telemetry.lastError,'connect');
+  assert.equal(telemetry.meter,'valid');
+  assert.equal(mock.turns().length,1);
+  assert.doesNotMatch(JSON.stringify(telemetry),/SECRET|only|other/);
+});
+
+test('an internal retry notice is observable without extending the idle or global limit',async t=>{
+  const r=await admitted(t);
+  r.tick(79_999);
+  r.emit('error',{willRetry:true,error:{codexErrorInfo:{httpConnectionFailed:{httpStatusCode:503}},message:'SECRET'}});
+  r.tick(1);
+  await assert.rejects(r.result,e=>{
+    assert.equal(e.deadlineKind,'idle');
+    assert.deepEqual(e.observed,{progress:false,answer:false,terminal:false,usage:false});
+    assert.equal(e.telemetry.retries,1);
+    assert.equal(e.telemetry.notices,1);
+    assert.equal(e.telemetry.meter,'missing');
+    assert.equal(e.telemetry.lastError,'overload');
+    assert.equal(e.telemetry.httpStatus,503);
+    assert.equal(e.providerCode,undefined);
+    assert.equal(e.httpStatus,undefined);
+    assert.doesNotMatch(JSON.stringify(e),/SECRET/);
+    return true;
+  });
+});
+
+test('no notifications and inconsistent metering are distinct despite identical timeout observations',async t=>{
+  const r=await admitted(t,{patient:true});
+  r.tick(210_000);
+  await assert.rejects(r.result,e=>{
+    assert.equal(e.telemetry.notices,0);
+    assert.equal(e.telemetry.firstEventMs,undefined);
+    assert.equal(e.telemetry.meter,'missing');
+    assert.equal(e.telemetry.errors,0);
+    assert.equal(e.telemetry.retries,0);
+    return true;
+  });
+});
+
+for (const patient of [false,true])test('a slow setup stops before a paid turn if there is too little time left, patient='+patient,async t=>{
+  let now=0;
+  t.mock.method(performance,'now',()=>now);
+  let admitted=false;
+  const mock=fixture({onTools:answer=>{now=patient?150001:80001;answer()}});
+  await assert.rejects(reviewOnce(request,{...mock,patient,beforeSubmit:()=>{admitted=true;return true}}),e=>{
+    assert.equal(e.reason,'deadline');
+    assert.equal(e.deadlineStage,'setup');
+    assert.equal(e.started,false);
+    assert.equal(e.accepted,false);
+    assert.equal(e.telemetry.elapsedMs,now);
+    assert.equal(e.telemetry.reserveMs,patient?60_000:30_000);
+    assert.equal(e.telemetry.remainingMs,e.telemetry.reserveMs-1);
+    return true;
+  });
+  assert.equal(mock.turns().length,0);
+  assert.equal(admitted,false);
+});
+
+test('pressure waits for the actual admitted turn and fires once before releasing a waiting sibling',async()=>{
+  for(const failure of ['sync','async']) {
+    const order=[];
+    const mock=fixture({onRequest:({accept,emit})=>{
+      for(const id of ['foreign','only'])for(let i=0;i<3;i++)
+        emit('error',{turnId:id,willRetry:true,error:{message:'SECRET',codexErrorInfo:'responseStreamDisconnected'}});
+      assert.deepEqual(order,[]);
+      accept();
+      emit('item/completed',{item:{type:'agentMessage',text:'{"answer":"ok"}'}});
+      emit('thread/tokenUsage/updated',{tokenUsage:{last:counters,total:counters}});
+      emit('turn/completed',{turn:{id:'only',status:'completed'}});
+    }});
+    const result=await reviewOnce(request,{...mock,onAccepted:()=>order.push('accepted'),
+      onPressure:value=>{
+        order.push({...value.telemetry});
+        value.telemetry.retries=123;
+        if(failure==='sync')throw Error('subscriber only');
+        return Promise.reject(Error('subscriber only'));
+      }});
+    assert.deepEqual(order,[{retries:3,notices:6,errors:3,lastError:'connect',httpStatus:undefined},'accepted']);
+    assert.equal(result.telemetry.retries,3);
+    const offsets=result.telemetry.retryOffsetsMs;
+    assert.equal(offsets.length,3);
+    assert.ok(offsets.every((ms,i)=>Number.isInteger(ms) && ms>=0 && ms<=result.telemetry.elapsedMs &&
+      (!i || ms>=offsets[i-1])));
+    assert.equal(result.text,'ok');
+    assert.equal(mock.turns().length,1);
+  }
+});
+
+test('post-admission pressure signals the second matched retry, never unrelated errors',async()=>{
+  const ack=Promise.withResolvers(), report=[];
+  const mock=fixture({onRequest:({emit,accept})=>{ack.resolve(emit);accept()}});
+  const accepted=Promise.withResolvers();
+  const result=reviewOnce(request,{...mock,onAccepted:accepted.resolve,onPressure:value=>report.push(value)});
+  const emit=await ack.promise;
+  await accepted.promise;
+  emit('error',{willRetry:true,error:{message:'SECRET'}});
+  emit('error',{turnId:'foreign',willRetry:true});
+  emit('error',{willRetry:false});
+  assert.equal(report.length,0);
+  emit('error',{willRetry:true});
+  assert.equal(report.length,1);
+  assert.equal(report[0].telemetry.retries,2);
+  emit('error',{willRetry:true});
+  emit('item/completed',{item:{type:'agentMessage',text:'{"answer":"ok"}'}});
+  emit('thread/tokenUsage/updated',{tokenUsage:{last:counters,total:counters}});
+  emit('turn/completed',{turn:{id:'only',status:'completed'}});
+  assert.equal((await result).telemetry.retries,3);
+  assert.equal(report.length,1);
+  assert.doesNotMatch(JSON.stringify(report),/SECRET/);
 });

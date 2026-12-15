@@ -96,6 +96,20 @@ for(const metered of [false,true])test('one coordinator only, historical usage r
   assert.equal(previewQuick(f.a,{...input,run:'other'}).plannedTurns,1);
 });
 
+test('a restored main requires both current approvals on every replay',async t=>{
+  const f=setup(t);
+  await f.fail();
+  const p=f.preview();
+  assert.equal((await f.confirm(p)).final,'13');
+  assert.equal((await f.confirm(p)).final,'13');
+  f.a.db.prepare("UPDATE entries SET decision='rejected' WHERE target_ref=?").run(p.keepRefs[1]);
+  const replay=await f.confirm(p,{},f.open());
+  assert.equal(replay.historical,true);
+  assert.equal(replay.final,undefined);
+  assert.equal(replay.newTurns,0);
+  assert.equal(f.calls.length,4);
+});
+
 test('a pending coordinator remains unconfirmed across connections, without another call',async t=>{
   const f=setup(t);
   await f.fail();
@@ -181,10 +195,14 @@ for(const incremental of [false,true])test('recovered structured pair sends full
   assert.equal(result.structured,true);
   assert.equal(result.coverage.complete,true);
   assert.equal(result.communication.mode,'full');
-  assert.equal(result.communication.storedBytes,result.communication.sentBytes);
+  assert.equal(result.communication.layout,'separate');
   const wire=JSON.parse(f.calls.at(-1).brief);
-  assert.deepEqual(wire.candidates.map(c=>c.text),old.results.map(r=>r.text));
-  assert(wire.candidates.every(c=>JSON.parse(c.text).check==='row verified'));
+  assert.equal(result.communication.sentBytes,Buffer.byteLength(JSON.stringify(wire.candidates)));
+  assert.deepEqual(wire.candidates,old.results.map(({step,text})=>{
+    const entry=JSON.parse(text);
+    return {step,text:entry.answer,check:entry.check,exceptions:entry.exceptions};
+  }));
+  assert(wire.candidates.every(c=>c.check==='row verified'));
   assert.equal(f.calls.length,5);
   assert.equal(previewQuick(f.open(),{...updated,run:'next'}).plannedTurns,1);
 });

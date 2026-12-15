@@ -235,6 +235,7 @@ test('a completed receipt is marked historical after the archived input changes'
   archive.submit({ ...scope, opId: 'revision', expectedVersion: 1, text: '新版本' });
   const replay = await run(single, { db: open() });
   assert.equal(replay.historical, true);
+  assert.equal(replay.final, undefined);
   assert.equal(replay.currentVersion, 2);
   assert.equal(replay.currentSeq, first.throughSeq + 1);
   assert.equal(replay.newTurns, 0);

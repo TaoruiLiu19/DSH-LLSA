@@ -1,4 +1,4 @@
-"""Zero-inference CLI shared by the four standalone framework examples."""
+"""Zero-inference CLI shared by the standalone framework examples."""
 import argparse
 import asyncio
 from importlib.metadata import PackageNotFoundError, version

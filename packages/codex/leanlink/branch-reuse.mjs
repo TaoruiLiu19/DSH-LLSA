@@ -4,6 +4,7 @@
  */
 import { createHash } from 'node:crypto';
 import { ToolError } from './store.mjs';
+import { bindingCurrent } from './review-binding.mjs';
 import { quickDigest } from './incremental-review.mjs';
 
 const sha = data => createHash('sha256').update(data).digest('hex');
@@ -37,7 +38,7 @@ function saved(archive,workspace,key,request,quick,previous,history) {
     // Only the read-only cost sampler supplies this map. Reuse exact entry
     // reads, not an approval for the whole chain: every edge is still checked.
     const cacheKey=history && JSON.stringify([workspace,key,previous]);
-    const row=history?.get(cacheKey) ?? savedEntry(archive,workspace,key,request,quick,previous,statements);
+    const row=history?.get(cacheKey) ?? savedEntry(archive,workspace,key,request,quick,previous,statements,history);
     if(!row)return;
     history?.set(cacheKey,row);
     const {hit,parent}=row;
@@ -52,7 +53,7 @@ function saved(archive,workspace,key,request,quick,previous,history) {
   }
 }
 
-function savedEntry(archive, workspace, key, request, quick, previous, statements) {
+function savedEntry(archive, workspace, key, request, quick, previous, statements, history) {
   const {db}=archive;
   // Never skip a newer rejection or an outstanding decision to find an older hit.
   // A deep chain runs the same exact-ref query at each hop.
@@ -88,13 +89,14 @@ function savedEntry(archive, workspace, key, request, quick, previous, statement
     const job=JSON.parse(raw.receipt);
     if (job.readerRevision!==request.readerRevision || job.status!=='reviewed' || !job.coverage?.complete || job.throughSeq!==cutoff ||
         !job.results.some(r=>r.ref===ref && r.text===text && r.decision==='accepted')) return;
+    if(!bindingCurrent(archive,job,scope,history))return;
     if (previous || job.incremental) {
       const source=Buffer.from(input.body).toString('utf8');
       const {model,effort,count}=request;
       if (job.workspace!==workspace||job.run!==run||!job.pair||v!==1||job.inputVersion!==v||
           receipt.inputVersion!==v||job.model!==model||job.effort!==effort||
           sha(JSON.stringify([source,JSON.parse(row.briefs)]))!==row.fingerprint||
-          quickDigest(source,true,{model,effort},count,job.incremental===true,job.requireSource,job.structured===true)!==raw.digest||
+          quickDigest(source,true,{model,effort},count,job.incremental===true,job.requireSource,job.structured===true,job.directKeys)!==raw.digest||
           !job.results.some(r=>r.step===request.step && r.ref===ref && r.text===text && r.decision==='accepted')) return;
     }
     if(job.incremental) {
@@ -118,8 +120,8 @@ function savedEntry(archive, workspace, key, request, quick, previous, statement
 
 // History need not be the newest index hit. Verify the specific approved
 // copy that produced the displayed receipt, including its source chain.
-export function incrementalCurrent(a,job) {
-  return current(a,job);
+export function incrementalCurrent(a,job,scope=job) {
+  return current(a,job,undefined,scope);
 }
 
 // Scoped to one synchronous read snapshot. Neither callers nor subsequent
@@ -129,7 +131,8 @@ export function currentCostSamples(a,samples) {
   return samples.filter(({q})=>current(a,q,history));
 }
 
-function current(a,job,history) {
+function current(a,job,history,scope=job) {
+  if(!bindingCurrent(a,job,scope,history))return false;
   if(!job.incremental || job.status!=='reviewed' || job.aggregation?.mode==='full')return true;
   const {workspace,run}=job;
   const raw=a.db.prepare('SELECT briefs FROM consult_runs WHERE workspace=? AND run=? AND input_version=1')
@@ -148,7 +151,7 @@ function current(a,job,history) {
 // A partial Quick job has already indexed its own pending copy. Only that
 // exact copy can precede its declared accepted source. Never search past any
 // other row, even one that no longer joins to an eligible result.
-export function retainedQuickCurrent(a,scope,request,kept) {
+export function retainedQuickCurrent(a,scope,request,kept,history) {
   const {workspace,run}=scope;
   const src=kept.reusedFrom;
   if(!src?.ref||src.run===run||src.inputVersion!==1||kept.started!==false||
@@ -157,7 +160,7 @@ export function retainedQuickCurrent(a,scope,request,kept) {
   const rows=a.db.prepare('SELECT ref FROM reader_index WHERE workspace=? AND fingerprint=? ORDER BY rowid DESC LIMIT 2')
     .all(workspace,key);
   if(rows[0]?.ref!==kept.ref||rows[1]?.ref!==src.ref)return false;
-  const hit=saved(a,workspace,key,request,true,src.ref);
+  const hit=saved(a,workspace,key,request,true,src.ref,history);
   return !!hit && hit.text===kept.text && hit.reusedFrom.run===src.run &&
     hit.reusedFrom.inputVersion===src.inputVersion && hit.reusedFrom.ref===src.ref;
 }
@@ -168,15 +171,17 @@ export function planReaders(archive,scope,requests,source,branches,{quick,reuse,
   const {workspace,run}=scope;
   const keys=requests.map((request,i)=>sha(JSON.stringify([protocol,quick?'quick':'chat',request,
     quick?null:[run,context(source,branches,i)]])));
-  const hits=requests.map((request,i)=>reuse?saved(archive,workspace,keys[i],request,quick):undefined);
+  const history=archive.db.isTransaction?new Map():undefined;
+  const hits=requests.map((request,i)=>reuse?saved(archive,workspace,keys[i],request,quick,undefined,history):undefined);
   const needed=hits.filter(h=>!h).length;
   if(needed>maxNew)throw new ToolError('TURN_LIMIT','Not enough verified matches. No new turns started.',{needed,limit:maxNew});
   return {keys,hits,quick};
 }
 
 export function readersCurrent(archive,scope,requests,plan) {
+  const history=archive.db.isTransaction?new Map():undefined;
   return plan.hits.every((hit,i)=>!hit ||
-    saved(archive,scope.workspace,plan.keys[i],requests[i],plan.quick)?.reusedFrom.ref===hit.reusedFrom.ref);
+    saved(archive,scope.workspace,plan.keys[i],requests[i],plan.quick,undefined,history)?.reusedFrom.ref===hit.reusedFrom.ref);
 }
 
 export function indexReader(archive,workspace,key,ref) {

@@ -40,6 +40,7 @@ test('saves both models and reasoning efforts and restores them only in the same
   assert.match(prompt('tag', '强度 high medium'), /just saved/);
   const restored = prompt('tag', '分析两个独立模块');
   assert.match(restored, /leanlink-codex:leanlink/);
+  assert.match(restored, /leanlink_managed_pair.*native approval.*leanlink_consult.*Never run both/);
   assert.doesNotMatch(restored, /configure-team|choose_team/);
   const setup = prompt('first', '[$leanlink-codex:configure-team](C:\\plugin\\skills\\configure-team\\SKILL.md)\n请检查代码');
   const defaultTeam = /gpt-6\.2-sol","reasoning_effort":"medium".*gpt-6\.1-terra","reasoning_effort":"medium"/;

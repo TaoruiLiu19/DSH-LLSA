@@ -121,8 +121,13 @@ test('production dispatch waits for turn acceptance then overlaps both structure
           await onAccepted();
           if(i===1)await overlap.promise;
           if(i===2)overlap.resolve();
-          const ok={quote:'',reason:'checked',decision:'accepted'};
-          const data=schema.properties.final?{final:'done',results:{L:ok,R:ok}}:{answer:'ok'};
+          const data=schema.properties.final?
+            {L_ok:true,L_check:'verified left',L_quote:'',R_ok:true,R_check:'verified right',R_quote:'',final:'done'}:
+            {answer:'ok'};
+          if(schema.properties.final){
+            assert.deepEqual(schema.required,Object.keys(data));
+            assert.equal(schema.properties.L_ok.type,'boolean');
+          }
           return {message:JSON.stringify(data),usage,thread_total_usage:usage,
             threadId:'patient-'+i,turnId:'patient-turn-'+i};
         },

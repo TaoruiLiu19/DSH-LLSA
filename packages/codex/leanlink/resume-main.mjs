@@ -1,24 +1,25 @@
 // A completed reader pair can survive failure of the coordinator. Never permit
 // a retry from a pending reservation, a rejected answer or an old input.
+import { unsubmitted } from '../continuation/provider-code.mjs';
 import { createHash } from 'node:crypto';
 import { isDeepStrictEqual as same } from 'node:util';
 import { hasVisibleText, ToolError } from './store.mjs';
 import { retainedQuickCurrent } from './branch-reuse.mjs';
+import { dedupeBrief } from './context-dedupe.mjs';
 import { quickDigest } from './incremental-review.mjs';
 import { vectorText } from './review-vector.mjs';
-import { structuredText } from './structured.mjs';
+import { structuredText, structuredCandidate } from './structured.mjs';
 
 const hash=x=>createHash('sha256').update(x).digest('hex');
 const invalid=()=>{throw new ToolError('RECOVERY_UNAVAILABLE','A failed final review requires two intact pending candidates');};
 
 export function confirmedMainSetup(setup){
-  return setup?.started===false && setup.accepted===false && setup.turnId==null && setup.usage==null &&
-    !['progress','answer','terminal','usage'].some(key=>setup.observed?.[key]===true) &&
+  return unsubmitted(setup) && setup.accepted===false &&
     ((setup.reason==='runtime' && ['startup','account','preflight'].includes(setup.stage)) ||
      (setup.reason==='deadline' && setup.stage==='stopped' && setup.deadlineStage==='setup'));
 }
 
-function usageTotal(calls) {
+export function usageTotal(calls) {
   const total={input:0,cached:0,output:0};
   for(const {usage} of calls) {
     if(usage===null)continue;
@@ -35,7 +36,7 @@ function usageTotal(calls) {
 // The caller has already validated the input entry and consult fingerprint.
 // Bind each candidate to the current undecided result, the consult record and
 // the failed Quick receipt. Copied candidates also require a live source.
-export function loadMain(a,s,{head,prev,row,local,plan,requests,text}) {
+export function loadMain(a,s,{head,prev,row,local,plan,requests,text,continued=false}) {
   const {workspace,run,inputVersion}=s;
   if(inputVersion!==1 || !local?.receipt || head.last_seq!==prev.throughSeq ||
      !same(plan,requests.map(r=>r.step)))invalid();
@@ -46,7 +47,7 @@ export function loadMain(a,s,{head,prev,row,local,plan,requests,text}) {
      q.model!==model || q.effort!==effort || q.final!==undefined || q.recovery!==undefined ||
      !['deadline','runtime','response_invalid'].includes(q.reason) ||
      !Array.isArray(q.calls) || q.newTurns!==q.calls.length ||
-     quickDigest(text,true,{model,effort},count,q.incremental===true,q.requireSource,q.structured===true)!==local.digest)invalid();
+     quickDigest(text,true,{model,effort},count,q.incremental===true,q.requireSource,q.structured===true,q.directKeys)!==local.digest)invalid();
   const setup=q.mainSetup;
   if(setup!==undefined){
     // Only an explicit pre-submission failure may omit the main call.
@@ -83,10 +84,12 @@ export function loadMain(a,s,{head,prev,row,local,plan,requests,text}) {
     if(result.reusedFrom){
       if(!retainedQuickCurrent(a,s,request,result))invalid();
       reused.push({step,...result.reusedFrom});
+    }else if(continued && result.retained===true){
+      if(result.started!==false || result.usage!==null || result.threadId || result.turnId)invalid();
     }else{
-      const {threadId,turnId,usage}=result;
+      const {threadId,turnId,usage,telemetry}=result;
       if(!threadId||!turnId||!usage||result.started===false)invalid();
-      readers.push({step,usage,threadId,turnId});
+      readers.push({step,usage,threadId,turnId,...(telemetry?{telemetry}:{})});
     }
     candidates.push({step,ref,text:result.text});
   }
@@ -94,8 +97,9 @@ export function loadMain(a,s,{head,prev,row,local,plan,requests,text}) {
      !same(readers,setup?q.calls:q.calls.slice(0,-1)))invalid();
   // Recovery always sends full evidence, including structured checks. Do
   // not consume the one-shot ticket for a request which cannot be sent.
-  const wire=candidates.map(({step,text})=>({step,text}));
-  if(Buffer.byteLength(JSON.stringify({task:text,candidates:wire}))>32768)invalid();
+  const wire=candidates.map(({step,text},i)=>q.structured ?
+    structuredCandidate(step,text,requests[i].readerRevision??1,{recovery:true}) : {step,text});
+  if(Buffer.byteLength(dedupeBrief(JSON.stringify({task:text,candidates:wire})).brief)>32768)invalid();
   const ticket=hash(JSON.stringify(['main-v1',workspace,run,inputVersion,head.last_seq,
     row.fingerprint,row.receipt,local.digest,local.receipt,plan]));
   const info={...s,kind:'main',kept:plan,keepRefs:candidates.map(r=>r.ref),missing:'@main',

@@ -66,7 +66,7 @@ export const tools = [
 const branch = objectOf({ step: id, brief: boundedText(32768), from: boundedText(240), until: boundedText(240), count: count(MAX_REVIEW_VALUES),
   model: id, effort: choices('low', 'medium', 'high', 'xhigh', 'ultra') }, ['step', 'brief']);
 export const consultTool = tool('consult',
-  'Explicit pair: branches + text OR inputVersion, up to 2 paid readers. [from,until), count for integer vectors. compact=true for chat. Partial pair: inputVersion + resume=preview + maxNew=0. Only with explicit new authorization: resume=confirm + ticket + maxNew=1. Verify pending refs.',
+  'Explicit pair: branches + text OR inputVersion, up to 2 paid readers. [from,until), count for integer vectors. compact=true for chat. Recover by inputVersion + resume=preview + maxNew=0. After explicit authorization only: resume=confirm + ticket + exact maxNew (1 missing, 2 restart). Verify pending refs.',
   { text, inputVersion: version(1), branches: arrayOf(branch, 2, 2), reuse:{type:'boolean'}, maxNew:{type:'integer',minimum:0,maximum:2},
     compact:{type:'boolean'}, serial:{type:'boolean'},resume:choices('preview','confirm'),ticket:sha256 },
   ['text','inputVersion','branches','reuse','maxNew','compact','serial','resume','ticket']);
@@ -75,6 +75,27 @@ export function consultationArgs(args) {
   const normalized=normalizeObject(args, consultTool.inputSchema);
   if(!normalized.resume&&!normalized.branches)throw invalid('Supply two branches');
   return normalized;
+}
+
+// One per-connection authorization gate for a managed text pair. The host
+// chooses the reviewed task, current refs and budget before asking the user.
+const pairInput = objectOf({
+  summary: boundedText(24000), left: boundedText(24000), right: boundedText(24000), shared: boundedText(24000),
+  incremental: {type:'boolean'}, requireSource: choices('L','R'), format: choices('auto','text','structured'),
+  directKeys: arrayOf(choices('L','R'),2), serial: {type:'boolean'},
+}, ['summary','left','right']);
+export const managedTool = tool('managed_pair',
+  'Explicit LLSA two readers + final review, gpt-6.2-sol medium. preview with input, or recover with run. Zero-turn results replay immediately. confirm only with returned ticket and exact maxTurns, native approval required. Use final only if deliverable. Never also consult.',
+  { action: choices('preview','recover','confirm'), input: pairInput, ticket: sha256, maxTurns: count(3) },
+  ['run','input','ticket','maxTurns']);
+managedTool.annotations.openWorldHint = true;
+managedTool.annotations.idempotentHint = false;
+export function managedArgs(args) {
+  const value = normalizeObject(args, managedTool.inputSchema);
+  const fields = {preview:['input'], recover:['run'], confirm:['ticket','maxTurns']}[value.action];
+  if (fields.length + 2 !== Object.keys(value).length || fields.some(k => !Object.hasOwn(value, k)))
+    throw invalid('Supply only workspace, action and '+fields.join(', '));
+  return value;
 }
 
 const artifactTools = [

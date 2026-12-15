@@ -31,6 +31,7 @@ test('account setup failures offer a confirmed main-only recovery without an unk
   }finally{a.close()}
   const p=await go('7\nr1\ncancel\n');
   assert.match(p.log,/仅重新汇总，新增最多 1 次/);
+  assert.match(p.log,/原工单已核对输入 60（含缓存 24），输出 16 Token/);
   assert.doesNotMatch(p.log,/可能已计费/);
 });
 

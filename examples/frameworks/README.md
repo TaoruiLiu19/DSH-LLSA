@@ -2,9 +2,9 @@
 
 ## 先看调用计划 · Check the plan
 
-从仓库根目录运行。需要 Node.js 24.11+ 和 Python 3.10–3.13。四个示例共用[同一份任务](pair_demo.py)，计算已确认供应 12 件、需求 15 件的缺口。以下命令直接运行同步桥接，无需安装 SDK，也不启动 Python 事件循环。
+从仓库根目录运行。需要 Node.js 24.11+ 和 Python 3.10–3.13。五个示例共用[同一份任务](pair_demo.py)，计算已确认供应 12 件、需求 15 件的缺口。以下命令直接运行同步桥接，无需安装 SDK，也不启动 Python 事件循环。
 
-Run from the repository root with Node.js 24.11+ and Python 3.10–3.13. All four examples use the [same task](pair_demo.py) with 12 confirmed units of supply and 15 of demand. This command runs the synchronous bridge without an SDK or an event loop.
+Run from the repository root with Node.js 24.11+ and Python 3.10–3.13. All five examples use the [same task](pair_demo.py) with 12 confirmed units of supply and 15 of demand. This command runs the synchronous bridge without an SDK or an event loop.
 
 ```sh
 python examples/frameworks/langgraph_pair.py --offline
@@ -26,6 +26,7 @@ Install one SDK in a separate Python environment and use `--sdk` to require a re
 | 框架步骤 · Stage | 安装 · Install | 验证 · Verify |
 | --- | --- | --- |
 | [LangGraph node](langgraph_pair.py) | `python -m pip install langgraph==1.2.24` | `python examples/frameworks/langgraph_pair.py --sdk` |
+| [LangChain runnable](langchain_pair.py) | `python -m pip install langchain-core==1.7.7` | `python examples/frameworks/langchain_pair.py --sdk` |
 | [CrewAI Flow](crewai_pair.py) | `python -m pip install crewai==1.15.44` | `python examples/frameworks/crewai_pair.py --sdk` |
 | [AutoGen AgentChat](autogen_pair.py) | `python -m pip install autogen-agentchat==0.7.5` | `python examples/frameworks/autogen_pair.py --sdk` |
 | [Google ADK agent](adk_pair.py) | `python -m pip install google-adk==2.15.1` | `python examples/frameworks/adk_pair.py --sdk` |
@@ -51,20 +52,15 @@ from langgraph_pair import run_stage
 from pair_demo import PairFlow, TASK
 
 async def review(task, approve):
-    async def job():
-        async with PairFlow("orders-v1", patient=True) as flow:
-            plan = await flow.preview(task)
-            if await approve(task, plan) is not True:
-                raise PermissionError("Review declined")
-            receipt = await flow.run(task, expected=plan, max_turns=plan["plannedTurns"])
-            if not receipt["deliverable"]:
-                raise RuntimeError("Inspect the receipt before resubmitting")
-            return receipt["final"]
-
-    return await run_stage(job)
+    async with PairFlow("orders-v1", patient=True) as flow:
+        return await run_stage(lambda: flow.review(task, approve=approve))
 
 # In your async application: await review(TASK, approve)
 ```
+
+已有节点或 Agent 时，直接在原步骤中调用 `await flow.review(task, approve=approve)`。无需再创建一套调度器。同步宿主用 `SyncPairFlow.review` 和同步授权回调。默认最多 3 次调用，可用 `max_turns` 降低上限。没有授权回调或回调未明确返回 `True` 时，不会发起新模型调用。零调用回放可直接使用 `flow.review(task, max_turns=0)`。仅返回已核验的最终文本，查看原始回执或恢复中断请使用 `preview`、`run` 和 `preview_resume`。不要让宿主对审核异常自动重试。
+
+Inside an existing node, call `await flow.review(task, approve=approve)` directly. Synchronous hosts use `SyncPairFlow.review` with synchronous approval. Set `max_turns` to lower the default cap of three. New calls require an explicit `True` from the host callback. Use `max_turns=0` for replay only. The helper returns verified text. Use the lower-level API for receipts and recovery. Avoid automatic host retries.
 
 同一权限范围内复用工作区。只改 `summary` 可复用已验收的两侧，改 `shared` 会让两侧重新核算。[路由与预算](../../packages/codex/README.md)
 

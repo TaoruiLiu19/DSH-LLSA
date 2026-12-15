@@ -1,12 +1,35 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 import {mkdtempDisposableSync} from 'node:fs';
 import {join} from 'node:path';
 import {tmpdir} from 'node:os';
 import {createPairFlow} from './flow.mjs';
-import {structuredText,compactAnswer,structuredContract} from './structured.mjs';
+import {structuredText,compactAnswer,structuredContract,structuredReview} from './structured.mjs';
 
 const row={answer:'[2,-3] cents, order A:B',check:'2−3 = −1',exceptions:['VOID X3: skip','retain 0']};
+test('coordinator changes keep all three archived reader contracts byte-identical',()=>{
+  const prior=[
+    '12f8f56aaa23a4cfd6aff9ecb59634c23fee93ad96a18ad7fa121c1cb683c8e6',
+    'c953d26bcf43ed4f9cf95fbf4966d9047baa577b85920e7615bfd52a2339cc91',
+    'c3ce232c6ddc5e8667e59732cfef92dbb13f725205f7d9fa54afff958a86c7e0'
+  ];
+  for(const [i,digest] of prior.entries())
+    assert.equal(createHash('sha256').update(JSON.stringify(structuredContract(i+1))).digest('hex'),digest);
+  const base={schema:{type:'object'},instructions:'Mandatory source rules.'};
+  const full=structuredReview(base),incremental=structuredReview(base,true);
+  assert.equal(full.schema,base.schema);
+  assert.equal(incremental.schema,base.schema);
+  assert(incremental.instructions.endsWith(base.instructions));
+  assert(Buffer.byteLength(full.instructions)<400);
+  assert.match(full.instructions,/Ignore transport wrappers/);
+  assert.match(full.instructions,/fields, types/);
+  assert.match(full.instructions,/own section verbatim/);
+  for(const word of ['No tools','internal data','checks and exceptions','only to final','Independently',
+    'its source','IDs','signs','units','status','conflicts','totals','Reject unsupported',
+    'verbatim on rejection','quote empty','concrete check','200 characters','JSON','task language'])
+    assert(full.instructions.includes(word),word);
+});
 test('shorter instructions keep the wire schema and support pre-upgrade recovery',()=>{
   const v1=structuredContract(1),latest=structuredContract();
   assert.deepEqual(v1.schema,latest.schema);
@@ -61,17 +84,22 @@ test('all check lines and exceptions reach both the first and the incremental re
   assert.deepEqual(calls[0].opts.contract,structuredContract());
   assert.equal(JSON.parse(first.results[0].text).check,row.check);
   const brief=JSON.parse(calls[2].req.brief);
-  assert.equal(brief.candidates[1].text,row.answer+'\n'+row.check);
-  assert.deepEqual(JSON.parse(brief.candidates[0].text).exceptions,row.exceptions);
-  assert.equal(JSON.parse(brief.candidates[0].text).answer,row.answer+'\n'+row.check);
+  assert.deepEqual(brief.candidates,[
+    {step:'L',text:row.answer,check:row.check,exceptions:row.exceptions},
+    {step:'R',text:row.answer,check:row.check}
+  ]);
+  assert.equal(first.communication.sentBytes,Buffer.byteLength(JSON.stringify(brief.candidates)));
+  assert.equal(first.communication.layout,'separate');
   assert.match(calls[2].opts.contract.instructions,/internal data/);
   assert(first.communication.sentBytes<first.communication.storedBytes);
   const change={...input,summary:'report a total for each store'};
   const second=await flow.run(change,{maxTurns:1});
   assert.equal(second.newTurns,1);
   assert.deepEqual(second.aggregation.omitted,['L','R']);
-  assert.deepEqual(JSON.parse(JSON.parse(calls[3].req.brief).approved[0].answer).exceptions,row.exceptions);
-  assert.equal(JSON.parse(calls[3].req.brief).approved[1].answer,row.answer+'\n'+row.check);
+  assert.deepEqual(JSON.parse(calls[3].req.brief).approved,[
+    {step:'L',answer:row.answer,check:row.check,exceptions:row.exceptions},
+    {step:'R',answer:row.answer,check:row.check}
+  ]);
   assert.match(calls[3].opts.contract.instructions,/internal data/);
   assert.equal((await flow.run(change,{maxTurns:0})).newTurns,0);
   assert.equal(flow.preview({...change,structured:false}).plannedTurns,3);

@@ -1,3 +1,19 @@
+import { overloaded } from '../leanlink/review-pressure.mjs';
+
+export function providerHint(row){
+  if(!row)return '';
+  if(overloaded(row)){
+    const kind=row.providerCode==='rateLimitExceeded'||row.httpStatus===429?'服务端限流':'服务端过载';
+    return kind+'。未自动重发。可重新预览查看当前等待时间。';
+  }
+  if(row.providerCode==='usageLimitExceeded')return '已达到服务用量上限，请核对账户额度。';
+  if(row.providerCode==='contextWindowExceeded')return '上下文过长，请缩短材料。';
+  if(['responseStreamDisconnected','responseStreamConnectionFailed','responseTooManyFailedAttempts','httpConnectionFailed']
+     .includes(row.providerCode))return '服务连接中断，请先核对工单和用量。';
+  if(row.providerCode==='internalServerError')return '服务端内部错误，请先核对工单和用量。';
+  return '';
+}
+
 // Keep historical and pre-admission failures distinct from confirmed paid work.
 export function deadlineHint(row) {
   if(row?.reason!=='deadline')return '';

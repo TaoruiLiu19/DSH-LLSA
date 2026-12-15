@@ -48,6 +48,69 @@ test('cost preview is local, scales with bytes and starts no reservation',t=>{
   finally{a.close();}
 });
 
+test('an uncalibrated v3 forecast charges each new reader and the changed wire size separately',t=>{
+  const {flow,calls}=setup(t);
+  const text=flow.estimate(task,settings).cost;
+  const typed=flow.estimate({...task,structured:true},settings).cost;
+  assert.equal(typed.managed.readerTokens-text.managed.readerTokens,2*(21+59));
+  assert.equal(typed.managed.briefBytes-text.managed.briefBytes,2*141);
+  assert.deepEqual(typed.solo,text.solo);
+  const auto=flow.estimate({...task,structured:'auto'},settings);
+  assert.equal(auto.format.selected,'text');
+  assert.equal(auto.format.structured.tokens,typed.managed.tokens);
+  assert.equal(calls.length,0);
+});
+
+test('auto prices both legs of structured communication before changing a calibrated plain workflow',async t=>{
+  const tmp=mkdtempDisposableSync(join(tmpdir(),'ll-cost-near-tie-'));
+  const calls=[];
+  const flow=createPairFlow({workspace,home:tmp.path,review:async({step})=>{
+    const id=calls.push(step??'main');
+    const ok={decision:'accepted',quote:'',reason:'checked'};
+    const text=step?'y'.repeat(480):JSON.stringify({results:{L:ok,R:ok},final:'paired'});
+    return {text,threadId:'thread-'+id,turnId:'turn-'+id,
+      usage:{input_tokens:step?520:1000,output_tokens:step?160:380,cached_input_tokens:0}};
+  }});
+  t.after(()=>{flow.close();tmp.remove();});
+  const initial={summary:'Check overall',left:'A',right:'B'};
+  await flow.run(initial,{maxTurns:3});
+  const next={...initial,left:'C',right:'D',structured:'auto'};
+  const p=flow.estimate(next,{requirePair:true});
+  assert.equal(p.format.text.calls,3);
+  assert.equal(p.format.structured.calls,3);
+  assert.equal(p.format.selected,'text');
+  assert(p.format.text.tokens<p.format.structured.tokens);
+  assert.equal(p.cost.samples.reader,2);
+  assert.equal(p.cost.route,'archive');
+  assert.equal(calls.length,3);
+});
+
+test('same-format receipts replace defaults and price actual escaped candidate bytes',async t=>{
+  const tmp=mkdtempDisposableSync(join(tmpdir(),'ll-cost-escaped-'));
+  const calls=[];
+  const payload={...task,left:'ABC',right:'BNEW',structured:true};
+  const flow=createPairFlow({workspace,home:tmp.path,review:async({step,brief})=>{
+    const id=calls.push({step,brief});
+    const ok={decision:'accepted',quote:'',reason:'checked'};
+    const text=step?JSON.stringify({answer:'"quoted"',check:'two\nlines',exceptions:['keep "P1"']}):
+      JSON.stringify({results:{L:ok,R:ok},final:'paired'});
+    return {text,threadId:'thread-'+id,turnId:'turn-'+id,
+      usage:{input_tokens:700,cached_input_tokens:0,output_tokens:60}};
+  }});
+  t.after(()=>{flow.close();tmp.remove();});
+  await flow.run(payload,{maxTurns:3});
+  const edit={...payload,right:'BALT'};
+  const plan=flow.estimate(edit,settings);
+  assert.equal(plan.cost.samples.reader,2);
+  assert.deepEqual(plan.reusedSteps,['L']);
+  assert.equal(plan.cost.managed.readerTokens,760);
+  assert.equal(calls.length,3);
+  const actual=await flow.run(edit,{expected:plan,maxTurns:2});
+  assert(actual.deliverable);
+  assert.equal(plan.cost.managed.briefBytes,Buffer.byteLength(calls.at(-1).brief));
+  assert.equal(flow.estimate(edit,settings).cost.managed.tokens,0);
+});
+
 test('the host opts in and only one path can be launched',async t=>{
   const f=setup(t);
   const opts={...settings,native:f.native};
