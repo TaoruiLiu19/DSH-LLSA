@@ -50,7 +50,8 @@ export function createDshBackend(ctx, manager, { childPreset = 'standard', local
           ? `${selection.provider}/${selection.model}` : 'unverified';
       } catch { return 'unverified'; }
     },
-    async start({ parent, childId, prompt, label, maxOutputTokens, paid }) {
+    async start({ parent, childId, prompt, label, maxOutputTokens, paid, signal = new AbortController().signal }) {
+      signal.throwIfAborted();
       if (paid !== true && !localRoute) {
         throw Object.assign(new Error('No loopback model is configured for free child execution.'), { code: 'FREE_CHILD_MODEL_REQUIRED' });
       }
@@ -59,7 +60,7 @@ export function createDshBackend(ctx, manager, { childPreset = 'standard', local
       const limit = Number.isSafeInteger(maxOutputTokens) && maxOutputTokens > 0 ? { maxTokens: maxOutputTokens } : undefined;
       // A paid child inherits the live model route, but always receives the host's output cap.
       const agentOptions = paid === true ? limit : { ...localRoute, ...limit, reasoningEffort: 'off', temperature: 0 };
-      const activation = { provider: 'spawn', label, delivery: 'caller', signal: new AbortController().signal, childId };
+      const activation = { provider: 'spawn', label, delivery: 'caller', signal, childId };
       const request = {
         parent, agentPreset: childPreset,
         ...(typeof cwd === 'string' && cwd ? { cwd } : {}),

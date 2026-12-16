@@ -40,7 +40,7 @@ export async function apply(ctx: Context, config: DeploymentConfig): Promise<voi
     const tools = (ctx as unknown as { tools?: { register?: (definition: unknown) => unknown } }).tools
     tools?.register?.({
       name: 'llsa_start_ticket',
-      description: 'Submit a local DSH-LLSA work order in this session. For file tasks, declare the exact relative output paths for verification. Use llsa_ticket_status by ticketId or triggerId, or mode=inbox to find this session’s work orders later.',
+      description: 'Submit a local DSH-LLSA work order in this session. Identical requests in the open turn reuse one submission. For file tasks, declare the exact relative output paths for verification. Use llsa_ticket_status by ticketId or triggerId, or mode=inbox to find this session’s work orders later.',
       parameters: {
         type: 'object',
         properties: {
@@ -64,7 +64,7 @@ export async function apply(ctx: Context, config: DeploymentConfig): Promise<voi
           prompt: args.prompt,
           outputFormat: args.outputFormat ?? 'text',
           directRoute: true,
-          ...(args.directory ? { directory: args.directory } : {}),
+          ...(args.directory !== undefined ? { directory: args.directory } : {}),
           ...(args.artifactFiles !== undefined ? { artifactFiles: args.artifactFiles } : {}),
           ...(args.artifactInputs !== undefined ? { artifactInputs: args.artifactInputs } : {}),
           ...(args.artifactChecks !== undefined ? { artifactChecks: args.artifactChecks } : {}),

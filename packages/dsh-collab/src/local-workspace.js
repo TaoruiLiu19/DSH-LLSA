@@ -32,9 +32,14 @@ const publicError = failure => {
 
 /** Single-user, explicit-action workspace. It never reads or stores API credentials. */
 export class LocalWorkspace {
-  constructor({manager,ctx,now=Date.now,maxRequests=12,maxOutputTokens=4096,taskDeadlineMs=180000,maxInputBytes=49152}={}) {
+  constructor({manager,ctx,now=Date.now,maxRequests=12,maxOutputTokens=4096,maxRunTokens=0,taskDeadlineMs=180000,maxInputBytes=49152}={}) {
     this.manager=manager;this.ctx=ctx;this.now=now;this.jobs=new Map();this.byRun=new Map();this.requests=new Map();this.previews=new Map();this.previewCommits=new Map();
-    this.limits={maxGenerationRequests:maxRequests,maxOutputTokens,taskDeadlineMs,maxInputBytes,maxConcurrentTasks:1};
+    // Zero inherits the operator's run budget. A pasted task cannot change it.
+    if (!Number.isSafeInteger(maxRunTokens) || maxRunTokens < 0 ||
+        !Number.isSafeInteger(manager.maxRunTokens) || manager.maxRunTokens < 1)
+      throw error(400,'INVALID_RUN_BUDGET');
+    this.limits={maxGenerationRequests:maxRequests,maxOutputTokens,taskDeadlineMs,maxInputBytes,maxConcurrentTasks:1,
+      maxRunTokens:Math.min(manager.maxRunTokens,maxRunTokens || manager.maxRunTokens)};
     this.closing=false;this.closed=false;
     for(const run of manager.store.listRuns()) {
       const events=manager.describeRun(run.id).events;
@@ -88,7 +93,7 @@ export class LocalWorkspace {
     if([...this.jobs.values()].some(job=>!TERMINAL.has(job.status)))throw error(409,'TASK_BUSY');
     const job={id:`task-${randomUUID()}`,runId:`local-${randomUUID()}`,sessionId:`local-agent-${randomUUID()}`,status:'starting',prompt,startedAt:new Date(this.now()).toISOString(),modelCalls:0,controller:new AbortController()};
     this.manager.bindRoot(job.sessionId,{runId:job.runId,title:prompt.slice(0,70)});
-    this.manager.setRunLimits(job.runId,{maxOutputTokens:this.limits.maxOutputTokens,maxRunTokens:Math.min(this.manager.maxRunTokens,60000)});
+    this.manager.setRunLimits(job.runId,{maxOutputTokens:this.limits.maxOutputTokens,maxRunTokens:this.limits.maxRunTokens});
     const source=this.manager.store.putArtifact(prompt,{mediaType:'text/plain; charset=utf-8'});
     this._record(job,'local_task_created',{requestId:id,inputHash,artifactRef:source.id,job:this._public(job),scope:'provided-content',limits:this.limits});
     this.jobs.set(job.id,job);this.byRun.set(job.runId,job);this.requests.set(id,{kind:'task',hash:inputHash,value:job.id});
@@ -96,24 +101,53 @@ export class LocalWorkspace {
     return this._public(job);
   }
   _owner(sessionId) {const binding=this.manager.binding(sessionId);return binding?this.byRun.get(binding.runId):null;}
+  // Only a live provided-content job owns its final answer. A native worker
+  // still reports to SuperAgent and an ordinary chat keeps its normal turn.
+  readyToFinish(sessionId) {
+    const job=this._owner(sessionId);
+    if(!job || job.sessionId!==sessionId)return false;
+    if(job.status!=='running'||this.closing)throw error(409,'WORKSPACE_CLOSED');
+    this._throwIfStopped(job);
+    const pending=this.manager.store.getWorkItems(job.runId).some(item=>
+      !['succeeded','rejected'].includes(item.state) || !item.verificationEventId);
+    if(pending)throw error(409,'REVIEW_CHILD_RESULTS_FIRST');
+    return true;
+  }
   configureAgent(agent) {
     const job=this._owner(agent.id);if(!job||TERMINAL.has(job.status))return;
     // This product mode accepts pasted inputs and collaboration evidence, not filesystem/terminal actions.
     agent.ctx.tools.restrict({allow:[]});
     agent.ctx.systemPrompt.section({name:'local-workspace',order:10000,interpolate:false,text:
-      'This is a single-user collaboration workspace for the user-provided content. Use collab tools to record public results. For exact calculations, persist the original data and bind a computation contract before delegating; prefer host completion. Review and accept completed child results explicitly. Publish a concise final result when finished. A host receipt validates only its named contract fields, not your interpretation. Do not claim that saved steps reveal private reasoning.'});
+      'Work only with supplied content. For exact calculations, persist source data and bind a computation contract before delegating. Host checks cover named fields only. Do not reveal private reasoning. '+
+      (job.sessionId===agent.id
+        ? 'Delegate independent branches together. Check each result against the source. If complete, issue collab_accept for each, then collab_publish(final=true, result={summary:your answer}) last in the same response. Successful publication ends the job. Never rely on rejected evidence.'
+        : 'Publish the requested result once using collab_publish with final=true.')});
   }
-  async beforeRequest(agent) {
-    const job=this._owner(agent.id);if(!job)return;
+  async admitReplies(agent,decision,signal) {
+    const job=this._owner(agent.id);
+    if(!job||job.sessionId!==agent.id||decision.kind!=='enter')return decision;
     this._throwIfStopped(job);
-    // Native child settlement delivers its result to the parent's inbox before resolving.
-    // Waiting in the host avoids burning model calls on repeated status polling.
-    if(!this.manager.binding(agent.id)?.parentId){
-      const pending=this.manager.store.getWorkItems(job.runId).filter(item=>ACTIVE.has(item.state))
-        .map(item=>this.manager.settlements.get(item.childId ?? item.attemptId)).filter(Boolean);
-      if(pending.length)await Promise.all(pending);
+    // Harness claims its inbox BEFORE pre-step. Waiting at agent/request is
+    // too late: the parent would spend a turn without seeing the answers.
+    // A submitted child can still be persisting its delivery.
+    const pending=this.manager.store.getWorkItems(job.runId)
+      .map(item=>this.manager.settlements.get(item.childId ?? item.attemptId)).filter(Boolean);
+    if(pending.length)await Promise.all(pending);
+    signal?.throwIfAborted();
+    this._throwIfStopped(job);
+    if(this._owner(agent.id)!==job || job.status!=='running'||this.closing)throw error(409,'WORKSPACE_CLOSED');
+    const extra=[];
+    for(const message of [...agent.inbox.nextStep]){
+      const source=message.source;
+      if(source?.kind!=='dsh-collab'||source.form!=='relay'||source.runId!==job.runId||
+          !source.logicalMessageId || message.id!=='dsh-collab:'+source.logicalMessageId)continue;
+      const saved=this.manager.store.getMessage(source.logicalMessageId);
+      if(!saved || saved.runId!==job.runId || saved.recipient!==agent.id || saved.sender!==source.senderId ||
+          message.content?.length!==1 || message.content[0].type!=='text' ||
+          saved.projection?.text!==message.content[0].text)continue;
+      if(agent.inbox.remove(message.id)&&!decision.messages.some(row=>row.id===message.id))extra.push(message);
     }
-    this._throwIfStopped(job);
+    return extra.length?{...decision,messages:[...decision.messages,...extra]}:decision;
   }
   /** Called synchronously before the plugin starts any downstream model stream. */
   admit(options) {

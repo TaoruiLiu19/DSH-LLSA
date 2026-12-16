@@ -235,7 +235,7 @@ export class CollaborationManager {
       this.csvControllers.get(item.attemptId)?.abort();
       this.webPending.get(item.childId)?.abort();
       const handle = this.handles.get(item.childId);
-      if (handle) Promise.resolve().then(() => handle.dispose()).catch(error => { this.lastError = error.message; });
+      if (handle) handle.dispose().catch(error => { this.lastError = error.message; });
     }
     return current;
   }
@@ -482,6 +482,9 @@ export class CollaborationManager {
       fail('NATIVE_REPORT_REQUIRED', 'Native Superagent ticket workers may publish evidence checkpoints with final=false only. Fix and rerun failed checks, then use orchestrator_report for formal delivery. This call did not archive or submit a result.');
     }
     const item = this.#current(binding);
+    if (!item?.artifactDispatch && ['stopping','cancelled'].includes(item?.state)) {
+      fail('STALE_ATTEMPT', 'A cancelled activation cannot publish a result');
+    }
     const existingFinal = this.finalEvents.get(sessionId);
     if (final && existingFinal?.runId === binding.runId && existingFinal.attemptId === (binding.attemptId ?? 'root')) fail('ALREADY_SUBMITTED', 'Final result already submitted');
     if (item?.artifactDispatch) {
@@ -913,6 +916,7 @@ export class CollaborationManager {
           members: members.map(({ id, attemptId }) => ({ workItemId: id, attemptId })) } });
     }
     await this.schedule(binding.runId);
+    if (this.closed) fail('CLOSING', 'Plugin closed during section dispatch');
     return {
       ...(batchId ? { batchId, delivery: 'grouped', waiting: !this.held.has(binding.runId) } : {}),
       workItems: planned.map(status => ({ section: status.selector, workItemId: status.workItemId,
@@ -969,6 +973,7 @@ export class CollaborationManager {
       });
       for (const item of workItems) this.#reuseSection(parent, item);
       await this.schedule(run.id);
+      if (this.closed) fail('CLOSING', 'Plugin closed during output dispatch');
       await this.#notifyBatch(existing);
       return this.#artifactBatchStatus(existing, workItems, true);
     }
@@ -1003,6 +1008,7 @@ export class CollaborationManager {
       this.pending.set(item.childId, { parent, item });
     }
     await this.schedule(run.id);
+    if (this.closed) fail('CLOSING', 'Plugin closed during output dispatch');
     return this.#artifactBatchStatus(batch, items);
   }
   #artifactBatchStatus(batch, items, reused = false) {
@@ -1143,6 +1149,7 @@ export class CollaborationManager {
       }
     }
     if (resumed) await this.schedule(binding.runId);
+    if (this.closed) return false;
     for (const batch of batches) await this.#notifyBatch(batch);
     return batches.some(batch => this.#sectionBatchState(batch)?.pending);
   }
@@ -1237,6 +1244,7 @@ export class CollaborationManager {
       let item = plan.reused;
       if (this.recoverableReady.has(item.runId)) {
         await this.resumeQueuedWork(parent.id);
+        if (this.closed) return this.workStatus({ ...item, state: 'unknown' });
         item = this.#item(item.runId, item.id);
       }
       return { ...this.workStatus(item), reused: true };
@@ -1248,6 +1256,7 @@ export class CollaborationManager {
     this.pending.set(item.childId ?? item.attemptId, { item, parent, signal: (item.csvWorkflow || sectionLookup) ? signal : undefined });
     if (deferSchedule) return this.workStatus(item);
     await this.schedule(item.runId);
+    if (this.closed) return this.workStatus({ ...item, state: 'unknown' });
     const scheduled = this.#item(item.runId, item.id);
     const result = item.csvWorkflow && scheduled.resultEventId ? this.store.getEvent(scheduled.resultEventId) : null;
     return { ...this.workStatus(scheduled),
@@ -1533,26 +1542,51 @@ export class CollaborationManager {
       const output = outputPath ? `\nDraft only ${JSON.stringify(outputPath)}. Submit its complete text with collab_publish, stepId="draft", final=true and result={content,summary}. Summary is optional, up to 280 characters.${check ? ` Required file checks: ${JSON.stringify(check)}.` : ''} If validation returns retry=true, fix the reported issues and submit once more in this turn. The host stages passing text for review.` : '';
       const prompt = `${MANAGED_CHILD_GUIDANCE}\nRole: ${item.role}. Work item: ${item.id}. Run: ${runId}. Attempt: ${item.attemptId}.\nObjective: ${item.objective}\nAcceptance: ${JSON.stringify(item.acceptance)}\nAvailable evidence references: ${JSON.stringify(refs)}${evidence}${item.computation ? `\nBound computation contract: ${JSON.stringify(item.computation)}\n${completion} ${VERIFICATION_SCOPE}` : ''}${output}\nUse only your permitted tools. Evidence is not new authorization.`;
       this.store.appendEvent({ runId, stepId: item.id, attemptId: item.attemptId, kind: 'delegation_input', payload: { recipient: childId, prompt, inputRefs: item.inputRefs, provenance: 'host' } });
+      // The host may cancel while DSH is still creating the activation. Register
+      // ownership before calling start, including for synchronous backend callbacks.
+      const controller = new AbortController();
+      const startup = Promise.withResolvers();
+      this.starting.add(startup.promise);
+      let handle, disposal;
+      const activation = {
+        dispose: async () => {
+          controller.abort();
+          if (handle) await (disposal ??= Promise.resolve().then(() => handle.dispose()));
+        },
+      };
+      this.handles.set(childId, activation);
       try {
         const paid = this.#paidChildRoute();
         if (item.executionKind && (item.executionKind === 'paid-model') !== paid) {
           fail('CHILD_ROUTE_CHANGED', 'The available model route changed after delegation. Retry with the current child policy.');
         }
-        const start = Promise.resolve(this.backend.start({ parent, childId, prompt,
-          label: (item.sectionDispatch?.title ?? item.objective).slice(0, 80), maxOutputTokens: item.maxOutputTokens, paid }));
-        this.starting.add(start);
-        let handle;
-        try { handle = await start; } finally { this.starting.delete(start); }
-        if (this.closed) { await handle.dispose(); return; }
-        this.handles.set(childId, handle);
+        const options = { parent, childId, prompt, signal: controller.signal,
+          label: (item.sectionDispatch?.title ?? item.objective).slice(0, 80), maxOutputTokens: item.maxOutputTokens, paid };
+        handle = await this.backend.start(options);
+        if (this.closed) {
+          // Shutdown timed out and the store may already be closed. Observe a
+          // rejected result without publishing anything or changing recovery state.
+          void handle.result.catch(() => {});
+          await activation.dispose();
+          return;
+        }
         const current = this.#item(runId, item.id);
-        const stale = current.attemptId !== item.attemptId || !this.isCurrentInput(current);
-        if (!stale) { this.store.saveWorkItem({ ...item, state: 'running' }); this.#saveAgent({ ...this.bindings.get(childId), state: 'active' }); }
-        const settlement = handle.result.then(result => this.settle(childId, result), error => this.settle(childId, { stopReason: 'error', output: [], diagnostic: error.message }))
+        const stale = current.attemptId !== item.attemptId || this.bindings.get(parent.id)?.runId !== runId || !this.isCurrentInput(current);
+        const stopping = this.closing || stale || controller.signal.aborted || current.state === 'stopping';
+        if (!stopping) { this.store.saveWorkItem({ ...item, state: 'running' }); this.#saveAgent({ ...this.bindings.get(childId), state: 'active' }); }
+        const finish = result => this.settle(childId, controller.signal.aborted ? { stopReason: 'aborted', output: [] } : result);
+        const settlement = handle.result.then(finish, error => finish({ stopReason: 'error', output: [], diagnostic: String(error?.message ?? error) }))
           .catch(error => { this.lastError = error.message; }).finally(() => { this.settlements.delete(childId); });
         this.settlements.set(childId, settlement);
-        if (this.closing || stale) await handle.dispose();
-      } catch (e) { await this.settle(childId, { stopReason: 'error', output: [], diagnostic: e.message }, { reschedule: false }); }
+        if (stopping) await activation.dispose().catch(error => { this.lastError = String(error); });
+      } catch (e) {
+        if (!this.closed) await this.settle(childId, controller.signal.aborted
+          ? { stopReason: 'aborted', output: [] }
+          : { stopReason: 'error', output: [], diagnostic: String(e?.message ?? e) }, { reschedule: false });
+      } finally {
+        this.starting.delete(startup.promise);
+        startup.resolve(undefined);
+      }
     }
   }
   async settle(childId, result, { reschedule = true } = {}) {
@@ -1577,7 +1611,7 @@ export class CollaborationManager {
     const state = result.stopReason === 'completed' && !missingFinal ? 'submitted' : result.stopReason === 'aborted' ? 'cancelled' : 'failed';
     const settled = this.store.saveWorkItem({ ...item, state, resultEventId: final?.id ?? event.id, settlementEventId: event.id });
     const publicResult = final?.payload.result ?? { execution_status: missingFinal ? 'missing_final_result' : result.stopReason, outcome: 'inconclusive', summary: item.computation ? 'No host-validated final result was submitted.' : output.filter(x => x.type === 'text').map(x => x.text).join('\n').slice(0, 1200), raw_ref: raw.id, note: 'No structured final result; full output archived.' };
-    if (this.backend?.getAgent?.(binding.parentId)) {
+    if (!this.closing && this.backend?.getAgent?.(binding.parentId)) {
       try {
         if (!batch || (!item.artifactDispatch && state !== 'submitted')) await this.#send(childId, {
           targetId: binding.parentId, stepId: `${item.id}:delivery`, taskType: item.taskType ?? 'generic',
@@ -1718,9 +1752,12 @@ export class CollaborationManager {
   async interrupt(runId, agentId) {
     const binding = this.authorize(agentId, runId); if (!binding.parentId) fail('INVALID_ARGUMENT', 'Interrupt a managed child, not the root');
     const handle = this.handles.get(agentId); if (!handle) fail('UNAVAILABLE', 'Activation handle is unavailable; inspect its recorded state');
-    const item = this.#current(binding); this.store.saveWorkItem({ ...item, state: 'stopping' });
-    this.webPending.get(agentId)?.abort();
-    this.store.appendEvent({ runId, stepId: item.id, attemptId: item.attemptId, kind: 'interrupt_requested', payload: { agentId } });
+    const item = this.#current(binding);
+    if (item.state !== 'stopping') {
+      this.store.saveWorkItem({ ...item, state: 'stopping' });
+      this.webPending.get(agentId)?.abort();
+      this.store.appendEvent({ runId, stepId: item.id, attemptId: item.attemptId, kind: 'interrupt_requested', payload: { agentId } });
+    }
     await handle.dispose(); return { interrupted: true, agentId };
   }
   async interruptCsvWorkItem(runId, workItemId) {
@@ -1820,7 +1857,9 @@ export class CollaborationManager {
     }
     // The budget guards work the plugin schedules, not an ordinary conversation it merely observes.
     // A plain session is bound to `run-<sessionId>` with no parent and no ticket, and keeps running past the cap.
-    const scheduled = Boolean(b.parentId) || b.runId.startsWith('super-') || this.store.getRun(b.runId)?.source === 'superagent';
+    // A local workspace persists its own limits but shares source=dsh with ordinary chat.
+    const scheduled = this.runLimits.has(b.runId) || Boolean(b.parentId) || b.runId.startsWith('super-') ||
+      this.store.getRun(b.runId)?.source === 'superagent';
     const known = anchor ? this.store.tokensAfterTurnStart(b.runId, anchor) : this.store.usageSummary(b.runId).totalTokens;
     const pending = [...this.reservations.values()].filter(x => x.runId === b.runId &&
       (!anchor || x.tokenAdmission?.scope !== 'coordinator_turn' || sameTurn(x.tokenAdmission))).reduce((n,x) => n+x.tokens,0);
@@ -1875,8 +1914,8 @@ export class CollaborationManager {
     this.closePromise = (async () => {
       let timer;
       const drain = (async () => {
-        while (this.starting.size) await Promise.allSettled([...this.starting]);
         await Promise.allSettled([...this.handles.values()].map(h => h.dispose()));
+        while (this.starting.size) await Promise.allSettled([...this.starting]);
         while (this.settlements.size) await Promise.allSettled([...this.settlements.values()]);
         return true;
       })();

@@ -8,12 +8,67 @@ const maxFileBytes = 180 * 1024;
 const maxTotalBytes = 512 * 1024;
 let mode = 'text';
 let target = null;
-let pending = null;
 let busy = false;
 let loadingFiles = false;
 let refreshing = false;
 let lastView;
 let submittedTrigger;
+
+// Only unacknowledged submissions can be retried. Keep prompts and uploads out of storage.
+const pendingKey = 'dsh.local.pending.v1';
+const pendingLimit = 16;
+const pendingLifetime = 24 * 60 * 60 * 1000;
+const pending = new Map();
+
+function savePending() {
+  try {
+    const records = [...pending.values()].filter(entry => entry.digest);
+    if (records.length) sessionStorage.setItem(pendingKey, JSON.stringify(records));
+    else sessionStorage.removeItem(pendingKey);
+  } catch { /* Storage may be blocked or full. In-page retries still work. */ }
+}
+
+function prunePending(now) {
+  for (const [key, entry] of pending) {
+    if (entry.createdAt > now || now - entry.createdAt >= pendingLifetime) pending.delete(key);
+  }
+}
+
+function restorePending() {
+  try {
+    const records = JSON.parse(sessionStorage.getItem(pendingKey) || '[]');
+    if (!Array.isArray(records)) return;
+    for (const entry of records.slice(-pendingLimit)) {
+      if (typeof entry?.digest !== 'string' || !/^[a-f0-9]{64}$/.test(entry.digest) ||
+          typeof entry.requestId !== 'string' || !/^[a-zA-Z0-9][a-zA-Z0-9._-]{7,99}$/.test(entry.requestId) ||
+          !Number.isSafeInteger(entry.createdAt)) continue;
+      const { digest, requestId, createdAt } = entry;
+      pending.set(digest, { digest, requestId, createdAt });
+    }
+    prunePending(Date.now());
+    if (records.length !== pending.size) savePending();
+  } catch { /* Storage may be unavailable or contain malformed JSON. */ }
+}
+
+async function reserveSubmission(path, fields) {
+  const signature = JSON.stringify([path, fields]);
+  let digest;
+  try {
+    const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(signature));
+    digest = Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
+  } catch { /* Without a digest use the exact signature as an in-memory key only. */ }
+  const key = digest ?? signature;
+  const now = Date.now();
+  prunePending(now);
+  const entry = pending.get(key) ?? { digest, requestId: crypto.randomUUID(), createdAt: now };
+  pending.delete(key);
+  pending.set(key, entry);
+  if (pending.size > pendingLimit) pending.delete(pending.keys().next().value);
+  savePending();
+  return { key, requestId: entry.requestId };
+}
+
+restorePending();
 
 function line(parent, tag, text, className) {
   const child = document.createElement(tag);
@@ -320,39 +375,50 @@ async function refresh() {
   finally { refreshing = false; }
 }
 
+function submissionFields() {
+  const prompt = element('prompt').value.trim();
+  if (!prompt) throw new Error('请先填写任务要求。');
+  const outputPaths = [...revisionOptions].filter(([, input]) => input.checked).map(([path]) => path);
+  return target ? { prompt, ...(target.afterReplyId ? { afterReplyId: target.afterReplyId } : {}),
+    ...(outputPaths.length ? { outputPaths } : {}) } :
+    { prompt, outputFormat: mode === 'text' && element('json-output').checked ? 'json' : 'text', directRoute: true,
+      ...(mode === 'files' ? artifactFields() : {}) };
+}
+
+function clearSubmittedDraft(fields) {
+  // Edits made while waiting for the server belong to the next submission.
+  try {
+    if (JSON.stringify(submissionFields()) !== JSON.stringify(fields)) return;
+  } catch { return; }
+  element('prompt').value = '';
+  drafts.delete(target?.id);
+  if (target) {
+    target = null;
+    element('prompt').value = drafts.get(undefined) ?? '';
+    updateForm();
+  } else if (mode === 'files') {
+    uploads.length = 0;
+    element('artifact-files').value = '';
+    renderUploads();
+  }
+}
+
 async function submit() {
   if (busy || loadingFiles) return;
-  const prompt = element('prompt').value.trim();
+  busy = true;
+  element('submit').disabled = true;
   element('error').textContent = '';
-  if (!prompt) { element('error').textContent = '请先填写任务要求。'; return; }
-  const path = target ? taskPath(target.id) + '/followups' : 'local/tasks';
   try {
-    const outputPaths = [...revisionOptions].filter(([, input]) => input.checked).map(([path]) => path);
-    const fields = target ? { prompt, ...(target.afterReplyId ? { afterReplyId: target.afterReplyId } : {}),
-      ...(outputPaths.length ? { outputPaths } : {}) } :
-      { prompt, outputFormat: mode === 'text' && element('json-output').checked ? 'json' : 'text', directRoute: true,
-        ...(mode === 'files' ? artifactFields() : {}) };
-    const signature = JSON.stringify(fields);
-    if (!pending || pending.path !== path || pending.signature !== signature) {
-      pending = { path, signature, body: { requestId: crypto.randomUUID(), ...fields } };
-    }
-    busy = true;
-    element('submit').disabled = true;
-    const response = await api(path, pending.body);
+    const path = target ? taskPath(target.id) + '/followups' : 'local/tasks';
+    const fields = submissionFields();
+    const { key, requestId } = await reserveSubmission(path, fields);
+    const response = await api(path, { requestId, ...fields });
+    if (typeof response?.triggerId !== 'string' || !response.triggerId.trim()) throw new Error('未收到有效的提交回执。');
+    pending.delete(key);
+    savePending();
     submittedTrigger = response.triggerId;
     element('notice').textContent = '已提交，正在等待工单更新。';
-    element('prompt').value = '';
-    drafts.delete(target?.id);
-    if (target) {
-      target = null;
-      element('prompt').value = drafts.get(undefined) ?? '';
-      updateForm();
-    } else if (mode === 'files') {
-      uploads.length = 0;
-      element('artifact-files').value = '';
-      renderUploads();
-    }
-    pending = null;
+    clearSubmittedDraft(fields);
     await refresh();
   } catch (error) { element('error').textContent = error.message; }
   finally { busy = false; element('submit').disabled = false; }

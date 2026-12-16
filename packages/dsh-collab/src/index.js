@@ -53,6 +53,7 @@ export const Config = Schema.object({
   maxRunTokens: Schema.natural().min(1000).default(200000),
   maxOutputTokens: Schema.natural().min(128).default(4096),
   localTaskMaxOutputTokens: Schema.natural().min(128).default(4096),
+  localTaskMaxRunTokens: Schema.natural().default(0),
   childPreset: Schema.string().default("standard"),
   bridgeProjection: Schema.boolean().default(true),
   explicitEvidenceRefs: Schema.boolean().default(false),
@@ -153,6 +154,7 @@ export async function apply(ctx, rawConfig = {}) {
   catch (error) { store.close(); throw error; }
   manager.backend = backend;
   const localWorkspace = new LocalWorkspace({ manager, ctx,
+    maxRunTokens: config.localTaskMaxRunTokens ?? 0,
     maxOutputTokens: Math.min(config.localTaskMaxOutputTokens ?? 4096, config.maxOutputTokens ?? 4096) });
   manager.localWorkspace = localWorkspace;
   new CollabService(ctx, manager);
@@ -363,9 +365,10 @@ export async function apply(ctx, rawConfig = {}) {
       (args, execution) => {
         execution.signal?.throwIfAborted();
         const child = !!manager.binding(agent.id)?.parentId;
+        const terminal = child || (args.final && localWorkspace.readyToFinish(agent.id));
         const result = manager.publish(agent.id, args, execution.callId);
         if (child && result.validation === 'artifact_checks_failed' && result.retry === false) execution.concludeTurn?.();
-        return concludeSubmitted(result, args.final, execution, child);
+        return concludeSubmitted(result, args.final, execution, terminal);
       },
     );
     register(
@@ -554,17 +557,17 @@ export async function apply(ctx, rawConfig = {}) {
     localWorkspace.onAgentError(agent, error);
   });
   const inputDelivery = new InputDelivery(ctx.sessionPersistence);
-  ctx.on("agent/pre-step", async ({ agent }, next) => {
+  ctx.on("agent/pre-step", async ({ agent, signal }, next) => {
     if (manager.bridge) ensureRun(agent);
     superagentIntegration?.assertSession?.(agent.id);
     const decision = await next();
     superagentIntegration?.assertSession?.(agent.id);
-    return inputDelivery.admit(agent, decision, manager.binding(agent.id), manager.nativeInputs);
+    const admitted = await inputDelivery.admit(agent, decision, manager.binding(agent.id), manager.nativeInputs);
+    return localWorkspace.admitReplies(agent, admitted, signal);
   });
   ctx.on("agent/request", async ({ agent, signal }, next) => {
     if (manager.bridge) ensureRun(agent);
     await superagentIntegration?.beforeRequest?.(agent.id, signal);
-    await localWorkspace.beforeRequest(agent);
     return next();
   });
   // AgentRegistry is iterable via list() in the pinned runtime.

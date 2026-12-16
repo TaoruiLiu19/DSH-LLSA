@@ -57,6 +57,7 @@ import { CollabBridge } from './collab-bridge.ts'
 import { artifactRecovery } from './artifact-recovery.ts'
 import { downloadLocalArtifact, localArtifactDownloadView } from './local-artifact-download.ts'
 import { DesktopInbox, type DesktopInboxPage } from './desktop-inbox.ts'
+import { desktopSession, desktopSubmission } from './desktop-submission.ts'
 import { installLocalSource, localAppendTrigger, localArtifactContract, localTaskSubmission, LocalTaskConflict, queueLocalWorkspaceFiles,
   stageLocalWorkspaceFiles, WEB_CONSULTATION_PROTOCOL, type LocalTaskInput } from './local-tasks.ts'
 
@@ -296,21 +297,15 @@ export class Runtime extends Service implements SourceHost {
   }
   submitLocal(input: unknown) { return this.submitLocalTask(input) }
   submitDesktopLocal(input: Omit<LocalTaskInput, 'requestId'>, execution?: ToolRunContext) {
-    const sessionId = this.desktopSession(execution)
-    if (!sessionId || !execution) throw new Error('Submitting a desktop work order requires a current Harness session')
-    const requestId = `desktop-${key(JSON.stringify([sessionId, execution.rootCallId, execution.callId]))}`
-    return this.submitLocalTask({ ...input, requestId }, sessionId)
-  }
-  private desktopSession(execution?: ToolRunContext): string | undefined {
-    const agent = execution?.agent
-    if (!execution?.signal.aborted && agent && agent.id === agent.session.id && this.ctx.agents.get(agent.id) === agent) return agent.id
+    const { sessionId, task } = desktopSubmission(this.ctx, input, execution)
+    return this.submitLocalTask(task, sessionId)
   }
   private submitLocalTask(input: unknown, desktopSessionId?: string) {
     if (!this.machine.localOnly || !this.configured() || this.closing()) throw new Error('Local task mode unavailable')
     const { trigger, reused, workspaceFiles } = localTaskSubmission(input, this.store, this.machine.webCollaboration === true)
     const result = { triggerId: trigger.id, reused }
     if (reused) {
-      if (desktopSessionId && this.desktopInbox?.owner(trigger.id) !== desktopSessionId)
+      if (this.desktopInbox?.owner(trigger.id) !== desktopSessionId)
         throw new LocalTaskConflict('Local requestId belongs to a different submission')
       return result
     }
@@ -350,7 +345,7 @@ export class Runtime extends Service implements SourceHost {
     if (files.length) this.ctx.logger.info('dsh-superagent delivered %d file(s) from %s to %s', files.length, directory, target)
   }
   localDesktopInbox(input: DesktopInboxPage, execution?: ToolRunContext) {
-    const sessionId = this.desktopSession(execution)
+    const sessionId = desktopSession(this.ctx, execution)
     if (!sessionId || !this.desktopInbox || this.closing()) throw new Error('Reading a desktop inbox requires its current Harness session')
     const page = this.desktopInbox.page(sessionId, input)
     return { nextBeforeSeq: page.nextBeforeSeq, items: page.items.map(({ seq, triggerId }) => {
@@ -376,12 +371,12 @@ export class Runtime extends Service implements SourceHost {
     const waitMs = Number.isFinite(input.waitMs) ? Math.max(0, Math.min(input.waitMs!, MAX_STATUS_WAIT_MS)) : 0
     const deadline = Date.now() + waitMs
     const signal = execution ? AbortSignal.any([this.lifetime, execution.signal]) : this.lifetime
-    const sessionId = this.desktopInbox && this.desktopSession(execution)
-    const owner = input.triggerId ? this.desktopInbox?.owner(input.triggerId) : undefined
-    if (owner !== undefined && owner !== sessionId) return { found: false, state: 'not_found' as const }
     let ticketId = input.ticketId
     for (;;) {
       if (this.closing() || signal.aborted) return { found: false, state: 'unavailable' as const }
+      const sessionId = this.desktopInbox && desktopSession(this.ctx, execution)
+      const owner = input.triggerId ? this.desktopInbox?.owner(input.triggerId) : undefined
+      if (owner !== undefined && owner !== sessionId) return { found: false, state: 'not_found' as const }
       const ticket = (ticketId ? this.store.tickets.get(ticketId) : undefined)
         ?? (input.triggerId ? this.ticketByTrigger(input.triggerId) : undefined)
       const remainingMs = deadline - Date.now()
@@ -460,11 +455,12 @@ export class Runtime extends Service implements SourceHost {
   }
   /** Waits for the ticket a just-submitted trigger becomes. Reception stores the trigger; a later pass turns it into a ticket. */
   async ticketForTrigger(triggerId: string, execution?: ToolRunContext): Promise<Ticket | undefined> {
-    const sessionId = this.desktopInbox && this.desktopSession(execution)
     const owner = this.desktopInbox?.owner(triggerId)
-    if (owner !== undefined && owner !== sessionId) return undefined
     for (let attempt = 0; ; attempt++) {
       if (this.closing() || execution?.signal.aborted) return undefined
+      // A pump may outlive the Agent that submitted this request.
+      const sessionId = this.desktopInbox && desktopSession(this.ctx, execution)
+      if (owner !== undefined && owner !== sessionId) return undefined
       const found = this.ticketByTrigger(triggerId)
       if (found) return this.desktopMayRead(found, sessionId) ? found : undefined
       if (attempt >= 20) return undefined
