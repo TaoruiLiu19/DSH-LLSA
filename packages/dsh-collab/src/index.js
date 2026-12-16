@@ -60,6 +60,7 @@ export const Config = Schema.object({
   bridgeProjection: Schema.boolean().default(true),
   explicitEvidenceRefs: Schema.boolean().default(false),
   groupSectionResults: Schema.boolean().default(false),
+  groupChildResults: Schema.boolean().default(false),
   allowPaidManagedChildren: Schema.boolean().default(false),
   /** Let implementer/tester children run together; only safe when each owns different files. */
   parallelWriters: Schema.boolean().default(false),
@@ -197,6 +198,7 @@ export async function apply(ctx, rawConfig = {}) {
     minEvidenceSamples: config.minEvidenceSamples,
     explicitEvidenceRefs: config.explicitEvidenceRefs ?? false,
     groupSectionResults: config.groupSectionResults ?? false,
+    groupChildResults: config.groupChildResults ?? false,
     allowPaidManagedChildren: config.allowPaidManagedChildren === true,
     parallelWriters: config.parallelWriters === true,
     moneyPolicy,
@@ -339,7 +341,7 @@ export async function apply(ctx, rawConfig = {}) {
           acceptance: z.array(z.string()).default([]),
           inputRefs: z.array(z.string()).default([]),
           evidenceScope: z.enum(['run', 'assigned']).optional()
-            .describe('Use assigned for independent branches. Give each child only the explicit source artifact refs it needs and include the shared task rules in its objective.'),
+            .describe('Omit this (and inputRefs) when the objective already contains the material inline. assigned is only for branches that cite explicit artifact refs in inputRefs; use run for normal independent branches.'),
           workItemId: z.string().optional(),
           retryOf: z.string().optional(),
           computation: computationSchema.optional(),

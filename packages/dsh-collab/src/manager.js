@@ -37,6 +37,7 @@ import { normalizeWorkReview, workReviewScope, sameWorkReview, executeWorkReview
  * @property {number} [minEvidenceSamples]
  * @property {boolean} [explicitEvidenceRefs]
  * @property {boolean} [groupSectionResults]
+ * @property {boolean} [groupChildResults]
  * @property {boolean} [allowPaidManagedChildren]
  * @property {boolean} [parallelWriters]
  * @property {object|null} [moneyPolicy]
@@ -64,10 +65,15 @@ export const NATIVE_WORKER_GUIDANCE = 'This is a native Superagent ticket worker
 /** Host orchestration; backend owns actual DSH handles. No model reasoning is fabricated. */
 export class CollaborationManager {
   /** @param {ManagerOptions} options */
-  constructor({ store, registry = new ProtocolRegistry(), countTokens, counterName = 'heuristic', backend = null, maxActiveChildren = 2, maxRunTokens = 200000, maxOutputTokens = 4096, closeTimeoutMs = 10000, qualityEvidence = [], minEvidenceSamples = MIN_EVIDENCE_SAMPLES, explicitEvidenceRefs = false, groupSectionResults = false, allowPaidManagedChildren = false, parallelWriters = false, moneyPolicy = null, csvExecutor, csvDefaultEnabled = false, webCollaboration = false }) {
+  constructor({ store, registry = new ProtocolRegistry(), countTokens, counterName = 'heuristic', backend = null, maxActiveChildren = 2, maxRunTokens = 200000, maxOutputTokens = 4096, closeTimeoutMs = 10000, qualityEvidence = [], minEvidenceSamples = MIN_EVIDENCE_SAMPLES, explicitEvidenceRefs = false, groupSectionResults = false, groupChildResults = false, allowPaidManagedChildren = false, parallelWriters = false, moneyPolicy = null, csvExecutor, csvDefaultEnabled = false, webCollaboration = false }) {
     if (typeof explicitEvidenceRefs !== 'boolean') fail('INVALID_ARGUMENT','explicitEvidenceRefs must be boolean');
     this.explicitEvidenceRefs = explicitEvidenceRefs;
     this.groupSectionResults = groupSectionResults === true;
+    // Opt-in: coalesce plain collab_delegate child completions into one parent
+    // notification once the sibling batch is idle. Avoids waking a coordinator
+    // (and replaying its large context) once per child result.
+    this.groupChildResults = groupChildResults === true;
+    this.childResultBuckets = new Map();
     this.allowPaidManagedChildren = allowPaidManagedChildren === true;
     this.store = store; this.registry = registry; this.countTokens = countTokens; this.counterName = counterName;
     this.backend = backend; this.maxActiveChildren = maxActiveChildren; this.parallelWriters = parallelWriters; this.maxRunTokens = maxRunTokens; this.maxOutputTokens = maxOutputTokens;
@@ -725,7 +731,7 @@ export class CollaborationManager {
     return { eventId: event.id, projection, artifactRef: raw.id };
   }
   async send(sessionId, args) { return this.#send(sessionId, args); }
-  /** @param {{inputVersion: string, parents: string[], projection?: object}} [batchReceipt] */
+  /** @param {{inputVersion?: string, parents: string[], projection?: object}} [batchReceipt] */
   async #send(sessionId, { targetId, result, stepId, messageId = uid('msg'), taskType = 'generic' }, hostDelivery = false, batchReceipt) {
     const sender = this.bindings.get(sessionId); if (!sender) fail('FORBIDDEN', 'No managed run');
     const recipient = this.authorize(targetId, sender.runId);
@@ -739,7 +745,7 @@ export class CollaborationManager {
     const selected = this.select(projection, this.backend?.modelProfile?.(targetId) ?? 'unverified', item?.computation ? 'exact-computation' : taskType);
     const artifact = this.store.putArtifact(JSON.stringify(result), { mediaType: 'application/json' });
     const committed = this.store.commitMessage({ event: { runId: sender.runId, stepId: stepId ?? uid('message'), attemptId: sender.attemptId ?? 'root', kind: 'agent_message', payload: { sender: sessionId, recipient: targetId, result, artifactRef: artifact.id, provenance: hostDelivery ? 'host_delivery' : 'agent_claim', selected: { packet: selected.packet, instructions: selected.instructions, metrics: selected.metrics } }, ...(batchReceipt ? { parents: batchReceipt.parents } : {}) },
-      message: { id: messageId, logicalMessageId: messageId, sender: sessionId, recipient: targetId, projection: { text: selected.modelInput ?? `${selected.instructions}\n${selected.text}`, packet: selected.packet }, deliveryRevision: 1, ...(batchReceipt ? { sectionBatchInputVersion: batchReceipt.inputVersion } : {}) } });
+      message: { id: messageId, logicalMessageId: messageId, sender: sessionId, recipient: targetId, projection: { text: selected.modelInput ?? `${selected.instructions}\n${selected.text}`, packet: selected.packet }, deliveryRevision: 1, ...(batchReceipt?.inputVersion ? { sectionBatchInputVersion: batchReceipt.inputVersion } : {}) } });
     await this.deliver(committed.message);
     return { messageId, eventId: committed.event.id, status: this.store.getMessage(messageId).status, codec: selected.codec, metrics: selected.metrics };
   }
@@ -1680,7 +1686,8 @@ export class CollaborationManager {
     const publicResult = final?.payload.result ?? { execution_status: missingFinal ? 'missing_final_result' : result.stopReason, outcome: 'inconclusive', summary: item.computation ? 'No host-validated final result was submitted.' : output.filter(x => x.type === 'text').map(x => x.text).join('\n').slice(0, 1200), raw_ref: raw.id, note: 'No structured final result; full output archived.' };
     if (!this.closing && this.backend?.getAgent?.(binding.parentId)) {
       try {
-        if (!batch || (!item.artifactDispatch && state !== 'submitted')) await this.#send(childId, {
+        if (!batch && this.groupChildResults) await this.#queueChildResult(settled, publicResult);
+        else if (!batch || (!item.artifactDispatch && state !== 'submitted')) await this.#send(childId, {
           targetId: binding.parentId, stepId: `${item.id}:delivery`, taskType: item.taskType ?? 'generic',
           result: this.#childResult(settled, publicResult),
         }, true);
@@ -1689,6 +1696,41 @@ export class CollaborationManager {
       catch (e) { this.lastError = e.message; }
     }
     if (reschedule) await this.schedule(binding.runId);
+  }
+  /** True while another plain child of the same parent is still executing or awaiting its own review. */
+  #hasLiveChildSibling(item) {
+    return this.store.getWorkItems(item.runId).some((other) => other.id !== item.id && other.parentId === item.parentId &&
+      (ACTIVE.has(other.state) || other.state === 'ready' ||
+        (other.state === 'submitted' && other.reviewBinding && (other.reviewState ?? 'pending') === 'pending')));
+  }
+  /**
+   * Coalesce plain collab_delegate results for one parent. The parent is woken
+   * once with all sibling results instead of once per child; acceptance still
+   * binds each exact workItemId/result event through the normal collab_accept.
+   */
+  async #queueChildResult(settled, publicResult) {
+    const key = `${settled.runId}\u0000${settled.parentId}`;
+    let bucket = this.childResultBuckets.get(key);
+    if (!bucket) { bucket = { id: uid('delegates'), items: [] }; this.childResultBuckets.set(key, bucket); }
+    if (!bucket.items.some((row) => row.workItemId === settled.id && row.attemptId === settled.attemptId)) {
+      bucket.items.push({ workItemId: settled.id, attemptId: settled.attemptId, childId: settled.childId,
+        result: this.#childResult(settled, publicResult) });
+    }
+    if (this.#hasLiveChildSibling(settled)) return;
+    this.childResultBuckets.delete(key);
+    const inputVersion = this.nativeInputs.current(settled.runId)?.version;
+    this.store.appendEvent({ id: bucket.id, runId: settled.runId, stepId: bucket.id, kind: 'delegate_batch_planned',
+      payload: { parentId: settled.parentId, inputVersion: inputVersion ?? null,
+        members: bucket.items.map(({ workItemId, attemptId }) => ({ workItemId, attemptId })) } });
+    const results = bucket.items.map(({ result }) => {
+      if (Buffer.byteLength(JSON.stringify(result.result)) <= 4096) return result;
+      const final = this.store.getEvent(result.eventId);
+      return { ...result, result: { readThrough: 'collab_history', artifactRef: final?.payload?.artifactRef } };
+    });
+    await this.#send(settled.childId, {
+      targetId: settled.parentId, stepId: bucket.id, messageId: `${bucket.id}-results`,
+      result: { kind: 'delegate_batch_results', batchId: bucket.id, results },
+    }, true, { ...(inputVersion ? { inputVersion } : {}), parents: [bucket.id, ...results.map((row) => row.eventId).filter(Boolean)] });
   }
   /**
    * Run the host-managed review for one submitted work item. A review problem

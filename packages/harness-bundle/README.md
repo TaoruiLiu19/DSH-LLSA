@@ -4,6 +4,8 @@
 
 Run local multi-agent work orders inside your existing Harness Web installation. Super-agent assigns and reviews the work. LeanLink delivers compact handoffs and keeps the original messages, evidence, and model usage available to inspect.
 
+**Collaboration mode** chooses its path by task shape: pure-text analysis, writing, checking or summarising runs directly in the session with `collab_delegate` (no ticket, no per-branch accept turn), and sibling child results arrive in one grouped `delegate_batch_results` notification. File delivery, `artifactFiles/artifactChecks`, follow-up requirements or an explicit work-order request use `llsa_start_ticket`. `groupChildResults` is the opt-in switch for the grouped notification (enabled in `harness-bundle`, off by default in the manager).
+
 ## Install in a dedicated Web profile
 
 Use a **DeepSeek Harness CLI** in the `0.2.2` line (tested with `0.2.2-rc.1`), **Node.js 24.11+**, and **pnpm** on your PATH. The plugin accepts any `0.2.2` prerelease and refuses a different base version instead of running untested. Download the `dsh-llsa-harness-bundle-<version>.tgz` asset from [GitHub Releases](https://github.com/TaoruiLiu19/DSH-LLSA/releases).
