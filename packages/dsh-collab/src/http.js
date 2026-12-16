@@ -19,6 +19,7 @@ import { parseExactJson } from './protocol.js';
  * @property {(runId: string, agentId: string) => unknown} interrupt
  * @property {(command: {runId: string, action: string, idempotencyKey: string}) => unknown} operatorControl
  * @property {{status: () => unknown, getTask: (id: string) => unknown, startTask: (body: JsonObject) => unknown, previewCalculation: (body: JsonObject) => unknown, commitCalculation: (body: JsonObject) => unknown, interruptTask: (id: string) => unknown}} [localWorkspace]
+ * @property {{preview: (body: JsonObject) => Promise<unknown>, confirm: (body: JsonObject) => Promise<unknown>, resumePreview: (body: JsonObject) => Promise<unknown>, status: (body: JsonObject) => Promise<unknown>}} [reviewWorkspace]
  */
 /** @typedef {{connection: {requestRejection: (req: Request) => 401|403|undefined}, webServer: {register: (route: {kind: 'prefix', path: string, handler: (req: Request, res: Response) => Promise<void>}) => void|(() => void)|{dispose: () => void}}}} HttpContext */
 
@@ -81,15 +82,15 @@ function send(res, status, data, contentType = 'application/json; charset=utf-8'
   res.end(Buffer.isBuffer(data) || typeof data === 'string' ? data : JSON.stringify(redact(data)));
 }
 /** @param {Request} req @returns {Promise<JsonObject>} */
-async function bodyJSON(req) {
+async function bodyJSON(req, maxBody = MAX_BODY) {
   const type = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase();
   if (type !== 'application/json') throw httpError(415, 'JSON_REQUIRED');
-  if (req.headers['content-length'] && Number(req.headers['content-length']) > MAX_BODY) throw httpError(413, 'BODY_TOO_LARGE');
+  if (req.headers['content-length'] && Number(req.headers['content-length']) > maxBody) throw httpError(413, 'BODY_TOO_LARGE');
   const chunks = []; let size = 0;
   for await (const chunk of req) {
     const bytes = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
     size += bytes.length;
-    if (size > MAX_BODY) throw httpError(413, 'BODY_TOO_LARGE');
+    if (size > maxBody) throw httpError(413, 'BODY_TOO_LARGE');
     chunks.push(bytes);
   }
   let parsed;
@@ -154,6 +155,21 @@ export function registerHttp(ctx, service) {
         if(pathname===`${BASE}/api/local/calculations/commit`)return send(res,200,workspace.commitCalculation(body));
         if(task?.[2]==='interrupt'){only(body,[]);return send(res,200,await workspace.interruptTask(identifier(task[1])));}
         throw httpError(404,'NOT_FOUND');
+      }
+      if (pathname.startsWith(`${BASE}/api/reviews`)) {
+        const reviews = service.reviewWorkspace;
+        if (!reviews) throw httpError(409, 'REVIEWS_UNAVAILABLE');
+        if (pathname === `${BASE}/api/reviews/status`) {
+          if (req.method !== 'GET') throw httpError(405, 'METHOD_NOT_ALLOWED');
+          return send(res, 200, await reviews.status({ workspace: url.searchParams.get('workspace'), run: url.searchParams.get('run') }));
+        }
+        if (req.method !== 'POST') throw httpError(405, 'METHOD_NOT_ALLOWED');
+        postOrigin(req);
+        const body = await bodyJSON(req, 160 * 1024);
+        if (pathname === `${BASE}/api/reviews/preview`) return send(res, 200, await reviews.preview(body));
+        if (pathname === `${BASE}/api/reviews/confirm`) return send(res, 200, await reviews.confirm(body));
+        if (pathname === `${BASE}/api/reviews/resume/preview`) return send(res, 200, await reviews.resumePreview(body));
+        throw httpError(404, 'NOT_FOUND');
       }
       const match = pathname.match(/^\/collab\/api\/runs\/([^/]+)(?:\/(.*))?$/);
       if (!match) throw httpError(404, 'NOT_FOUND');

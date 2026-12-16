@@ -23,6 +23,7 @@ import { loadEncodingEvidence } from "./load-encoding-policy.js";
 import { TASK_TYPES } from "./encoding-policy.js";
 import { ToolEventIndex } from "./tool-event-index.js";
 import { LocalWorkspace } from "./local-workspace.js";
+import { ReviewWorkspace } from "./review-workspace.js";
 import { connectSuperagent } from "./superagent-integration.js";
 import { InputDelivery } from "./input-delivery.js";
 import { concludeSubmitted } from "./turn-completion.js";
@@ -51,7 +52,7 @@ export const Config = Schema.object({
   stateDir: Schema.string().default("./.dsh-collab"),
   maxActiveChildren: Schema.natural().min(1).max(8).default(2),
   maxRunTokens: Schema.natural().min(1000).default(200000),
-  maxOutputTokens: Schema.natural().min(128).default(4096),
+  maxOutputTokens: Schema.natural().min(128).default(16384),
   localTaskMaxOutputTokens: Schema.natural().min(128).default(4096),
   localTaskMaxRunTokens: Schema.natural().default(0),
   childPreset: Schema.string().default("standard"),
@@ -79,6 +80,15 @@ export const Config = Schema.object({
   csvDefaultEnabled: Schema.boolean().default(false),
   webCollaboration: Schema.boolean().default(false),
   minEvidenceSamples: Schema.natural().min(5).default(5),
+  reviewProvider: Schema.string().default(""),
+  reviewModel: Schema.string().default(""),
+  reviewReasoningEffort: Schema.string().default(""),
+  reviewMaxRunTokens: Schema.natural().default(0),
+  reviewMaxOutputTokens: Schema.natural().min(64).max(32768).default(16384),
+  reviewPreviewTtlMs: Schema.natural().min(1000).default(600000),
+  reviewPressureCooldownMs: Schema.natural().min(1).default(60000),
+  reviewPressureMaxWaitMs: Schema.natural().default(30000),
+  reviewMaxConcurrentCalls: Schema.natural().min(1).max(8).default(2),
 });
 
 class CollabService extends Service {
@@ -92,18 +102,58 @@ const objectOutput = {
   render: (_args, value) => [{ type: "text", text: JSON.stringify(value) }],
 };
 const jsonValue = z.json();
+const reviewBranchText = z.string().max(24000);
+const reviewTaskSchema = z.object({
+  summary: z.string().trim().min(1).max(16000).describe("The goal / question shared by both branches."),
+  shared: z.string().max(16000).optional().describe("Rules or context both branches must follow."),
+  left: reviewBranchText.optional().describe("Left (L) branch or the only source for solo review."),
+  right: reviewBranchText.optional().describe("Right (R) branch. Supply together with left for pair review."),
+  structured: z.boolean().default(false).describe("Require each reader to return {answer, check, exceptions} JSON."),
+  incremental: z.boolean().default(false).describe("After an accepted revision, omit unchanged approved branch sources from the main review when that reduces bytes."),
+  directKeys: z.array(z.enum(["L", "R"])).min(1).max(2).optional().describe("Pair + structured only: copy these approved reader fields verbatim into the final JSON object."),
+  reuse: z.boolean().default(true).describe("Reuse verified accepted branches when their exact source and reader settings match."),
+  serial: z.boolean().default(false).describe("Run reader calls one at a time and stop on the first failure."),
+}).strict();
+const reviewPreviewSchema = z.object({
+  workspace: z.string().min(1).max(80),
+  run: z.string().min(1).max(80),
+  task: reviewTaskSchema,
+  mode: z.enum(["auto", "solo", "pair"]).default("auto"),
+}).strict();
+const reviewResumeSchema = z.object({
+  workspace: z.string().min(1).max(80),
+  run: z.string().min(1).max(80),
+  task: reviewTaskSchema.optional(),
+  mode: z.enum(["auto", "solo", "pair"]).optional(),
+  ticket: z.string().min(1).max(120).optional(),
+}).strict();
+const reviewConfirmSchema = z.object({
+  ticket: z.string().min(1).max(120),
+  mode: z.enum(["solo", "pair"]).optional(),
+  maxTurns: z.number().int().min(0).max(3).optional(),
+  acceptUnknown: z.boolean().optional().describe("Set true only after reviewing unknown prior usage, to authorize retrying a step whose earlier call started without a recorded completion."),
+}).strict();
 
 export async function apply(ctx, rawConfig = {}) {
   const config = {
     stateDir: "./.dsh-collab",
     maxActiveChildren: 2,
     maxRunTokens: 200000,
-    maxOutputTokens: 4096,
+    maxOutputTokens: 16384,
     childPreset: "standard",
     bridgeProjection: true,
     allowPaidManagedChildren: false,
     encodingEvidenceFile: "",
     minEvidenceSamples: 5,
+    reviewProvider: "",
+    reviewModel: "",
+    reviewReasoningEffort: "",
+    reviewMaxRunTokens: 0,
+    reviewMaxOutputTokens: 16384,
+    reviewPreviewTtlMs: 600000,
+    reviewPressureCooldownMs: 60000,
+    reviewPressureMaxWaitMs: 30000,
+    reviewMaxConcurrentCalls: 2,
     ...rawConfig,
   };
   const store = new CollaborationStore({ stateDir: resolve(config.stateDir) });
@@ -157,6 +207,21 @@ export async function apply(ctx, rawConfig = {}) {
     maxRunTokens: config.localTaskMaxRunTokens ?? 0,
     maxOutputTokens: Math.min(config.localTaskMaxOutputTokens ?? 4096, config.maxOutputTokens ?? 4096) });
   manager.localWorkspace = localWorkspace;
+  let reviewHostModel;
+  try {
+    const defaultModel = ctx.get?.("agentDefaultModel") ?? ctx.agentDefaultModel;
+    reviewHostModel = defaultModel?.currentSelection?.();
+  } catch { reviewHostModel = undefined; }
+  const reviewWorkspace = new ReviewWorkspace({ store, llm: ctx.llm, countTokens, priceCatalog: usagePrices,
+    manager, defaults: reviewHostModel,
+    config: {
+      provider: config.reviewProvider, model: config.reviewModel,
+      reasoningEffort: config.reviewReasoningEffort, maxOutputTokens: config.reviewMaxOutputTokens,
+      maxRunTokens: config.reviewMaxRunTokens,
+      previewTtlMs: config.reviewPreviewTtlMs, pressureCooldownMs: config.reviewPressureCooldownMs,
+      pressureMaxWaitMs: config.reviewPressureMaxWaitMs, defaultConcurrency: config.reviewMaxConcurrentCalls,
+    } });
+  manager.reviewWorkspace = reviewWorkspace;
   new CollabService(ctx, manager);
   const registrations = new Map();
   let closed = false,
@@ -479,7 +544,7 @@ export async function apply(ctx, rawConfig = {}) {
     );
     register(
       "collab_accept_sections",
-      "Review submitted results from a delivered batch using its batchId and short selectors (s1, s2) or workItemId and eventId. Give each decision a reason. Artifact approval applies the exact staged bytes. To keep a revised output already saved in the workspace, read it first and include its workspaceSha256 with accepted=true and the reason for keeping that revision. Reject an unusable result before retrying its path.",
+      "Review submitted results from a delivered batch using its batchId and short selectors (s1, s2) or workItemId and eventId. Give each decision a reason. Artifact approval applies the exact staged bytes. To keep a revised output already saved in the workspace, read it first and include its workspaceSha256 with accepted=true and the reason for keeping that revision. A rejected declared output, or one whose child failed without submitting, can be closed out the same way only after you write the file yourself; the earlier decision stays recorded and an unchanged file is refused. Reject an unusable result before retrying its path.",
       z.object({
         batchId: z.string().min(1).max(100),
         reviews: z.array(z.object({
@@ -505,6 +570,30 @@ export async function apply(ctx, rawConfig = {}) {
         .strict(),
       (args) => manager.prepareLog(agent.id, args),
     );
+    register(
+      "collab_review_preview",
+      "Preview a LeanLink-style independent text review before spending model calls. Returns the recommended solo or pair route, per-route token and cost estimates, reusable accepted branches and a ticket. Preview never calls a model. Confirm the returned ticket with collab_review_confirm and maxTurns equal to plannedTurns; identical reviewed inputs return a cached receipt directly.",
+      reviewPreviewSchema,
+      (args) => reviewWorkspace.preview(args),
+    );
+    register(
+      "collab_review_confirm",
+      "Consume a collab_review_preview or collab_review_resume_preview ticket and execute exactly the previewed plan through the host's DSH LLM runtime. maxTurns, when given, must equal the previewed plannedTurns. Returns a durable receipt; only deliverable=true permits using the final answer.",
+      reviewConfirmSchema,
+      (args, execution) => reviewWorkspace.confirm({ ...args, signal: execution?.signal }),
+    );
+    register(
+      "collab_review_resume_preview",
+      "Preview recovery of an incomplete review without repeating calls that already completed. Supply the same workspace/run and task, or omit task to resume the latest preview. Returns a ticket showing only the missing readers or main review, with fresh token/cost estimates.",
+      reviewResumeSchema,
+      (args) => reviewWorkspace.resumePreview(args),
+    );
+    register(
+      "collab_review_status",
+      "Show durable LeanLink review receipts and preview ticket state for one workspace/run.",
+      z.object({ workspace: z.string().min(1).max(80), run: z.string().min(1).max(80) }).strict(),
+      (args) => reviewWorkspace.status(args),
+    );
     disposers.push(
       agent.ctx.systemPrompt.section({
         name: "dsh-collab",
@@ -518,6 +607,9 @@ export async function apply(ctx, rawConfig = {}) {
           }
           if (manager.isToolAvailable(agent.id, 'collab_delegate')) {
             instructions.push('For independent branches, use only the needed source refs with evidenceScope=assigned. Wait for delivery and assess results before delegating again.');
+          }
+          if (manager.isToolAvailable(agent.id, 'collab_review_preview')) {
+            instructions.push('For an independent text review, call collab_review_preview first; it estimates cost without calling a model and returns a ticket for collab_review_confirm.');
           }
           if (manager.isToolAvailable(agent.id, 'collab_publish')) instructions.push(manager.compactGuidance(agent.id));
           return instructions.join(' ');
@@ -823,6 +915,7 @@ export async function apply(ctx, rawConfig = {}) {
   ctx.effect(() => async () => {
     closed = true;
     disposeHttp();
+    reviewWorkspace.close();
     await localWorkspace.close();
     await webScope?.dispose();
     await bridgeScope.dispose();

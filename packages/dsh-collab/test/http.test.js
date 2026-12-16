@@ -217,3 +217,33 @@ test('single-user endpoints preserve exact raw input and require same-origin exp
   assert.equal((await post('tasks/task-12345678/interrupt',{agentId:'override'})).status,400);
   assert.equal((await post('tasks/task-12345678/interrupt',{})).status,200);
 });
+
+test('review endpoints forward preview, confirm, resume preview and status through same-origin POST/GET', async t => {
+  const seen = [];
+  const reply = { ok: true };
+  const { base } = await fixture(t, { reviewWorkspace: {
+    preview: async body => { seen.push(['preview', body]); return { ...reply, ticket: 'ticket-one' }; },
+    confirm: async body => { seen.push(['confirm', body]); return { cached: false }; },
+    resumePreview: async body => { seen.push(['resume', body]); return { kind: 'review_resume_preview' }; },
+    status: async body => { seen.push(['status', body]); return { exists: true, receipts: [] }; },
+  } });
+  const post = (path, body, origin = base) => fetch(base + '/collab/api/reviews/' + path, {
+    method: 'POST', headers: { Origin: origin, 'Content-Type': 'application/json' },
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+  });
+  const task = { summary: 'Check totals', left: 'left source', right: 'right source' };
+  assert.equal((await (await post('preview', { workspace: 'w', run: 'r', task, mode: 'auto' })).json()).ticket, 'ticket-one');
+  assert.deepEqual(seen.at(-1), ['preview', { workspace: 'w', run: 'r', task, mode: 'auto' }]);
+  assert.equal((await post('preview', { workspace: 'w', run: 'r', task }, 'https://example.com')).status, 403);
+  assert.equal(seen.length, 1);
+  assert.equal((await post('preview', '{"workspace":"w","workspace":"x"}')).status, 400);
+  assert.equal((await post('confirm', { ticket: 'ticket-one', mode: 'pair', maxTurns: 3 })).status, 200);
+  assert.deepEqual(seen.at(-1), ['confirm', { ticket: 'ticket-one', mode: 'pair', maxTurns: 3 }]);
+  assert.equal((await post('resume/preview', { workspace: 'w', run: 'r' })).status, 200);
+  assert.deepEqual(seen.at(-1), ['resume', { workspace: 'w', run: 'r' }]);
+  assert.equal((await post('nope', {})).status, 404);
+  const status = await (await fetch(base + '/collab/api/reviews/status?workspace=w&run=r')).json();
+  assert.deepEqual(status, { exists: true, receipts: [] });
+  assert.deepEqual(seen.at(-1), ['status', { workspace: 'w', run: 'r' }]);
+  assert.equal((await fetch(base + '/collab/api/reviews/preview')).status, 405);
+});

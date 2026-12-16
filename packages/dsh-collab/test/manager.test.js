@@ -247,6 +247,214 @@ test('a saved workspace revision can be accepted without replacing it or misattr
   assert.equal(store.eventsByKind('r1', 'result_assessment').length, 2);
 });
 
+// A declared-output run bound through the native lifecycle, so the ready gate can be exercised
+// with the same artifacts the batch review sees.
+function declaredOutputFixture(t) {
+  const context = fixture(t, { groupSectionResults: true, maxActiveChildren: 2 });
+  const { manager, root, store } = context;
+  const files = ['day1.md', 'day2.md'];
+  const written = new Map(), commits = [];
+  const hash = text => createHash('sha256').update(text).digest('hex');
+  const receipt = (path, content) => ({ path, sha256: hash(content), bytes: Buffer.byteLength(content) });
+  const ticket = { id: 't1', title: 'fixture', assignments: [{ id: 'a1' }] };
+  let lifecycle, nativeText = 'A task with two declared outputs';
+  const bridge = {
+    compatibility: () => ({ apiVersion: 3 }),
+    snapshot: () => ({ masterSessionId: 'main', tickets: [{ ticket, assignmentId: 'a1', workerSessionId: root.id }] }),
+    inputSnapshot: () => inputSnapshot(nativeText),
+    registerLifecycle(value) { lifecycle = value; return () => {}; },
+    localArtifactWorkspace: id => id === 't1' ? { files, inputs: [] } : undefined,
+    localArtifactEvidence: () => ({ files: [...written].map(([path, content]) => receipt(path, content)) }),
+    validateDelegatedArtifact: () => [],
+    writeDelegatedArtifact(request) {
+      const current = written.has(request.path) ? hash(written.get(request.path)) : null;
+      if (current === request.expectedSha256) return receipt(request.path, request.content);
+      if (current !== request.priorSha256) throw Object.assign(new Error('Workspace file changed'), { code: 'ARTIFACT_CONFLICT' });
+      commits.push(request);
+      written.set(request.path, request.content);
+      return receipt(request.path, request.content);
+    },
+    readDelegatedArtifactRevision(request) {
+      const content = written.get(request.path);
+      if (!content || hash(content) !== request.expectedSha256) {
+        throw Object.assign(new Error('Workspace revision changed'), { code: 'ARTIFACT_REVISION_CHANGED' });
+      }
+      return { ...receipt(request.path, content), content };
+    },
+  };
+  manager.attachBridge(bridge);
+  const connection = connectSuperagent(manager, bridge);
+  t.after(() => connection.dispose());
+  lifecycle.bindWorker(ticket, root.id);
+  const runId = `super-${ticket.id}-a1`;
+  return { ...context, ticket, lifecycle, runId, files, written, commits, hash,
+    input: manager.nativeInputs.current(runId).handle,
+    setNativeInput: text => { nativeText = text; manager.syncNativeInput(runId, inputSnapshot(text)); },
+    item: path => store.getWorkItems(runId).find(item => item.artifactDispatch?.path === path) };
+}
+
+test('a rejected declared output closes out only on a corrected workspace revision', async t => {
+  const { manager, root, backend, store, lifecycle, ticket, runId, files, written, commits, hash, input, item } = declaredOutputFixture(t);
+  const batch = await manager.delegateArtifacts(root, { input,
+    outputs: files.map(path => ({ path, objective: `Draft ${path}` })) });
+  const [first, second] = backend.started;
+  const placeholder = 'Day 1 placeholder';
+  assert.equal(manager.publish(first.childId, { final: true, result: { content: placeholder } }).submitted, true);
+  await backend.complete(first.childId);
+  assert.equal(manager.publish(second.childId, { final: true, result: { content: 'Second draft' } }).submitted, true);
+  await backend.complete(second.childId);
+  const rows = store.getEvent(store.getMessage(`${batch.batchId}-results`).eventId).payload.result.results;
+  assert.deepEqual(rows.map(row => [row.section, row.path, row.state]),
+    [['s1', 'day1.md', 'submitted'], ['s2', 'day2.md', 'submitted']]);
+
+  written.set('day1.md', placeholder);
+  const decide = (section, extra = {}) => ({ section, accepted: true, reason: 'Checked against the brief', ...extra });
+  const [rejected, approved] = manager.acceptSections(root.id, { batchId: batch.batchId,
+    reviews: [{ section: 's1', accepted: false, reason: 'Only a blank placeholder' }, decide('s2')] }).assessments;
+  assert.deepEqual([rejected.state, approved.state], ['rejected', 'succeeded']);
+  assert.equal(item('day1.md').state, 'rejected');
+  const rejection = store.getEvent(item('day1.md').verificationEventId);
+  assert.equal(rejection.payload.rejectedWorkspaceArtifact.sha256, hash(placeholder));
+  // The status names both ways out with the exact call shapes.
+  const rejectedStatus = manager.workStatus(item('day1.md'));
+  assert.deepEqual([rejectedStatus.batchId, rejectedStatus.retry.outputs],
+    [batch.batchId, [{ path: 'day1.md', retryOf: item('day1.md').id }]]);
+  assert.match(rejectedStatus.nextAction, /collab_delegate_sections\(.*retryOf/);
+  assert.match(rejectedStatus.nextAction, /collab_accept_sections\(.*workspaceSha256/);
+  // A recorded rejection is a decision, not outstanding work, so it no longer blocks ready.
+  assert.doesNotThrow(() => lifecycle.beforeReady(ticket));
+
+  // Strictness: the delivered batch cannot accept that output without an exact saved revision.
+  const noHash = manager.acceptSections(root.id, { batchId: batch.batchId, reviews: [decide('s1')] }).assessments;
+  assert.equal(noHash[0].error.code, 'APPROVAL_SHA_REQUIRED');
+  assert.equal(item('day1.md').state, 'rejected');
+  // The unchanged file cannot be approved; that rejection still requires a real retry.
+  const unchanged = manager.acceptSections(root.id, { batchId: batch.batchId,
+    reviews: [decide('s1', { workspaceSha256: hash(placeholder) })] }).assessments;
+  assert.equal(unchanged[0].error.code, 'ARTIFACT_UNCHANGED');
+  assert.equal(item('day1.md').state, 'rejected');
+
+  const corrected = '## Day 1\n\nCorrected by the coordinator.\n';
+  written.set('day1.md', corrected);
+  const [takeover] = manager.acceptSections(root.id, { batchId: batch.batchId,
+    reviews: [decide('s1', { reason: 'Corrected the placeholder myself', workspaceSha256: hash(corrected) })] }).assessments;
+  assert.equal(takeover.state, 'succeeded');
+  assert.equal(takeover.workspaceArtifact.sha256, hash(corrected));
+  const settled = item('day1.md');
+  const event = store.getEvent(settled.verificationEventId);
+  assert.deepEqual([event.payload.accepted, event.payload.actorId, event.payload.reason],
+    [true, root.id, 'Corrected the placeholder myself']);
+  assert.deepEqual(event.parents, [settled.resultEventId, rejection.id]);
+  assert.deepEqual([event.payload.takeover.previousState, event.payload.takeover.priorEventId,
+    event.payload.takeover.priorReason, event.payload.takeover.priorWorkspaceSha256,
+    event.payload.takeover.workspaceSha256],
+    ['rejected', rejection.id, 'Only a blank placeholder', hash(placeholder), hash(corrected)]);
+  assert.equal(written.get('day1.md'), corrected);
+  assert.deepEqual(commits.map(commit => commit.path), ['day2.md']);
+  assert.equal(manager.readArtifact(runId, event.payload.artifactRef).data.toString(), corrected);
+  assert.doesNotThrow(() => lifecycle.beforeReady(ticket));
+  assert.match(manager.workStatus(store.getWorkItems(runId).find(row => row.artifactDispatch?.path === 'day2.md')).nextAction,
+    /Reuse the already assessed result/);
+});
+
+test('a rejected output refuses a workspace hash that is not its saved revision', async t => {
+  const { manager, root, backend, written, hash, input, item } = declaredOutputFixture(t);
+  const batch = await manager.delegateArtifacts(root, { input, outputs: [{ path: 'day1.md', objective: 'Draft day1.md' }] });
+  const [child] = backend.started;
+  manager.publish(child.childId, { final: true, result: { content: 'Blank placeholder' } });
+  await backend.complete(child.childId);
+  manager.acceptSections(root.id, { batchId: batch.batchId,
+    reviews: [{ section: 's1', accepted: false, reason: 'Placeholder only' }] });
+  assert.equal(item('day1.md').state, 'rejected');
+  const assess = (...reviews) => manager.acceptSections(root.id, { batchId: batch.batchId, reviews }).assessments;
+  const decide = extra => ({ section: 's1', accepted: true, reason: 'Reviewed', ...extra });
+
+  const mismatched = assess(decide({ workspaceSha256: '0'.repeat(64) }));
+  assert.equal(mismatched[0].error.code, 'ARTIFACT_REVISION_CHANGED');
+  assert.equal(item('day1.md').state, 'rejected');
+  const corrected = '## Day 1\n\nSaved revision.\n';
+  written.set('day1.md', corrected);
+  assert.equal(assess(decide({ workspaceSha256: hash(corrected) }))[0].state, 'succeeded');
+});
+
+test('a failed declared output is closed out only by approving the file the coordinator wrote', async t => {
+  const { manager, root, backend, store, lifecycle, ticket, written, hash, input, item } = declaredOutputFixture(t);
+  const batch = await manager.delegateArtifacts(root, { input, outputs: [{ path: 'day1.md', objective: 'Draft day1.md' }] });
+  const [child] = backend.started;
+  // The child ends without a final result, so the declared output has nothing to accept.
+  const residue = 'child placeholder';
+  written.set('day1.md', residue);
+  await backend.complete(child.childId, { stopReason: 'error', diagnostic: 'model limit', output: [] });
+  const settled = item('day1.md');
+  assert.deepEqual([settled.state, settled.failedWorkspaceArtifact?.sha256], ['failed', hash(residue)]);
+  assert.throws(() => lifecycle.beforeReady(ticket), /Resolve the listed child work.*"state":"failed"/);
+
+  const assess = (...reviews) => manager.acceptSections(root.id, { batchId: batch.batchId, reviews }).assessments;
+  const decide = extra => ({ section: 's1', accepted: true, reason: 'Wrote this output myself', ...extra });
+  // No saved revision: still refused, and the slot stays failed.
+  assert.equal(assess(decide())[0].error.code, 'APPROVAL_SHA_REQUIRED');
+  assert.equal(item('day1.md').state, 'failed');
+  // A hash the workspace does not have is refused.
+  assert.equal(assess(decide({ workspaceSha256: '0'.repeat(64) }))[0].error.code, 'ARTIFACT_REVISION_CHANGED');
+  // Approving the bytes the failed child left behind is refused; that is not a correction.
+  assert.equal(assess(decide({ workspaceSha256: hash(residue) }))[0].error.code, 'ARTIFACT_UNCHANGED');
+  assert.equal(item('day1.md').state, 'failed');
+
+  const saved = '## 目标\n\nWritten by the coordinator after the child failed.\n';
+  written.set('day1.md', saved);
+  const [takeover] = assess(decide({ workspaceSha256: hash(saved) }));
+  assert.equal(takeover.state, 'succeeded');
+  assert.equal(takeover.workspaceArtifact.sha256, hash(saved));
+  const event = store.getEvent(item('day1.md').verificationEventId);
+  assert.deepEqual([event.payload.takeover.previousState, event.payload.takeover.priorEventId,
+    event.payload.takeover.priorReason, event.payload.takeover.priorWorkspaceSha256,
+    event.payload.takeover.workspaceSha256],
+    ['failed', settled.resultEventId, 'model limit', hash(residue), hash(saved)]);
+  assert.deepEqual(event.parents, [settled.resultEventId]);
+  assert.deepEqual([event.payload.accepted, event.payload.actorId, event.payload.reason],
+    [true, root.id, 'Wrote this output myself']);
+  assert.equal(item('day1.md').state, 'succeeded');
+  assert.doesNotThrow(() => lifecycle.beforeReady(ticket));
+});
+
+test('a failed declared output records why the child produced nothing', async t => {
+  const { manager, root, backend, store, written, hash, input, item } = declaredOutputFixture(t);
+  const batch = await manager.delegateArtifacts(root, { input, outputs: [{ path: 'day1.md', objective: 'Draft day1.md' }] });
+  const [child] = backend.started;
+  // The child stops without publishing any final result.
+  await backend.complete(child.childId);
+  assert.equal(item('day1.md').state, 'failed');
+  const saved = '## 目标\n\nWritten by the coordinator.\n';
+  written.set('day1.md', saved);
+  const [takeover] = manager.acceptSections(root.id, { batchId: batch.batchId, reviews: [{ section: 's1',
+    accepted: true, reason: 'Wrote this output myself', workspaceSha256: hash(saved) }] }).assessments;
+  assert.equal(takeover.state, 'succeeded');
+  const event = store.getEvent(item('day1.md').verificationEventId);
+  assert.deepEqual([event.payload.takeover.previousState, event.payload.takeover.priorReason],
+    ['failed', 'missing_final_result']);
+});
+
+test('a rejection invalidated by new inputs still needs its retry before ready', async t => {
+  const { manager, root, backend, lifecycle, ticket, setNativeInput, input, item } = declaredOutputFixture(t);
+  const batch = await manager.delegateArtifacts(root, { input, outputs: [{ path: 'day1.md', objective: 'Draft day1.md' }] });
+  const [child] = backend.started;
+  manager.publish(child.childId, { final: true, result: { content: 'First draft' } });
+  await backend.complete(child.childId);
+  manager.acceptSections(root.id, { batchId: batch.batchId,
+    reviews: [{ section: 's1', accepted: false, reason: 'Wrong scope' }] });
+  // The rejection is final for this input, so it does not hold ready back.
+  assert.doesNotThrow(() => lifecycle.beforeReady(ticket));
+  const rejected = item('day1.md');
+  setNativeInput('A corrected task');
+  assert.equal(item('day1.md').staleInput, true);
+  // A rejection written off by changed inputs is not settled; the retry call is named.
+  assert.throws(() => lifecycle.beforeReady(ticket), error => {
+    assert.match(error.message, /Retry each listed work item/);
+    assert.ok(error.message.includes(JSON.stringify({ path: 'day1.md', retryOf: rejected.id })));
+    return true;
+  });
+});
+
 test('an interrupt prevents a managed child from staging its artifact afterward', async t => {
   const { manager, root, backend, store, input, outputs, written } = artifactFixture(t);
   await manager.delegateArtifacts(root, { input, outputs });

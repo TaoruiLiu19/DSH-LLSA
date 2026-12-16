@@ -30,11 +30,23 @@ dsh --profile llsa --host "127.0.0.1" --port "3095" --no-open
 
 要并行起草独立文件，先在工单声明输出路径，再通过 `collab_delegate_sections` 的 `outputs` 为每个子 Agent 分配一个不同的路径。子 Agent 在配置的并发上限内起草，宿主在批量验收后写入获准的草稿。通过 `collab_delegate` 派发的一般工作区写入默认串行。
 
-用 `collab_accept_sections` 验收暂存稿，再编辑工作区文件。如果已经修改了文件，先用 `artifact_read` 读取当前版本，再以 `accepted: true` 调用 `collab_accept_sections`，在 `workspaceSha256` 中填入当前文件哈希，并说明保留这次修改的理由。
+用 `collab_accept_sections` 验收暂存稿，再编辑工作区文件。如果已经修改了文件，先用 `artifact_read` 读取当前版本，再以 `accepted: true` 调用 `collab_accept_sections`，在 `workspaceSha256` 中填入当前文件哈希，并说明保留这次修改的理由。被拒绝的声明产物也可以这样收口：自己把文件改好后带新的 `workspaceSha256` 与理由重新验收；文件与拒绝时一样会被拒绝，那种情况应当重做而不是收口。子 Agent 失败、压根没提交结果的那一格同理——你先用 `artifact_write` 把文件写出来，再带 `workspaceSha256` 收口；只有哈希、没有文件改动是过不去的。
 
 多文件工单进行中，可以在本机任务页点「追加要求」，勾选这次要修改的文件。宿主会核对其余独立文件的验收记录和当前哈希，核对通过后为新版签发复用记录。全部留空时按整个工单重新核对。
 
 在桌面端的协作模式中，可以重新打开发起任务的对话，要求「查看本对话的工单」。协调者会列出本功能启用后从该对话提交的工单，再读取所选工单的正式回执。旧工单仍可按 ID 查询。对独立的文本文件，明确写出文件名和结构要求（例如章节标题和字数上限），子 Agent 可在批量交稿前根据检查提示就地修一次。
+
+## LeanLink 文本复核（DSH 端）
+
+DSH 端也有 LeanLink 风格的双分支文本复核，由本插件直接调用 DSH 的模型运行时，不依赖 Codex App Server。协调者工具是 `collab_review_preview`、`collab_review_confirm`、`collab_review_resume_preview`、`collab_review_status`；等价的本地 HTTP 入口是 `/collab/api/reviews/preview`、`/confirm`、`/resume/preview` 与 `/status?workspace=&run=`。
+
+- **先预览再付费**：`collab_review_preview` 不调用模型，返回 `solo` / `pair` 两条路线的 token 与费用估算、推荐路线、可复用分支和一张 ticket。`collab_review_confirm` 必须带 ticket 和等于预览 `plannedTurns` 的 `maxTurns`；过期、已用或复用的分支已变的 ticket 会被拒。相同输入已有回执时直接返回 `cached: true`。
+- **结构化、增量、直拷字段**：任务可选 `structured: true`（每条分支返回 `{answer, check, exceptions}`，宿主校验后作为候选送主审）、`incremental: true`（主审材料省略未变且已验收的分支原文）和 `directKeys: ["L","R"]`（pair + structured 时把已验收分支结果原样并入最终 JSON 对象）。主审拒绝后 `deliverable: false`，不会交付 `final`。
+- **复用与恢复**：未变分支按原文、共享规则、结构化选项和模型设置复用；主审拒绝后的同字节分支不会复用，`reuse: false` 可显式关闭缓存。`collab_review_resume_preview` 为不完整复核签发新 ticket，只列缺失的 reader 或主审：已完成且指纹一致的 reader 结果不重复调用，主审失败/无效 JSON 只补主审。模型失败和无效响应会留下 `review_call_failed` 事件；不自动重发已受理调用。
+- **材料压缩与过载闸门**：同月长 CSV 表会用可逆的年月省略编码，主审材料里的跨分支重复规则可逆去重；回执记录 `table` / `deduplication` 的 `savedBytes`。明确 429/503/529 或过载信号触发冷却窗口（默认 60 秒，并发降为 1），preview/status 的 `pressure` 字段显示 `state/limit/retryAfterMs`；超过等待上限时 confirm 返回 `REVIEW_BUSY`。额度用尽、登录失败和业务拒绝不触发该闸门。
+- **费用与配置**：估算使用 `DSH_LLSA_USAGE_PRICES`（或工单的用量费率表）中与当前模型匹配的费率；无匹配费率时明确标 `unpriced`，不编造金额。未显式设置复核模型时跟随 DSH 当前默认模型与推理档位；可用 `DSH_LLSA_REVIEW_PROVIDER`、`DSH_LLSA_REVIEW_MODEL`、`DSH_LLSA_REVIEW_REASONING_EFFORT`、`DSH_LLSA_REVIEW_MAX_OUTPUT_TOKENS`、`DSH_LLSA_REVIEW_MAX_RUN_TOKENS`（0 表示继承全局运行预算）覆盖。高推理档位写长正文建议把输出上限设为 16384。复核调用绑定到 DSH 协作会话并计入 `usage_calls`/运行预算；中途开始但无完成记录的调用会在恢复预览里标 `previousUsageUnknown`，显式传 `acceptUnknown: true` 才允许重试。
+
+这些工具只对根协调者开放，不下发给子 Agent。已用本地「三端 AI 教程制作」Day 1 草稿在隔离 DSH 实例上做过真实模型费用测试，记录见 `E:\DSH-LLSA\experiments\三端AI教程制作-费用测试-2026-12-16\README.md`；教程长文在 reasoning=high 时 4096 输出上限会出现空响应，需 16384。
 
 ## 调整上限
 
@@ -42,7 +54,7 @@ dsh --profile llsa --host "127.0.0.1" --port "3095" --no-open
 
 | 环境变量 | 默认 | 作用 |
 |---|---:|---|
-| `DSH_LLSA_MAX_OUTPUT_TOKENS` | 8192 | 单个子 Agent 的输出上限，同时是费用估算的预留值 |
+| `DSH_LLSA_MAX_OUTPUT_TOKENS` | 16384 | 单个子 Agent 的输出上限，同时是费用估算的预留值（高 reasoning 教程长文需要；仅上限，不强制输出） |
 | `DSH_LLSA_MAX_RUN_TOKENS` | 20000000 | 单个工单累计 token 上限 |
 | `DSH_LLSA_COORDINATOR_MAX_OUTPUT_TOKENS` | 16384 | 工单协调者的输出上限 |
 | `DSH_LLSA_WORKER_MAX_OUTPUT_TOKENS` | 8192 | 工作项会话的输出上限 |

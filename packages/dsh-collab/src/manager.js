@@ -320,6 +320,7 @@ export class CollaborationManager {
     const policy = this.toolPolicies.get(sessionId);
     if (policy && !policy.has(toolName)) return false;
     const binding = this.bindings.get(sessionId);
+    if (toolName.startsWith('collab_review_')) return Boolean(binding) && !binding.parentId;
     if (toolName === 'collab_delegate_task') {
       return !!binding && !binding.parentId && !!this.nativeInputs.current(binding.runId) &&
         !!this.backend && (this.allowPaidManagedChildren || this.backend.canStartFree?.() === true);
@@ -801,6 +802,19 @@ export class CollaborationManager {
           : 'Use the delivered result or collab_history with eventId. Call collab_accept once with the correct acceptance decision.' };
     }
     if (item.state === 'succeeded') return { ...report, assessmentEventId: item.verificationEventId, nextAction: 'Reuse the already assessed result. Do not delegate the same work again.' };
+    if ((item.state === 'rejected' || item.state === 'failed') && item.artifactDispatch?.path && this.isCurrentInput(item)) {
+      const { path, selector } = item.artifactDispatch;
+      const retry = { tool: 'collab_delegate_sections', input: this.nativeInputs.current(item.runId)?.handle,
+        outputs: [{ path, retryOf: item.id }] };
+      const batch = this.#sectionBatchFor(item);
+      const approve = batch && { batchId: batch.id, reviews: [{ section: selector, accepted: true,
+        reason: 'Wrote this output myself', workspaceSha256: '<sha256 of the saved revision>' }] };
+      return { ...report, ...(item.resultEventId ? { eventId: item.resultEventId } : {}),
+        ...(batch ? { batchId: batch.id } : {}), retry,
+        nextAction: `This declared output ${item.state === 'rejected' ? 'was rejected' : 'has no result because its child failed'}. Retry it with collab_delegate_sections(${JSON.stringify(retry)}).`
+          + (approve ? ` If you wrote the file yourself, close this slot out with collab_accept_sections(${JSON.stringify(approve)});` : '')
+          + ` a ${item.state} item does not block ready by itself.` };
+    }
     if (RETRYABLE.has(item.state)) return { ...report, ...(item.resultEventId ? { eventId: item.resultEventId } : {}),
       nextAction: 'Retry only with a changed approach and retryOf set to this workItemId.' };
     if (item.state === 'ready' && item.dependsOn?.length) {
@@ -875,7 +889,12 @@ export class CollaborationManager {
       const { selector } = findSection(retry.section);
       if (!selected.has(selector) || retryBySection.has(selector) || retryIds.has(retry.workItemId)) fail('INVALID_ARGUMENT', 'Each retry must match a distinct selected section and previous work item');
       const previous = this.#item(binding.runId, retry.workItemId);
-      if (previous.parentId !== parent.id || !previous.sectionDispatch) fail('FORBIDDEN', 'Retry only your own section work');
+      if (previous.parentId !== parent.id) fail('FORBIDDEN', 'Retry only your own work item');
+      if (!previous.sectionDispatch) {
+        fail(previous.artifactDispatch ? 'INVALID_SECTION' : 'FORBIDDEN', previous.artifactDispatch
+          ? `Retry a declared output with collab_delegate_sections({input, outputs:[{path: ${JSON.stringify(previous.artifactDispatch.path)}, retryOf: ${JSON.stringify(previous.id)}}]}), not with section retries.`
+          : 'Retry only your own section work');
+      }
       if (previous.inputVersion === current.version && previous.sectionDispatch.selector !== selector) fail('INVALID_SECTION', 'Retry the same section for an unchanged input');
       retryBySection.set(selector, previous);
       retryIds.add(previous.id);
@@ -984,13 +1003,13 @@ export class CollaborationManager {
       const priorDigest = liveFiles.find(file => file.path === request.path)?.sha256 ?? null;
       if (request.retryOf) {
         if (!peer || peer.id !== request.retryOf || peer.parentId !== parent.id || !RETRYABLE.has(peer.state)) {
-          fail('INVALID_ARTIFACT_RETRY', 'Retry only your failed, rejected or interrupted output at its original declared path');
+          fail('INVALID_ARTIFACT_RETRY', `Retry only your failed, rejected or interrupted output at its original declared path: collab_delegate_sections({input, outputs:[{path: ${JSON.stringify(request.path)}, retryOf: ${JSON.stringify(request.retryOf)}}]}), where retryOf is the previous work item for this path.`);
         }
         const previousBatch = this.#sectionBatchFor(peer);
         if (this.isCurrentInput(peer) && previousBatch && !this.store.getMessage(`${previousBatch.id}-results`)) {
           fail('INVALID_ARTIFACT_RETRY', 'Wait for the previous batch result before retrying a failed output.');
         }
-      } else if (peer) fail('DUPLICATE_ARTIFACT_OUTPUT', 'This output already has an owner. Retry its prior work item if it needs replacement.');
+      } else if (peer) fail('DUPLICATE_ARTIFACT_OUTPUT', `This output already has an owner (${peer.id}, ${peer.state}). Retry that work item if the output needs replacement: collab_delegate_sections({input, outputs:[{path: ${JSON.stringify(request.path)}, retryOf: ${JSON.stringify(peer.id)}}]}).`);
       return { ...request, artifactDispatch: { path: request.path, selector: `s${index + 1}`, priorSha256: priorDigest } };
     });
     const plans = drafts.map(({ artifactDispatch, inputRefs, objective, retryOf }) => this.#prepareDelegation(parent, {
@@ -1212,7 +1231,10 @@ export class CollaborationManager {
         fail('INVALID_ARGUMENT', 'workspaceSha256 requires approval of a declared output and its exact SHA-256');
       }
       const state = review.accepted ? 'succeeded' : 'rejected';
-      if (item.state !== 'submitted' && (!item.verificationEventId || item.state !== state || item.discarded)) {
+      // A rejected or failed declared output may be closed out by the coordinator who corrected the file.
+      const takeover = review.accepted === true && (item.state === 'rejected' || item.state === 'failed') &&
+        !item.discarded && Boolean(item.artifactDispatch);
+      if (item.state !== 'submitted' && !takeover && (!item.verificationEventId || item.state !== state || item.discarded)) {
         fail('INVALID_STATE', 'Each result must be submitted or already assessed with the same decision');
       }
     }
@@ -1609,7 +1631,11 @@ export class CollaborationManager {
     const batch = (item.sectionDispatch || item.artifactDispatch) && this.#sectionBatchFor(item);
     const missingFinal = result.stopReason === 'completed' && (isWholeTask(item) || batch || item.sectionLookup) && !final;
     const state = result.stopReason === 'completed' && !missingFinal ? 'submitted' : result.stopReason === 'aborted' ? 'cancelled' : 'failed';
-    const settled = this.store.saveWorkItem({ ...item, state, resultEventId: final?.id ?? event.id, settlementEventId: event.id });
+    // Keep what the failed output left in the workspace, so a later coordinator takeover can
+    // prove the approved file is a different revision.
+    const failedWorkspaceArtifact = state === 'failed' && item.artifactDispatch ? this.#workspaceRevision(item) : undefined;
+    const settled = this.store.saveWorkItem({ ...item, state, resultEventId: final?.id ?? event.id, settlementEventId: event.id,
+      ...(failedWorkspaceArtifact !== undefined ? { failedWorkspaceArtifact } : {}) });
     const publicResult = final?.payload.result ?? { execution_status: missingFinal ? 'missing_final_result' : result.stopReason, outcome: 'inconclusive', summary: item.computation ? 'No host-validated final result was submitted.' : output.filter(x => x.type === 'text').map(x => x.text).join('\n').slice(0, 1200), raw_ref: raw.id, note: 'No structured final result; full output archived.' };
     if (!this.closing && this.backend?.getAgent?.(binding.parentId)) {
       try {
@@ -1622,6 +1648,42 @@ export class CollaborationManager {
       catch (e) { this.lastError = e.message; }
     }
     if (reschedule) await this.schedule(binding.runId);
+  }
+  /** The workspace revision of one declared output, or undefined when the host cannot report it. */
+  #workspaceRevision(item) {
+    const path = item.artifactDispatch?.path;
+    const run = item.runId && this.store.getRun(item.runId);
+    if (!path || !run?.ticketId || typeof this.bridge?.localArtifactEvidence !== 'function') return undefined;
+    try {
+      if (!this.bridge.localArtifactWorkspace?.(run.ticketId)?.files?.includes(path)) return undefined;
+      const file = this.bridge.localArtifactEvidence(run.ticketId)?.files?.find(entry => entry?.path === path);
+      return file ? { path, sha256: file.sha256, bytes: file.bytes } : null;
+    } catch { return undefined; }
+  }
+  /** The revision this output left behind when it was rejected or when its child failed; null = absent. */
+  #priorWorkspaceSha256(item) {
+    if (item.state === 'failed' && 'failedWorkspaceArtifact' in item) {
+      return item.failedWorkspaceArtifact?.sha256 ?? null;
+    }
+    const rejection = item.state === 'rejected' && item.verificationEventId && this.store.getEvent(item.verificationEventId);
+    if (!rejection || !('rejectedWorkspaceArtifact' in (rejection.payload ?? {}))) return undefined;
+    return rejection.payload.rejectedWorkspaceArtifact?.sha256 ?? null;
+  }
+  /** Archive the exact workspace revision the coordinator saved, without writing to the workspace. */
+  #archiveSavedRevision(item, parentId, workspaceSha256) {
+    const run = this.store.getRun(item.runId);
+    const { path } = item.artifactDispatch;
+    if (typeof this.bridge?.readDelegatedArtifactRevision !== 'function') {
+      fail('UNAVAILABLE', 'This host cannot verify a saved output revision. Use a compatible bundle or retry the path.');
+    }
+    const scope = { ticketId: run.ticketId, assignmentId: run.assignmentId, workerSessionId: parentId, inputVersion: item.inputVersion, path };
+    const { content, ...workspaceArtifact } = this.bridge.readDelegatedArtifactRevision({ ...scope, expectedSha256: workspaceSha256 });
+    const saved = this.store.putArtifact(content, { mediaType: 'text/plain; charset=utf-8' });
+    if (workspaceArtifact.path !== path || workspaceArtifact.sha256 !== workspaceSha256 ||
+        saved.id !== `sha256:${workspaceSha256}` || saved.bytes !== workspaceArtifact.bytes) {
+      fail('VALIDATION_REQUIRED', 'Archived revision does not match the approved workspace bytes');
+    }
+    return { workspaceArtifact, artifactRef: saved.id };
   }
   #commitArtifact(item, parentId, workspaceSha256) {
     const run = this.store.getRun(item.runId);
@@ -1641,19 +1703,10 @@ export class CollaborationManager {
     if (data.length !== draft.bytes || createHash('sha256').update(data).digest('hex') !== draft.sha256) {
       fail('VALIDATION_REQUIRED', 'Staged output bytes no longer match the recorded digest');
     }
-    const scope = { ticketId: run.ticketId, assignmentId: run.assignmentId, workerSessionId: parentId, inputVersion: item.inputVersion, path };
     if (workspaceSha256 !== undefined) {
-      if (typeof this.bridge.readDelegatedArtifactRevision !== 'function') {
-        fail('UNAVAILABLE', 'This host cannot verify a saved output revision. Use a compatible bundle or reject and retry the path.');
-      }
-      const { content, ...workspaceArtifact } = this.bridge.readDelegatedArtifactRevision({ ...scope, expectedSha256: workspaceSha256 });
-      const saved = this.store.putArtifact(content, { mediaType: 'text/plain; charset=utf-8' });
-      if (workspaceArtifact.path !== path || workspaceArtifact.sha256 !== workspaceSha256 ||
-          saved.id !== `sha256:${workspaceSha256}` || saved.bytes !== workspaceArtifact.bytes) {
-        fail('VALIDATION_REQUIRED', 'Archived revision does not match the approved workspace bytes');
-      }
-      return { workspaceArtifact, artifactRef: saved.id, stagedArtifactRef: draft.artifactRef };
+      return { ...this.#archiveSavedRevision(item, parentId, workspaceSha256), stagedArtifactRef: draft.artifactRef };
     }
+    const scope = { ticketId: run.ticketId, assignmentId: run.assignmentId, workerSessionId: parentId, inputVersion: item.inputVersion, path };
     const receipt = this.bridge.writeDelegatedArtifact({ ...scope, content: evidenceDecoder.decode(data), expectedSha256: draft.sha256, priorSha256 });
     if (receipt?.path !== path || receipt.bytes !== draft.bytes || receipt.sha256 !== draft.sha256) {
       fail('VALIDATION_REQUIRED', 'Workspace receipt does not match the staged output');
@@ -1699,7 +1752,33 @@ export class CollaborationManager {
         nextAction: 'Do not use this review as evidence. If all remaining required work is accepted, report your checked final result.' };
     }
     if (item.state !== 'submitted') {
-      fail('INVALID_STATE', 'Work item ' + item.id + ' is ' + item.state + '. ' + this.workStatus(item).nextAction);
+      if (!(accepted && (item.state === 'rejected' || item.state === 'failed') && item.artifactDispatch)) {
+        fail('INVALID_STATE', 'Work item ' + item.id + ' is ' + item.state + '. ' + this.workStatus(item).nextAction);
+      }
+      if (workspaceSha256 === undefined) {
+        fail('APPROVAL_SHA_REQUIRED', `Work item ${item.id} is ${item.state}. Retry its declared path with collab_delegate_sections({input, outputs:[{path: ${JSON.stringify(item.artifactDispatch.path)}, retryOf: ${JSON.stringify(item.id)}}]}), or approve the revision you saved yourself with workspaceSha256 and a reason.`);
+      }
+    }
+    // A rejected or failed declared output refuses plain approval: it has no staged bytes to apply.
+    // The coordinator may close it out only by approving a revision they saved in the workspace.
+    const reopening = accepted && (item.state === 'rejected' || item.state === 'failed') && Boolean(item.artifactDispatch);
+    const priorWorkspaceSha256 = reopening ? this.#priorWorkspaceSha256(item) : undefined;
+    const settlement = item.state === 'failed' ? (this.store.getEvent(item.resultEventId)?.payload ?? {}) : null;
+    const takeover = reopening ? {
+      previousState: item.state,
+      priorEventId: item.state === 'rejected' ? (item.verificationEventId ?? null) : (item.resultEventId ?? null),
+      priorReason: item.state === 'rejected'
+        ? ((item.verificationEventId && this.store.getEvent(item.verificationEventId)?.payload?.reason) || null)
+        : (settlement.diagnostic || (settlement.finalEventId ? null : 'missing_final_result') || settlement.stopReason || null),
+      priorWorkspaceSha256,
+    } : null;
+    if (takeover) {
+      const unchanged = priorWorkspaceSha256 !== undefined
+        ? priorWorkspaceSha256 === workspaceSha256
+        : item.state === 'rejected' && this.store.getEvent(item.resultEventId)?.payload?.result?.sha256 === workspaceSha256;
+      if (unchanged) {
+        fail('ARTIFACT_UNCHANGED', `The workspace file is unchanged since this output was ${item.state}. Correct the file first, or retry its path with collab_delegate_sections and retryOf.`);
+      }
     }
     const verification = accepted && (item.computation || item.sectionLookup) ? this.#validatedFinal(item) : null;
     if (accepted && item.csvWorkflow) {
@@ -1720,10 +1799,17 @@ export class CollaborationManager {
         for (const output of outputs) this.readArtifact(item.runId, output.outputArtifactRef);
       }
     }
-    const artifact = accepted && item.artifactDispatch ? this.#commitArtifact(item, parentId, workspaceSha256) : null;
+    // A submitted output applies its staged bytes; a reopened one only ever archives the saved revision.
+    const artifact = !accepted || !item.artifactDispatch ? null
+      : reopening ? this.#archiveSavedRevision(item, parentId, workspaceSha256)
+      : this.#commitArtifact(item, parentId, workspaceSha256);
     const workspaceArtifact = artifact?.workspaceArtifact;
+    // Record the revision that was turned down so a later takeover can prove the file changed.
+    const rejectionRevision = !accepted && item.artifactDispatch ? this.#workspaceRevision(item) : undefined;
     const assessment = { accepted, reason, evidenceRefs, resultEventId: item.resultEventId,
-      provenance: 'coordinator_assessment', ...(verification ? { verification } : {}) };
+      provenance: 'coordinator_assessment', ...(verification ? { verification } : {}),
+      ...(rejectionRevision !== undefined ? { rejectedWorkspaceArtifact: rejectionRevision } : {}),
+      ...(takeover ? { takeover: { ...takeover, workspaceSha256 } } : {}) };
     const event = artifact
       ? this.store.commitArtifactAssessment(item, { ...assessment, actorId: parentId, ...artifact })
       : this.#event(b, workItemId, 'result_assessment', assessment, [item.resultEventId]);

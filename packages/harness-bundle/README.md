@@ -32,9 +32,21 @@ In desktop collaboration mode, reopen the conversation where you submitted a wor
 
 For independent files, declare the output paths on the work order and use `collab_delegate_sections` with `outputs`, assigning one distinct path per child. The children draft in parallel up to the configured limit. The host writes the approved drafts when the batch is accepted. General workspace writers assigned through `collab_delegate` run one at a time by default.
 
-Approve the staged batch with `collab_accept_sections` before editing the saved files. If you have already revised a file, read it with `artifact_read` and use `collab_accept_sections` with `accepted: true`, the current file hash as `workspaceSha256`, and a reason for keeping the revision.
+Approve the staged batch with `collab_accept_sections` before editing the saved files. If you have already revised a file, read it with `artifact_read` and use `collab_accept_sections` with `accepted: true`, the current file hash as `workspaceSha256`, and a reason for keeping the revision. A rejected declared output can be closed out the same way: correct the file yourself and approve its new `workspaceSha256` with a reason. An unchanged file is refused, because that rejection still needs a rework. The same applies to a child that failed without submitting: write the file with `artifact_write`, then close the slot out with `workspaceSha256`. A hash alone, without a changed file, is refused.
 
 For an active multi-file order, choose **Append requirements** on the local task page and select only the files to revise. The host can carry forward previously approved independent drafts whose recorded bytes still match, with a receipt linked to the new input version. Leaving the file list unchecked applies the follow-up to the whole order.
+
+## LeanLink text review (DSH side)
+
+The DSH side now includes a LeanLink-style two-branch text review workflow that calls DSH's own model runtime, not the Codex App Server. Root coordinators get `collab_review_preview`, `collab_review_confirm`, `collab_review_resume_preview` and `collab_review_status`; equivalent local HTTP endpoints are `/collab/api/reviews/preview`, `/confirm`, `/resume/preview` and `/status?workspace=&run=`.
+
+- **Preview before paying**: `collab_review_preview` never calls a model. It returns token and cost estimates for the `solo` and `pair` routes, a recommendation, reusable branches and a ticket. `collab_review_confirm` requires that ticket and `maxTurns` equal to the previewed `plannedTurns`. Expired, consumed or stale-reuse tickets are refused. A matching reviewed input returns `cached: true` without another model call.
+- **Structured, incremental and direct fields**: tasks accept `structured: true` (each branch returns validated `{answer, check, exceptions}` evidence), `incremental: true` (the main reviewer omits unchanged approved branch sources when that is smaller) and `directKeys: ["L","R"]` (pair + structured; approved reader fields are copied verbatim into the final JSON object). Any rejected branch makes `deliverable: false` and no `final` is delivered.
+- **Reuse and recovery**: branches are fingerprinted by source, shared rules, structured mode and model settings. Only the latest accepted decision is reusable; a later rejection of the same bytes blocks reuse, and `reuse: false` disables the cache. `collab_review_resume_preview` issues a fresh ticket that lists only missing readers or the missing main review. Completed readers with matching fingerprints are not repeated; failed or invalid main reviews only rerun the main reviewer. `review_call_failed` events retain diagnostic status; admitted calls are never resent automatically.
+- **Material compression and pressure gate**: long same-month CSV tables in a branch are encoded with a reversible year/month shorthand, and repeated cross-branch rules in the main material are removed reversibly. Receipts record `table` and `deduplication` `savedBytes`. Explicit 429/503/529 or overload signals start a cooldown window (60 s by default, concurrency reduced to one); preview/status expose `pressure.state/limit/retryAfterMs`, and confirm waits until the gate opens or returns `REVIEW_BUSY` beyond its wait limit. Quota exhaustion, login failures and business rejections do not trip this gate.
+- **Cost and configuration**: estimates use the matching rate for the current model from `DSH_LLSA_USAGE_PRICES` (or the work-order usage price table); without a matching price the result is explicitly `unpriced`. When no review model is configured explicitly it follows the current DSH default model and reasoning effort; override with `DSH_LLSA_REVIEW_PROVIDER`, `DSH_LLSA_REVIEW_MODEL`, `DSH_LLSA_REVIEW_REASONING_EFFORT`, `DSH_LLSA_REVIEW_MAX_OUTPUT_TOKENS` and `DSH_LLSA_REVIEW_MAX_RUN_TOKENS` (0 inherits the global run budget). For long tutorial text at high reasoning, use an output cap of 16384. Review calls bind to a DSH collaboration session, enter `usage_calls`/the run budget, and any started call without a recorded completion is reported as `previousUsageUnknown`; retrying it requires explicit `acceptUnknown: true`.
+
+These tools are available to root coordinators only, not managed children. A real-model fee test on the local three-arm AI tutorial Day 1 drafts is recorded in `E:\DSH-LLSA\experiments\三端AI教程制作-费用测试-2026-12-16\README.md`; a 4096 output cap produced an empty response at high reasoning, so long tutorial text needs 16384.
 
 ## Tuning the limits
 
@@ -42,7 +54,7 @@ All four limits can be overridden with environment variables; restart after chan
 
 | Variable | Default | Effect |
 |---|---:|---|
-| `DSH_LLSA_MAX_OUTPUT_TOKENS` | 8192 | Output cap per delegated child, and the reservation used for cost estimates |
+| `DSH_LLSA_MAX_OUTPUT_TOKENS` | 16384 | Output cap per delegated child and the cost-estimate reservation (needed for long tutorial output at high reasoning; it is a cap, not a target) |
 | `DSH_LLSA_MAX_RUN_TOKENS` | 20000000 | Cumulative token cap for one work order |
 | `DSH_LLSA_COORDINATOR_MAX_OUTPUT_TOKENS` | 16384 | Output cap for the work-order coordinator |
 | `DSH_LLSA_WORKER_MAX_OUTPUT_TOKENS` | 8192 | Output cap for a work-item session |

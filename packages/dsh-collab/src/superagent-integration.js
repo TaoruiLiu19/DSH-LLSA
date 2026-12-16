@@ -82,7 +82,10 @@ export function connectSuperagent(manager, bridge) {
   }, beforeReady(ticket){
     const row=bridge.snapshot(ticket.id).tickets[0];if(!row)throw new Error('Unknown Superagent ticket');
     const binding=bindWorker(ticket,row.workerSessionId),items=store.getWorkItems(binding.runId);
-    const unresolved=items.filter(item=>item.state!=='succeeded'&&!item.discarded);
+    // A rejected result is a recorded decision, not outstanding work; local-workspace.js already
+    // treats it as settled. A rejection invalidated by changed inputs still needs its retry below.
+    const unresolved=items.filter(item=>!item.discarded&&item.state!=='succeeded'&&
+      !(item.state==='rejected'&&manager.isCurrentInput(item)));
     const stale = unresolved.filter(item => !manager.isCurrentInput(item));
     if (stale.length) {
       const input = manager.nativeInputs.current(binding.runId)?.handle;
@@ -96,9 +99,12 @@ export function connectSuperagent(manager, bridge) {
       throw new Error(`Inputs changed. Retry each listed work item with the indicated tool, recorded retryOf or workItemId, and current objectives and evidence. For a section retry choose its current section and bind the recorded workItemId. Review the new results before reporting ready. ${JSON.stringify(retries)}`);
     }
     if (unresolved.length) {
+      const input = manager.nativeInputs.current(binding.runId)?.handle;
       const pending = unresolved.map(item => {
         const { workItemId, state, eventId, blockedBy, nextAction } = manager.workStatus(item, items);
-        return { workItemId, state, eventId, blockedBy, nextAction };
+        // Name the exact replacement call instead of leaving the coordinator to guess its shape.
+        return { workItemId, state, eventId, blockedBy, nextAction, ...(item.artifactDispatch?.path ? {
+          retry: { tool: 'collab_delegate_sections', input, outputs: [{ path: item.artifactDispatch.path, retryOf: item.id }] } } : {}) };
       });
       throw new Error('Resolve the listed child work before reporting ready: ' + JSON.stringify(pending));
     }

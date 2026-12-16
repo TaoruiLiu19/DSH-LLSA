@@ -1,6 +1,6 @@
 # Contract fixtures
 
-`hud-v1.schema.json`, `tool-aliases-v1.json` … `tool-aliases-v6.json` and `fixtures/`
+`hud-v1.schema.json`, `tool-aliases-v1.json` … `tool-aliases-v7.json` and `fixtures/`
 describe the read-only HUD snapshot this repository **produces**.
 
 The contract is owned by [dsh-hud](https://github.com/TaoruiLiu19/dsh-hud), the
@@ -11,6 +11,11 @@ copy that drifted quietly.
 
 Frozen at dsh-hud `0.5.0` (2026-12-03, split from this repository).
 `hud-v1.schema.json` SHA-256: `3E6C3BA501746B600EF502EA624A3C8549FE88142525AD76238B9DA6933A2E68`.
+
+`tool-aliases-v7.json` is the DSH producer's additive alias table for the four
+`collab_review_*` tools. It keeps every earlier alias unchanged. The consuming
+dsh-hud release needs the matching v7 table before it can render these tools
+with their native names.
 
 ## What is checked here
 

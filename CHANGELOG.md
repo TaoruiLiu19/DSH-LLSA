@@ -1,3 +1,32 @@
+## 未发布 — DSH 端补齐 LeanLink 文本复核：预估选路、结构化/增量、分支复用与恢复票据
+
+- **先预估、再确认，不用先付模型费**：新增 `collab_review_preview`（HTTP `POST /collab/api/reviews/preview`），离线给出 solo 与 pair 两条路线的 token/费用估算、推荐路线、可复用分支、预计调用次数与有效期内的 ticket；`collab_review_confirm`（`POST /collab/api/reviews/confirm`）消费 ticket 才调用模型。`maxTurns` 必须等于预览的 `plannedTurns`，过期、已消费或被改动复用的 ticket 直接拒绝；相同输入已有回执时返回 `cached: true`，不再次调用。费用按 `DSH_LLSA_USAGE_PRICES`/工单费率表的匹配费率估算，无匹配费率时明确为 `unpriced`，不伪造金额。模型默认 `deepseek-official/deepseek-flash`、`off`，可用 `DSH_LLSA_REVIEW_PROVIDER` / `DSH_LLSA_REVIEW_MODEL` / `DSH_LLSA_REVIEW_REASONING_EFFORT` / `DSH_LLSA_REVIEW_MAX_OUTPUT_TOKENS` 覆盖。
+- **双分支复核与结构化分审**：`pair` 路线独立调用两条 reader（可并行，可 `serial: true`），主审逐分支给出 `accepted`/`rejected`、理由和拒绝时的原文引用；拒绝后 `deliverable: false` 且不交付 `final`。`structured: true` 要求每条分支返回 `{answer, check, exceptions}` 并由宿主校验、按候选协议送给主审；`directKeys: ["L","R"]` 只在 pair + structured 下生效，把已验收的分支结果原样并入最终 JSON 对象，失败时不降级伪造。
+- **增量主审与未变分支复用**：分支按原文、共享规则、结构化选项、模型/推理强度/输出上限做指纹。新修订只派发变更的分支；`incremental: true` 且已验收分支未变时，主审材料省略可复用的分支原文并记录 `aggregation.mode/omitted/fullBytes/sentBytes`。复用只认最新决定为 `accepted` 的分支：主审拒绝后的同字节分支不会被静默复用；`reuse: false` 可显式禁用缓存复用。每次确认的回执保存本次 `calls` 的用量与费用、以及复用来源。
+- **恢复补审只补缺的步骤**：新增 `collab_review_resume_preview`（`POST /collab/api/reviews/resume/preview`）与 `collab_review_status`（`GET /collab/api/reviews/status?workspace=&run=`）。每条模型调用先记 `review_call_started`，成功记 `review_call_completed`，失败/无效响应记 `review_call_failed`；已完成 reader 结果在原文指纹一致时可复用，reader 失败只补缺失 reader+主审，主审失败或返回无效 JSON 只补主审。每张 ticket 只能用一次，恢复必须重新预览，不自动重发已受理的调用。
+- **表格/重复材料按字节可逆压缩**：reader 的来源与主审的双分支材料对末尾同月长 CSV 使用 lossless 年月省略编码，主审材料对跨分支重复规则做可逆去重；回执记录 `table` 与 `deduplication` 的 `savedBytes`。原始输入、原文引用与回执不会被改写。
+- **过载降并发**：明确 429/503/529、限流或过载信号触发 ReviewPressure 冷却窗口（默认 60 秒，期间并发上限降为 1）；preview/status 返回 `pressure.state/limit/retryAfterMs`，confirm 在冷却期内等待，超过等待上限返回 `REVIEW_BUSY`。额度用尽、登录失败和业务拒绝不触发该闸门，且它不与工单的 token/金额预算混为一谈。
+- **工具与权限**：四个复核工具只提供给根协调者，不下发给托管子 Agent；也可通过 `/collab/api/reviews/*` 的本地 HTTP 入口调用（仍要求同源 POST 与 Harness 认证）。这是 DSH 自己的实现：模型调用走 DSH `ctx.llm.stream`，回执写入协作事件库，不使用 Codex App Server/MCP。
+- **验证**：新增 `review-workspace.test.js` 覆盖离线预览与路由估价、ticket 过期/复用/次数限制、结构化直拷字段、增量主审、单分支复用、拒绝分支不重用、reader 失败/主审失败恢复、缺省价格显式 unpriced、CSV 压缩与去重可逆性、压力闸门与工具可见性；HTTP 路由测试覆盖 preview/confirm/resume/status。当前只做离线工程测试并重建 `dist`，尚未做真实模型费用实测；该实测按约定留到最后。
+- **账务、默认模型与崩溃安全补课**：复核调用现在绑定 `review-session-<runId>` 到 `CollaborationManager` 并设置该 run 的 token/输出上限，因此进入 `usage_calls`/requests 和金额/Token 预算；未显式配置复核模型时读取 DSH `agentDefaultModel.currentSelection()`，随宿主默认模型与推理档位。新增 `reviewMaxRunTokens`/`DSH_LLSA_REVIEW_MAX_RUN_TOKENS`。模型流在 `review_call_started` 后异常退出且没有完成/失败记录时，preview/status 标 `previousUsageUnknown` 与 `unknownSteps`；confirm 默认拒绝（`UNKNOWN_USAGE_UNCONFIRMED`），必须显式 `acceptUnknown:true` 才记 `review_call_abandoned` 并重试。自动路由改为在价格可用时按估算费用、否则按估算总 token 比较，不再让调用次数压倒输出成本。新增对应离线测试。
+- **真实费用测试（本地三端 AI 教程制作 Day 1）**：隔离 DSH 实例 + 重建 bundle，`deepseek-official/deepseek-flash` reasoning `high`，以 `experiments/实验一/day1.md`、`experiments/实验三/day1.md` 为左右来源。`day1-full-2`：auto→solo 1 次调用可交付，188 uncached + 1920 cache read + 11157 output，约 ¥0.050585（按本机 dsh-usage-plugin 空闲价）；显式 pair 3 次均 rejected，约 ¥0.073646。`day1-gen-1`：auto→solo 1 次可交付，约 ¥0.037664；pair 3 次 rejected，约 ¥0.029069（实际输出比估算少很多，费用反而低于 solo）。此前 4096 输出上限在 high 推理下出现 `EMPTY_MODEL_RESPONSE`；改为 16384 后成功。详细结果与发现的估算偏差见 `E:\DSH-LLSA\experiments\三端AI教程制作-费用测试-2026-12-16\README.md`。
+- **默认输出上限按实测调到 16384**：高 reasoning 档位做教程长文时 4096 只产出 reasoning、没有可见正文，调用照常计费却没有可交付内容。`maxOutputTokens`、`reviewMaxOutputTokens` 以及 harness bundle / launcher 的默认值统一提高到 16384（`DSH_LLSA_MAX_OUTPUT_TOKENS` / `DSH_LLSA_REVIEW_MAX_OUTPUT_TOKENS` 可覆盖），它只是上限、不强制写满；`review_call_failed` 也保留 provider 上报的 usage 与 finish，失败调用不再漏记费用。验证：review 测试 15 条、与 HTTP 合计 30 条通过。
+- **自动路由冷启动默认选 solo**：真实教程测试里 pair 冷启动 3 次调用、两轮都被主审拒收，且输出预测误差大；因此无已验收可复用分支时 `auto` 只推荐一次调用的 solo，有已验收可复用分支或已有完整缓存回执时才允许按估算成本推荐 pair。显式传 `mode: "pair"` 仍可冷启动双审。
+
+
+## 未发布 — 打回过的子任务可以收口，不再锁死工单
+
+- 协调者打回一个产出后，work item 永久停在 `rejected`，而就绪闸门把「不是 `succeeded`」一律当成未解决，于是只要拒绝过一次，`ready` 就永远提交不了。补救文案提示的 `retryOf` 又与声明产物的实际派工形状对不上：`collab_delegate` 要求 `sectionDispatch`、`outputs` 少了 `retryOf` 就回「already has an owner」，三条错误互相指向，协调者只能报 `blocked`（工单 `b44bf0882562ee6aff9c25268b0ffb2c`）。
+- `collab_accept_sections` 现在可以直接收口一个 `rejected` 的声明产物：带上协调者自己修好后的 `workspaceSha256` 与 `reason`，该 item 置为 `succeeded`，事件里保留原拒绝原因、拒绝时的文件 revision、新 hash 与 actor。hash 与当前文件不一致会被拒；文件与拒绝时一模一样也会被拒——那说明没有修正，应当重做。`cancelled` 仍不可由协调者批准。
+- 同一条通道也覆盖 `failed`：子 Agent 没提交结果时该槽位没有可验收的产出，但协调者常常自己把文件写了。落盘失败时会记下当时的文件 revision（`failedWorkspaceArtifact`），协调者补写后可带 `workspaceSha256` 收口，事件记 `previousState=failed`、失败原因（`missing_final_result` 或诊断原文）、失败时 revision 与新 hash；提交失败时留下的同一份字节、或工作区里没有的 hash，都会被拒。没有 hash 的批准在 `failed` / `rejected` 上一律不成立（`APPROVAL_SHA_REQUIRED`）。
+- 就绪闸门与 `local-workspace.js` 对齐：当前输入下已拒绝的 item 不再计入未解决；被输入变更作废的 `rejected` 仍然要按 `retryOf` 重做。声明产物的存在性校验没有放开，ready 仍要经过宿主的 `artifact_check` / `submit_for_review`。
+- 三处误导性文案（section retry 收到声明产物、artifact retry 形状不对、输出已有 owner）现在都直接给出可照抄的 `collab_delegate_sections({input, outputs:[{path, retryOf}]})`；`workStatus` 对 rejected / failed 产物同时给出「重做」与「收口」两条路，worker 提示词与组合包 README（中英）也补上这条收口通道。
+- 验证：两个包 typecheck 通过；协作包测试 234 条全通过（本次在 danger-full-access 下运行，`task-reuse-csv` 的 junction 用例也过了；沙箱模式下那条仍会失败），新增 5 条用例覆盖「拒绝后 ready 不再阻塞」「被输入变更作废的拒绝仍要重做」「rejected / failed 无 hash 失败」「hash 未变失败」「hash 不符失败」「failed 失败原因留痕」「收口成功且父子事件齐全」；superagent 包测试 199 条全通过（同一环境说明，junction 断言在沙箱模式下会失败）。`node scripts/build-local.mjs` 重新构建通过。
+- 真机验收（desktop profile：重新打包 → 组合包 remove→install，安装后的 `lib/collab.js` 与 tgz 内文件 sha256 一致）三轮：
+  - 工单 `d10f66d243b6b99401b36e6e54469f2f`（8 文件，真实打回）：day7 首轮只交「目标/要点」草稿，`accepted:false` 打回；协调者 `artifact_write` 补写后以 `workspaceSha256` 收口（`takeover.previousState=rejected`，拒绝事件作为父事件），8 项 `succeeded`，`ended/completed`，`deliveryStatus: sent`，19 次调用、零重试。
+  - 工单 `d95fd04066e2d62d938fb163d462cc35`（8 文件，子 Agent 未提交）：day7 子 Agent `stop=completed final=no` → `failed`；协调者补写后收口（`takeover.previousState=failed`），8 项 `succeeded`，`ended/completed`，`deliveryStatus: sent`。这一轮跑在失败原因字段修正前的构建上，`priorReason` 记的是 `completed`。
+  - 工单 `d78055f02b5982b6793964817cf9f630`（1 文件，换新构建复验字段）：`takeover.priorReason=missing_final_result`，`priorWorkspaceSha256=null`，`workspaceSha256=7ac3cced…`，`ended/completed`，`deliveryStatus: sent`。
+- 仍待观察：work item 是 `cancelled`（被中断）时还没有收口路径，只有 `retryOf` 重派；本单不改，避免把「中断」也当成可批准的产出。
 ## 未发布 — 普通会话保留原生 subagent 工具
 
 - 实验二在本 profile 里跑不成原生臂：普通会话被绑定到 `run-<sessionId>`，`canUseTool` 对每一次 `subagent` / `send_message` 都回 `Use collab_delegate/collab_send so results are recorded and compacted.`。工单 `faa8a4da` 里 7 次原生 `subagent` 全部这样失败，于是那一臂悄悄退化成第二次协作跑（`collab_delegate` ×8、`collab_accept` ×7），4 分 23 秒这个数不可比。
@@ -184,4 +213,3 @@
 
 - 提供本机任务提交、状态查看与结果查询。
 - 发布物与源码安装流程尚未统一。升级到 0.4.1 时请使用对应版本的完整源码或构建包，避免混用旧依赖与旧启动脚本。
-

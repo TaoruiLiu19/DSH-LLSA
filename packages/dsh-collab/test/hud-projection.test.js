@@ -17,12 +17,13 @@ test('label boundary fixtures: Unicode length, sanitization, fallback and title 
 });
 
 test('alias file covers producer inventory in both directions, with native IDs unchanged',()=>{
-  const table=read('tool-aliases-v6.json'),ids=emittedToolIds();
+  const table=read('tool-aliases-v7.json'),ids=emittedToolIds();
   const introduced = new Map([['collab_csv_workflow', 2], ['collab_consult_web', 3],
     ['collab_delegate_sections', 4], ['collab_accept_sections', 5], ['artifact_list', 6], ['artifact_read', 6],
-    ['artifact_write', 6], ['artifact_check', 6]]);
-  assert.equal(table.version,6);
-  for (const version of [1, 2, 3, 4, 5]) {
+    ['artifact_write', 6], ['artifact_check', 6], ['collab_review_preview', 7], ['collab_review_confirm', 7],
+    ['collab_review_resume_preview', 7], ['collab_review_status', 7]]);
+  assert.equal(table.version,7);
+  for (const version of [1, 2, 3, 4, 5, 6]) {
     for (const [id, alias] of Object.entries(read(`tool-aliases-v${version}.json`).aliases)) assert.equal(table.aliases[id], alias);
   }
   assert.deepEqual(Object.keys(table.aliases).sort(),ids);

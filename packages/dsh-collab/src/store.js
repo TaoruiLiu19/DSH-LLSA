@@ -398,12 +398,18 @@ export class CollaborationStore {
   commitArtifactAssessment(item, payload) {
     return this.#tx(() => {
       const current = this.getWorkItems(item.runId).find(row => row.id === item.id);
-      if (current?.attemptId !== item.attemptId || current.state !== 'submitted' ||
+      // A rejected or failed output keeps no staged bytes; the coordinator may still close it
+      // out by approving the revision they saved themselves (recorded as `takeover`).
+      const takeover = payload?.takeover;
+      const openable = ['rejected', 'failed'];
+      const prior = takeover && openable.includes(takeover.previousState) ? takeover.previousState : 'submitted';
+      if (current?.attemptId !== item.attemptId || current.state !== prior ||
           current.staleInput || current.resultEventId !== item.resultEventId) {
         fail('STALE_RESULT', 'The staged output changed before its acceptance could be recorded');
       }
       const event = this.#append({ runId: item.runId, stepId: item.id, attemptId: item.attemptId,
-        kind: 'result_assessment', parents: [item.resultEventId], payload });
+        kind: 'result_assessment', parents: [item.resultEventId,
+          ...(prior === 'rejected' && takeover?.priorEventId ? [takeover.priorEventId] : [])], payload });
       this.saveWorkItem({ ...item, state: 'succeeded', verificationEventId: event.id });
       return event;
     });
