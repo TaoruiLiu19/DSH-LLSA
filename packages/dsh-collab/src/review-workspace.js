@@ -320,22 +320,29 @@ export class ReviewWorkspace {
     return { fingerprint, reusable: false };
   }
 
-  #priceFor() {
+  #priceFor(at = this.now()) {
     if (!this.prices) return undefined;
-    if (typeof this.prices.get === 'function') return this.prices.get(JSON.stringify([this.profile.provider, this.profile.model]));
-    return this.prices[JSON.stringify([this.profile.provider, this.profile.model])];
+    const key = JSON.stringify([this.profile.provider, this.profile.model]);
+    // A Map ignores the extra argument; a time-aware catalog (ReviewPriceCatalog)
+    // resolves the peak/off-peak window at the supplied instant.
+    return typeof this.prices.get === 'function' ? this.prices.get(key, at) : this.prices[key];
   }
 
-  #priceForecast(inputTokens, outputTokens) {
-    const price = this.#priceFor();
+  #priceForecast(inputTokens, outputTokens, at = this.now(), cachedRatio = 0) {
+    const price = this.#priceFor(at);
     if (!price?.perMillion) return { status: 'unpriced', currency: null, amount: null, knownAmount: null };
-    const amount = (inputTokens * price.perMillion.cacheMiss + outputTokens * price.perMillion.output) / 1e6;
+    const ratio = Math.min(0.95, Math.max(0, Number.isFinite(cachedRatio) ? cachedRatio : 0));
+    const cachedInputTokens = Math.round(inputTokens * ratio);
+    const uncachedInputTokens = Math.max(0, inputTokens - cachedInputTokens);
+    const amount = (cachedInputTokens * price.perMillion.cacheHit +
+      uncachedInputTokens * price.perMillion.cacheMiss + outputTokens * price.perMillion.output) / 1e6;
     return { status: 'estimated', currency: price.currency, amount, knownAmount: amount, priceId: price.id,
+      ...(price.window ? { window: price.window } : {}), cachedInputTokens, uncachedInputTokens, cachedRatio: ratio,
       measurement: 'usage_based_estimate_not_bill' };
   }
 
-  #priceUsage(usage) {
-    const price = this.#priceFor();
+  #priceUsage(usage, at = this.now()) {
+    const price = this.#priceFor(at);
     if (!price) return { status: 'unpriced', amount: null, knownAmount: null, currency: null, missing: ['price'] };
     if (!usage) return { status: 'unpriced', amount: null, knownAmount: null, currency: price.currency, missing: ['usage'] };
     try {
@@ -345,26 +352,122 @@ export class ReviewWorkspace {
         cacheWriteTokens: usage.cacheWriteTokens, outputTokens: usage.outputTokens,
         provider: this.profile.provider, model: this.profile.model,
       };
-      return estimateCallCost(pricingUsage, price);
+      return { ...estimateCallCost(pricingUsage, price), ...(price.window ? { window: price.window } : {}) };
     } catch (error) {
       return { status: 'unpriced', amount: null, knownAmount: null, currency: price.currency, reason: error.message };
     }
   }
 
-  #outputEstimate(role) {
-    const samples = [];
+  /** Per-call review outcomes for this model profile, tagged with their workspace. */
+  #reviewSamples() {
+    const calls = [];
     for (const run of this.store.listRuns()) {
       if (run.source !== REVIEW_SOURCE) continue;
-      for (const event of this.#events(run.id, 'review_call_completed')) {
-        const payload = event.payload;
-        if (payload.role !== role || payload.provider !== this.profile.provider || payload.model !== this.profile.model ||
-            payload.reasoningEffort !== this.profile.reasoningEffort) continue;
-        const output = payload.usage?.outputTokens;
-        if (Number.isSafeInteger(output) && output > 0) samples.push(output);
+      const rows = new Map();
+      for (const event of this.store.eventsByKind(run.id, 'review_call_started')) {
+        const p = event.payload ?? {};
+        if (p.provider !== this.profile.provider || p.model !== this.profile.model ||
+            p.reasoningEffort !== this.profile.reasoningEffort) continue;
+        rows.set(p.callId, { role: p.role, workspace: run.workspace, status: 'unknown',
+          outputTokens: 0, inputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0 });
+      }
+      for (const event of this.store.eventsByKind(run.id, 'review_call_completed')) {
+        const row = rows.get(event.payload.callId);
+        if (!row) continue;
+        row.status = 'completed';
+        const usage = event.payload.usage ?? {};
+        row.outputTokens = Number.isSafeInteger(usage.outputTokens) ? usage.outputTokens : 0;
+        row.inputTokens = Number.isSafeInteger(usage.inputTokens) ? usage.inputTokens : 0;
+        row.cacheReadTokens = Number.isSafeInteger(usage.cacheReadTokens) ? usage.cacheReadTokens : 0;
+        row.cacheWriteTokens = Number.isSafeInteger(usage.cacheWriteTokens) ? usage.cacheWriteTokens : 0;
+      }
+      for (const event of this.store.eventsByKind(run.id, 'review_call_failed')) {
+        const row = rows.get(event.payload.callId);
+        if (row) row.status = 'failed';
+      }
+      for (const event of this.store.eventsByKind(run.id, 'review_call_abandoned')) {
+        const row = rows.get(event.payload.callId);
+        if (row && row.status === 'unknown') row.status = 'abandoned';
+      }
+      for (const row of rows.values()) calls.push(row);
+    }
+    return calls;
+  }
+
+  /**
+   * Output calibration prefers the same workspace and this exact model
+   * (provider/model/reasoning), then falls back to all workspaces, then to the
+   * original heuristic defaults.
+   */
+  #outputEstimate(role, workspace = undefined) {
+    const all = this.#reviewSamples().filter((row) => row.role === role && row.status === 'completed' && row.outputTokens > 0)
+      .map((row) => row.outputTokens);
+    const scoped = workspace === undefined ? [] : this.#reviewSamples()
+      .filter((row) => row.role === role && row.workspace === workspace && row.status === 'completed' && row.outputTokens > 0)
+      .map((row) => row.outputTokens);
+    const samples = scoped.length ? scoped : all;
+    const fallback = role === 'reader' ? 220 : role === 'main' ? 360 : 500;
+    return { tokens: Math.min(this.profile.maxOutputTokens, median(samples) ?? fallback),
+      samples: samples.length, scope: scoped.length ? 'workspace' : samples.length ? 'global' : 'default' };
+  }
+
+  /** Share of prior input tokens that were served from cache, used for forecasts. */
+  #cacheRatio(role, workspace) {
+    const rows = this.#reviewSamples().filter((row) => row.role === role && row.status === 'completed');
+    const scoped = rows.filter((row) => row.workspace === workspace);
+    const pick = scoped.length ? scoped : rows;
+    let cached = 0, total = 0;
+    for (const row of pick) {
+      cached += row.cacheReadTokens;
+      total += row.inputTokens + row.cacheReadTokens + row.cacheWriteTokens;
+    }
+    return total > 0 ? Math.min(0.95, cached / total) : 0;
+  }
+
+  #callStats(role, workspace) {
+    const all = this.#reviewSamples().filter((row) => row.role === role);
+    const scoped = all.filter((row) => row.workspace === workspace);
+    const rows = scoped.length ? scoped : all;
+    const failed = rows.filter((row) => row.status !== 'completed').length;
+    return { started: rows.length, failed, failureRate: rows.length ? failed / rows.length : 0,
+      scope: scoped.length ? 'workspace' : rows.length ? 'global' : 'default' };
+  }
+
+  #pairRejection(workspace) {
+    const all = [];
+    for (const run of this.store.listRuns()) {
+      if (run.source !== REVIEW_SOURCE) continue;
+      for (const event of this.#events(run.id, 'review_receipt')) {
+        if (event.payload.mode !== 'pair') continue;
+        all.push({ workspace: run.workspace, rejected: event.payload.deliverable === false });
       }
     }
-    const fallback = role === 'reader' ? 220 : role === 'main' ? 360 : 500;
-    return { tokens: Math.min(this.profile.maxOutputTokens, median(samples) ?? fallback), samples: samples.length };
+    const scoped = all.filter((row) => row.workspace === workspace);
+    const rows = scoped.length ? scoped : all;
+    const rejected = rows.filter((row) => row.rejected).length;
+    return { reviews: rows.length, rejected, rejectionRate: rows.length ? rejected / rows.length : 0,
+      scope: scoped.length ? 'workspace' : rows.length ? 'global' : 'default' };
+  }
+
+  /**
+   * Failure and rejection penalties turn raw forecasts into expected spend:
+   * a failed call usually has to be retried, and a rejected pair review has to
+   * be re-run or replaced. Rates are capped so sparse history stays bounded.
+   */
+  #costPenalty(mode, workspace) {
+    const attempt = (role) => {
+      const stats = this.#callStats(role, workspace);
+      return { ...stats, expectedAttempts: 1 / (1 - Math.min(0.75, stats.failureRate)) };
+    };
+    if (mode === 'solo') {
+      const solo = attempt('solo');
+      return { route: 'solo', solo, multiplier: solo.expectedAttempts };
+    }
+    const reader = attempt('reader');
+    const main = attempt('main');
+    const pair = this.#pairRejection(workspace);
+    const retry = 1 / (1 - Math.min(0.75, pair.rejectionRate));
+    return { route: 'pair', reader, main, pairRejection: pair, multiplier: retry };
   }
 
   #countRequest(request) {
@@ -556,6 +659,9 @@ export class ReviewWorkspace {
 
   async #runCall({ runId, ticket, role, step, fingerprint, request, parse, signal, calls, digest }) {
     const callId = randomUUID();
+    // Price the call at the instant it started: a peak window ending mid-call
+    // must not re-price the provider-reported usage at completion time.
+    const startedAt = this.now();
     const promptDigest = sha256(request.system + '\n' + request.prompt);
     this.#append(runId, 'review_call_started', {
       callId, ticket, role, step: step ?? null, fingerprint: fingerprint ?? null, promptDigest, digest: digest ?? null,
@@ -570,7 +676,7 @@ export class ReviewWorkspace {
       const overload = overloadStatus(error);
       if (overload !== undefined) this.pressure.noteFailure(error);
       const usage = error.usage ?? null;
-      const cost = this.#priceUsage(usage);
+      const cost = this.#priceUsage(usage, startedAt);
       this.#append(runId, 'review_call_failed', {
         callId, ticket, role, step: step ?? null, fingerprint: fingerprint ?? null, promptDigest, digest: digest ?? null,
         usage, cost, finish: error.finish ?? null,
@@ -578,7 +684,7 @@ export class ReviewWorkspace {
       });
       throw error;
     }
-    const cost = this.#priceUsage(outcome.usage);
+    const cost = this.#priceUsage(outcome.usage, startedAt);
     let parsed;
     try {
       parsed = parse(outcome.text);
@@ -605,17 +711,24 @@ export class ReviewWorkspace {
   #choiceFor({ target, task, mode, digest, version, allowAttemptReuse }) {
     const cached = this.#findReceipt(target.runId, digest);
     if (cached) return { mode, digest, inputVersion: cached.inputVersion ?? version, cached: true, receiptId: cached.id, plannedCalls: 0, plannedTurns: 0 };
-    const profile = this.profile;
+    const workspace = target.workspace;
     if (mode === 'solo') {
       const request = this.#soloRequest(task);
       const inputTokens = this.#countRequest(request);
-      const output = this.#outputEstimate('solo');
+      const output = this.#outputEstimate('solo', workspace);
       const outputTokens = output.tokens;
-      const cost = this.#priceForecast(inputTokens, outputTokens);
+      const cacheRatio = this.#cacheRatio('solo', workspace);
+      const rawCost = this.#priceForecast(inputTokens, outputTokens, this.now(), cacheRatio);
+      const penalty = this.#costPenalty('solo', workspace);
+      const cost = rawCost.status === 'estimated'
+        ? { ...rawCost, amount: rawCost.amount * penalty.multiplier, knownAmount: rawCost.knownAmount * penalty.multiplier, rawAmount: rawCost.amount }
+        : rawCost;
       return {
         mode, digest, inputVersion: version, cached: false, plannedCalls: 1, plannedTurns: 1,
-        calls: [{ role: 'solo', inputTokens, outputTokens, estimatedTotalTokens: inputTokens + outputTokens, cost }],
-        estimated: { inputTokens, outputTokens, totalTokens: inputTokens + outputTokens, cost, samples: output.samples },
+        calls: [{ role: 'solo', inputTokens, outputTokens, estimatedTotalTokens: inputTokens + outputTokens, cost: rawCost }],
+        estimated: { inputTokens, outputTokens, totalTokens: inputTokens + outputTokens,
+          expectedTotalTokens: Math.round((inputTokens + outputTokens) * penalty.multiplier), cost,
+          samples: output.samples, penalty, calibration: { output: output.scope, cacheRatio } },
         reused: [], neededReaders: [], modeDetails: { table: request.wire ? { savedBytes: request.wire.savedBytes, rows: request.wire.rows } : undefined },
       };
     }
@@ -630,12 +743,13 @@ export class ReviewWorkspace {
     }
     const calls = [];
     let inputTokens = 0, outputTokens = 0;
+    const readerCacheRatio = this.#cacheRatio('reader', workspace);
+    const readerOutput = this.#outputEstimate('reader', workspace);
     for (const branch of needed) {
       const request = this.#readerRequest(task, branch.step, branch.source);
       const input = this.#countRequest(request);
-      const outputEstimate = this.#outputEstimate('reader');
-      const output = outputEstimate.tokens;
-      const cost = this.#priceForecast(input, output);
+      const output = readerOutput.tokens;
+      const cost = this.#priceForecast(input, output, this.now(), readerCacheRatio);
       inputTokens += input; outputTokens += output;
       calls.push({ role: 'reader', step: branch.step, inputTokens: input, outputTokens: output, estimatedTotalTokens: input + output, cost });
     }
@@ -659,23 +773,42 @@ export class ReviewWorkspace {
     // The placeholder above approximates reader output size. Cap it to the
     // configured output budget to avoid an unbounded estimate.
     mainInput = Math.min(mainInput, this.#countRequest(mainRequest));
-    const mainOutEstimate = this.#outputEstimate('main');
-    const mainCost = this.#priceForecast(mainInput, mainOutEstimate.tokens);
+    const mainOutEstimate = this.#outputEstimate('main', workspace);
+    const mainCostRatio = this.#cacheRatio('main', workspace);
+    const mainCost = this.#priceForecast(mainInput, mainOutEstimate.tokens, this.now(), mainCostRatio);
     inputTokens += mainInput; outputTokens += mainOutEstimate.tokens;
     calls.push({ role: 'main', inputTokens: mainInput, outputTokens: mainOutEstimate.tokens, estimatedTotalTokens: mainInput + mainOutEstimate.tokens, cost: mainCost });
     const plannedCalls = needed.length + 1;
+    const penalty = this.#costPenalty('pair', workspace);
+    const allPriced = mainCost.status === 'estimated' && calls.every((call) => call.cost.status === 'estimated');
+    let expectedAmount = null, rawAmount = null;
+    let expectedTotalTokens = 0;
+    if (allPriced) {
+      const readerCost = calls.filter((call) => call.role === 'reader').reduce((sum, call) => sum + call.cost.amount, 0);
+      rawAmount = calls.reduce((sum, call) => sum + call.cost.amount, 0);
+      expectedAmount = (readerCost * penalty.reader.expectedAttempts +
+        mainCost.amount * penalty.main.expectedAttempts) * penalty.multiplier;
+    }
+    for (const call of calls) {
+      const factor = (call.role === 'reader' ? penalty.reader.expectedAttempts : penalty.main.expectedAttempts) * penalty.multiplier;
+      expectedTotalTokens += (call.inputTokens + call.outputTokens) * factor;
+    }
     return {
       mode, digest, inputVersion: version, cached: false, plannedCalls, plannedTurns: plannedCalls,
       calls,
       estimated: {
         inputTokens, outputTokens, totalTokens: inputTokens + outputTokens,
-        cost: mainCost.status === 'estimated' && calls.every((call) => call.cost.status === 'estimated')
-          ? { status: 'estimated', currency: mainCost.currency, amount: calls.reduce((sum, call) => sum + call.cost.amount, 0),
-            knownAmount: calls.reduce((sum, call) => sum + call.cost.knownAmount, 0), measurement: 'usage_based_estimate_not_bill' }
+        expectedTotalTokens: Math.round(expectedTotalTokens),
+        cost: allPriced
+          ? { status: 'estimated', currency: mainCost.currency, amount: expectedAmount, knownAmount: expectedAmount,
+            rawAmount, measurement: 'usage_based_estimate_not_bill' }
           : { status: calls.some((call) => call.cost.status === 'estimated') ? 'partial' : 'unpriced',
             currency: mainCost.currency ?? null, amount: null,
             knownAmount: calls.reduce((sum, call) => sum + (call.cost.knownAmount ?? 0), 0) },
-        samples: { reader: this.#outputEstimate('reader').samples, main: mainOutEstimate.samples },
+        samples: { reader: readerOutput.samples, main: mainOutEstimate.samples },
+        penalty,
+        calibration: { output: { reader: readerOutput.scope, main: mainOutEstimate.scope },
+          cacheRatio: { reader: readerCacheRatio, main: mainCostRatio } },
         approximate: true,
       },
       reused: reused.map(({ step, fingerprint, from }) => ({ step, fingerprint, from })),
@@ -720,7 +853,7 @@ export class ReviewWorkspace {
     // calls with shorter outputs.
     const score = (choice) => choice.cached ? -1
       : choice.estimated.cost?.status === 'estimated' ? choice.estimated.cost.amount
-        : choice.estimated.totalTokens;
+        : (choice.estimated.expectedTotalTokens ?? choice.estimated.totalTokens);
     const solo = choices.solo, pair = choices.pair;
     // Cold-start pair routing pays for two readers plus a main reviewer before
     // any branch evidence exists. Real tutorial runs showed noisy output

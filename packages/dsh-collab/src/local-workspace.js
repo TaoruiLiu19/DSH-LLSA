@@ -2,6 +2,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { freezeMessage } from '@deepseek-ai/dsh-llm';
 import { parseExactJson } from './protocol.js';
 import { executeComputation } from './computation.js';
+import { normalizeWorkReview, workReviewScope, executeWorkReview, workReviewResultText, reviewErrorShape } from './work-review.js';
 
 const ROUTE = Object.freeze({provider:'deepseek-official',model:'deepseek-flash',reasoningEffort:'off'});
 const ACTIVE = new Set(['starting','running','stopping']);
@@ -58,7 +59,7 @@ export class LocalWorkspace {
     }
   }
   _public(job) {
-    return clone(Object.fromEntries(['id','runId','sessionId','status','prompt','startedAt','finishedAt','modelCalls','error','result','resultProvenance','recoveryNotice'].filter(key=>job[key]!==undefined).map(key=>[key,job[key]])));
+    return clone(Object.fromEntries(['id','runId','sessionId','status','prompt','startedAt','finishedAt','modelCalls','error','result','resultProvenance','recoveryNotice','review'].filter(key=>job[key]!==undefined).map(key=>[key,job[key]])));
   }
   _record(job,kind,payload) {
     if(this.closed)return null;
@@ -85,13 +86,18 @@ export class LocalWorkspace {
   }
   getTask(id) {const job=this.jobs.get(id);if(!job)throw error(404,'TASK_NOT_FOUND');return this._public(job);}
   async startTask(input) {
-    checkKeys(input,['prompt','requestId']);if(this.closing)throw error(503,'WORKSPACE_CLOSED');
+    checkKeys(input,['prompt','requestId','review']);if(this.closing)throw error(503,'WORKSPACE_CLOSED');
     const id=requestId(input.requestId);
     if(typeof input.prompt!=='string'||!input.prompt.trim())throw error(400,'INVALID_INPUT');
     const prompt=input.prompt.trim();if(Buffer.byteLength(prompt)>this.limits.maxInputBytes)throw error(413,'INPUT_TOO_LARGE');
-    const inputHash=hash(prompt),replay=this._replay(id,'task',inputHash);if(replay)return replay;
+    let reviewConfig;
+    if(input.review!==undefined) {
+      try { reviewConfig=normalizeWorkReview(input.review); }
+      catch{throw error(400,'INVALID_INPUT');}
+    }
+    const inputHash=hash(JSON.stringify({prompt,review:reviewConfig??null})),replay=this._replay(id,'task',inputHash);if(replay)return replay;
     if([...this.jobs.values()].some(job=>!TERMINAL.has(job.status)))throw error(409,'TASK_BUSY');
-    const job={id:`task-${randomUUID()}`,runId:`local-${randomUUID()}`,sessionId:`local-agent-${randomUUID()}`,status:'starting',prompt,startedAt:new Date(this.now()).toISOString(),modelCalls:0,controller:new AbortController()};
+    const job={id:`task-${randomUUID()}`,runId:`local-${randomUUID()}`,sessionId:`local-agent-${randomUUID()}`,status:'starting',prompt,startedAt:new Date(this.now()).toISOString(),modelCalls:0,controller:new AbortController(),...(reviewConfig?{reviewConfig}:{})};
     this.manager.bindRoot(job.sessionId,{runId:job.runId,title:prompt.slice(0,70)});
     this.manager.setRunLimits(job.runId,{maxOutputTokens:this.limits.maxOutputTokens,maxRunTokens:this.limits.maxRunTokens});
     const source=this.manager.store.putArtifact(prompt,{mediaType:'text/plain; charset=utf-8'});
@@ -208,9 +214,14 @@ export class LocalWorkspace {
       if(!final&&!output.trim())throw error(409,'TASK_FAILED');
       job.result=final?.payload.result??{summary:output};job.resultProvenance=final?.payload.provenance??'agent_claim';
       if(!final){const saved=this.manager.store.putArtifact(JSON.stringify(job.result),{mediaType:'application/json'});this._record(job,'local_model_result',{result:job.result,artifactRef:saved.id,provenance:'agent_claim'});}
+      if(job.reviewConfig)await this._reviewJob(job);
       const unresolved=view.workItems.filter(item=>!['succeeded','rejected'].includes(item.state));
       finalStatus=unresolved.length?'needs_attention':'completed';
       if(unresolved.length)job.recoveryNotice='存在未验收、失败或中断的子任务。请先核对历史；系统不会自动重做。';
+      if(job.reviewConfig&&job.reviewState!=='reviewed'){
+        finalStatus='needs_attention';
+        job.error={code:job.reviewState==='rejected'?'REVIEW_REJECTED':'REVIEW_FAILED'};
+      }
     }catch(failure){job.status='stopping';finalStatus=job.userInterrupted?'interrupted':'failed';job.error=job.userInterrupted?{code:'USER_INTERRUPTED'}:job.failure??publicError(failure);await this._abortOwned(job);}
     finally {
       clearTimeout(deadline);
@@ -218,6 +229,23 @@ export class LocalWorkspace {
       job.status=finalStatus;
       job.finishedAt=new Date(this.now()).toISOString();this._record(job,'local_task_status',{job:this._public(job)});
     }
+  }
+  /** Optional post-answer LeanLink review for a local task (only when `review` was requested). */
+  async _reviewJob(job) {
+    const binding = Object.freeze({ ...job.reviewConfig, ...workReviewScope(job.runId, 'local-final') });
+    const item = { id: 'local-final', runId: job.runId, objective: job.prompt, acceptance: [] };
+    try {
+      const outcome = await executeWorkReview(this.manager, { item, binding, sourceText: job.prompt, resultText: workReviewResultText(job.result) });
+      const receipt = outcome.receipt;
+      const reviewed = receipt.deliverable === true;
+      job.reviewState = reviewed ? 'reviewed' : 'rejected';
+      job.review = { state: job.reviewState, mode: outcome.mode, workspace: binding.workspace, run: binding.run,
+        receiptId: receipt.id, deliverable: reviewed, ...(reviewed && typeof receipt.final === 'string' ? { final: receipt.final } : {}) };
+    } catch (failure) {
+      job.reviewState = 'failed';
+      job.review = { state: 'failed', mode: binding.mode, workspace: binding.workspace, run: binding.run, error: reviewErrorShape(failure) };
+    }
+    this._record(job, 'local_task_review', job.review);
   }
   previewCalculation(input) {
     if(this.closing)throw error(503,'WORKSPACE_CLOSED');

@@ -14,12 +14,14 @@ import { runCsvBatch, validateCsvBatch } from './csv-workflow-batch.js';
 import { executeSectionLookup, normalizeSectionLookup } from './section-lookup.js';
 import { MANAGED_CHILD_GUIDANCE } from './text-assets.js';
 import { eligibleObservation } from './tool-observation.js';
+import { normalizeWorkReview, workReviewScope, sameWorkReview, executeWorkReview, reviewErrorShape, reviewSummary, workReviewSourceText, workReviewResultText } from './work-review.js';
 
 /** @typedef {import('./types.js').JsonValue} JsonValue */
 /** @typedef {{signal?: AbortSignal, deferSchedule?: boolean,
  * sectionDispatch?: {selector:string,title:string,sourceId:string|null,startByte:number,endByte:number},
  * artifactDispatch?: {path:string,selector:string,priorSha256:string|null},
- * sectionLookup?: {inputRef:string,title:string,lookup:ReturnType<typeof normalizeSectionLookup>}|null}} DelegationOptions */
+ * sectionLookup?: {inputRef:string,title:string,lookup:ReturnType<typeof normalizeSectionLookup>}|null,
+ * reviewBinding?: object}} DelegationOptions */
 /**
  * @typedef {object} ManagerOptions
  * @property {import('./store.js').CollaborationStore} store
@@ -74,6 +76,8 @@ export class CollaborationManager {
     this.csvDefaultEnabled = Boolean(csvExecutor && csvDefaultEnabled);
     this.csvPolicy = new Map();
     this.webCollaboration = webCollaboration === true;
+    /** @type {any} */
+    this.reviewWorkspace = null;
     this.webAdvisor = null;
     this.webPending = new Map();
     this.qualityEvidence = normalizeQualityEvidence([...qualityEvidence]);
@@ -122,6 +126,16 @@ export class CollaborationManager {
         if (ACTIVE.has(item.state) || (item.state === 'ready' && dispatched.has(item.attemptId))) {
           store.saveWorkItem({ ...item, state: 'unknown', recovery: 'Previous process ended; inspect actual DSH and tool state before retry.' });
           store.appendEvent({ runId: run.id, stepId: item.id, attemptId: item.attemptId, kind: 'recovery_required', payload: { state: 'unknown', previousState: item.state } });
+          continue;
+        }
+        if (item.state === 'submitted' && item.reviewBinding && (item.reviewState ?? 'pending') === 'pending') {
+          // A crash between child settlement and receipt persistence leaves the
+          // review marked pending forever otherwise. Fail closed and let the
+          // coordinator reject and retry (with acceptUnknown only after consent).
+          const reviewError = { code: 'REVIEW_INTERRUPTED', message: 'The previous process ended before this review recorded a result. Reject the item and retry; set review.acceptUnknown=true only after confirming prior usage may have been billed.' };
+          store.saveWorkItem({ ...item, reviewState: 'failed', reviewError });
+          store.appendEvent({ runId: run.id, stepId: item.id, attemptId: item.attemptId, kind: 'work_review_result',
+            payload: { workItemId: item.id, state: 'failed', mode: item.reviewBinding.mode, workspace: item.reviewBinding.workspace, run: item.reviewBinding.run, error: reviewError } });
           continue;
         }
         const plan = plans.get(item.attemptId);
@@ -795,6 +809,17 @@ export class CollaborationManager {
     if (item.state === 'submitted') {
       const event = item.resultEventId && this.store.getEvent(item.resultEventId);
       const batch = item.artifactDispatch && this.#sectionBatchFor(item);
+      if (item.reviewBinding) {
+        const review = reviewSummary(item);
+        const nextAction = item.reviewState === 'reviewed'
+          ? 'The independent review accepted this result. Proceed with the normal acceptance decision.'
+          : item.reviewState === 'rejected'
+            ? `Independent review rejected this result (${review.receiptId}). Reject it and retry with changed content; do not accept it.`
+            : `Independent review is ${item.reviewState === 'failed' ? 'incomplete: ' + (item.reviewError?.code ?? 'REVIEW_FAILED') : 'pending'}. Do not accept this result until its review is deliverable.`;
+        return { ...report, eventId: item.resultEventId,
+          ...(event?.payload?.artifactRef ? { evidenceRefs: [event.payload.artifactRef] } : {}),
+          review, nextAction };
+      }
       return { ...report, eventId: item.resultEventId,
         ...(event?.payload?.artifactRef ? { evidenceRefs: [event.payload.artifactRef] } : {}),
         nextAction: batch
@@ -844,7 +869,7 @@ export class CollaborationManager {
     return final.payload.result;
   }
   /** @param {{signal?: AbortSignal}} [options] */
-  async delegateSections(parent, { input, sections, objective, rules = [], retries = [], lookup = undefined }, options = {}) {
+  async delegateSections(parent, { input, sections, objective, rules = [], retries = [], lookup = undefined, review = undefined }, options = {}) {
     const { signal } = options;
     signal?.throwIfAborted();
     if (this.closing) fail('CLOSING', 'Plugin is draining');
@@ -858,6 +883,7 @@ export class CollaborationManager {
       if (!this.backend) fail('UNAVAILABLE', 'DSH backend is not connected');
     }
     const lookupRule = lookup === undefined ? null : normalizeSectionLookup(lookup);
+    const requestedReview = review === undefined ? undefined : normalizeWorkReview(review);
 
     const limits = SECTION_DELEGATION_LIMITS;
     const validText = (value, limit) => typeof value === 'string' && value.length <= limit && Boolean(value.trim());
@@ -908,20 +934,28 @@ export class CollaborationManager {
       if (sectionLookup) executeSectionLookup(sectionLookup, data);
       const description = `Apply the shared objective to this assigned Markdown section only. Section title: ${JSON.stringify(title)}.\nShared objective: ${objective.trim()}`;
       const previous = retryBySection.get(selector);
-      const reused = Boolean(previous && this.isCurrentInput(previous) && previous.objective === description &&
+      // A retry without an explicit `review` keeps the previous item's review
+      // binding, so unchanged branches stay reusable after requirements change.
+      const scope = workReviewScope(binding.runId, `section:${selector}:${title}`);
+      const reviewBinding = requestedReview ? Object.freeze({ ...requestedReview, ...scope }) : previous?.reviewBinding;
+      // A failed/rejected/cancelled item with a retry request is dispatched
+      // again even when the wording is unchanged; only live or accepted work
+      // is reused verbatim.
+      const reused = Boolean(previous && !RETRYABLE.has(previous.state) && this.isCurrentInput(previous) && previous.objective === description &&
         JSON.stringify(previous.acceptance) === JSON.stringify(acceptance) &&
-        canonicalHash(previous.sectionLookup ?? null) === canonicalHash(sectionLookup));
+        canonicalHash(previous.sectionLookup ?? null) === canonicalHash(sectionLookup) &&
+        sameWorkReview(previous.reviewBinding, reviewBinding));
       if (previous && !reused && !RETRYABLE.has(previous.state)) fail('INVALID_STATE', 'Only failed, rejected or interrupted section work can be retried');
-      return { selector, description, artifactRef, previous, reused, sectionLookup,
+      return { selector, description, artifactRef, previous, reused, sectionLookup, reviewBinding,
         sectionDispatch: { selector, title, sourceId: sourceId ?? null, startByte, endByte } };
     });
 
     // Persist every validated assignment before any child can run or report a result.
-    const planned = await Promise.all(assignments.map(async ({ selector, description, artifactRef, previous, reused, sectionDispatch, sectionLookup }) => {
+    const planned = await Promise.all(assignments.map(async ({ selector, description, artifactRef, previous, reused, sectionDispatch, sectionLookup, reviewBinding }) => {
       if (reused) return { selector, ...this.#reuseSection(parent, previous) };
       const status = await this.delegate(parent, {
         objective: description, acceptance, inputRefs: [artifactRef], evidenceScope: 'assigned', retryOf: previous?.id,
-      }, { signal, deferSchedule: true, sectionDispatch, sectionLookup });
+      }, { signal, deferSchedule: true, sectionDispatch, sectionLookup, reviewBinding });
       return { selector, ...status };
     }));
     const members = planned.map(({ workItemId }) => this.#item(binding.runId, workItemId));
@@ -949,7 +983,7 @@ export class CollaborationManager {
     };
   }
   /** Plan independent declared text outputs. Only the host writes accepted drafts. @param {{signal?: AbortSignal}} [options] */
-  async delegateArtifacts(parent, { input, outputs, rules = [] }, options = {}) {
+  async delegateArtifacts(parent, { input, outputs, rules = [] , review = undefined }, options = {}) {
     const { signal } = options;
     signal?.throwIfAborted();
     if (this.closing) fail('CLOSING', 'Plugin is draining');
@@ -980,7 +1014,9 @@ export class CollaborationManager {
       return { path, objective: objective.trim(), inputRefs: refs, retryOf };
     });
     const acceptance = rules.map(rule => rule.trim());
-    const planHash = canonicalHash({ requests: requests.map(({ retryOf, ...request }) => ({ ...request, retryOf: retryOf ?? null })), acceptance });
+    const requestedReview = review === undefined ? undefined : normalizeWorkReview(review);
+    const planHash = canonicalHash({ requests: requests.map(({ retryOf, ...request }) => ({ ...request, retryOf: retryOf ?? null })), acceptance,
+      review: requestedReview ?? null });
     const batches = this.store.eventsByKind(run.id, 'section_batch_planned').filter(batch =>
       batch.payload.artifactOutputs && batch.payload.parentId === parent.id && batch.payload.inputVersion === current.version);
     const existing = batches.find(batch => batch.payload.planHash === planHash);
@@ -1010,11 +1046,13 @@ export class CollaborationManager {
           fail('INVALID_ARTIFACT_RETRY', 'Wait for the previous batch result before retrying a failed output.');
         }
       } else if (peer) fail('DUPLICATE_ARTIFACT_OUTPUT', `This output already has an owner (${peer.id}, ${peer.state}). Retry that work item if the output needs replacement: collab_delegate_sections({input, outputs:[{path: ${JSON.stringify(request.path)}, retryOf: ${JSON.stringify(peer.id)}}]}).`);
-      return { ...request, artifactDispatch: { path: request.path, selector: `s${index + 1}`, priorSha256: priorDigest } };
+      const scope = workReviewScope(run.id, `artifact:${request.path}`);
+      const reviewBinding = requestedReview ? Object.freeze({ ...requestedReview, ...scope }) : peer?.reviewBinding;
+      return { ...request, reviewBinding, artifactDispatch: { path: request.path, selector: `s${index + 1}`, priorSha256: priorDigest } };
     });
-    const plans = drafts.map(({ artifactDispatch, inputRefs, objective, retryOf }) => this.#prepareDelegation(parent, {
+    const plans = drafts.map(({ artifactDispatch, inputRefs, objective, retryOf, reviewBinding }) => this.#prepareDelegation(parent, {
       objective, role: 'implementer', acceptance, inputRefs, evidenceScope: 'assigned', retryOf,
-    }, { signal, artifactDispatch }));
+    }, { signal, artifactDispatch, reviewBinding }));
     if (plans.some(plan => plan.reused)) fail('DUPLICATE_ARTIFACT_OUTPUT', 'A staged output has an existing owner');
     const items = plans.map(plan => plan.item);
     const id = uid('outputs');
@@ -1061,7 +1099,8 @@ export class CollaborationManager {
     const submitted = items.filter(item => item?.state === 'submitted' && item.settlementEventId);
     const failed = payload.artifactOutputs ? items.filter(item => item && RETRYABLE.has(item.state)) : [];
     const pending = items.some(item => item && (ACTIVE.has(item.state) || item.state === 'ready' ||
-      (item.state === 'submitted' && !item.settlementEventId)));
+      (item.state === 'submitted' && (!item.settlementEventId ||
+        (item.reviewBinding && item.reviewState !== 'reviewed' && item.reviewState !== 'rejected' && item.reviewState !== 'failed')))));
     const memberIds = new Set(payload.members.map(member => member.workItemId));
     const attention = this.hud.load(runId).agents[payload.parentId]?.attention.length;
     const individual = !this.groupSectionResults || this.held.has(runId) || attention ||
@@ -1089,7 +1128,7 @@ export class CollaborationManager {
     const event = this.store.getEvent(item.resultEventId);
     return { workItemId: item.id, state: item.state, eventId: event.id, ...(this.explicitEvidenceRefs ? {
       stepId: event.stepId, attemptId: event.attemptId, evidenceRefs: [event.payload.artifactRef],
-    } : {}), result, ...((item.computation || item.sectionLookup) ? { verification: event.payload.verification ??
+    } : {}), result, ...(item.reviewBinding ? { review: reviewSummary(item) } : {}), ...((item.computation || item.sectionLookup) ? { verification: event.payload.verification ??
       { status: 'missing', scope: VERIFICATION_SCOPE } } : {}) };
   }
   async #notifyBatch(batch) {
@@ -1286,7 +1325,7 @@ export class CollaborationManager {
   }
   /** @param {DelegationOptions} options */
   #prepareDelegation(parent, { objective, wholeTask = false, role = 'researcher', dependsOn = [], acceptance = [], inputRefs = [], evidenceScope = undefined, workItemId = undefined, retryOf = undefined, computation = undefined, completionMode = undefined, csvWorkflow = undefined, csvStepAllowed = false, taskType = undefined, maxOutputTokens = this.maxOutputTokens }, options) {
-    const { signal, sectionDispatch, sectionLookup, artifactDispatch } = options;
+    const { signal, sectionDispatch, sectionLookup, artifactDispatch, reviewBinding } = options;
     signal?.throwIfAborted();
     if (this.closing) fail('CLOSING', 'Plugin is draining');
     const b = this.bindings.get(parent.id) ?? this.bindRoot(parent.id);
@@ -1368,7 +1407,7 @@ export class CollaborationManager {
       ? canonicalHash({ wholeTask, role, objective: objective.trim(), dependsOn, acceptance, inputRefs, evidenceScope: scope,
         taskType, computation: contract, completionMode: mode, csvStepAllowed, maxOutputTokens,
         ...(sectionDispatch ? { sectionDispatch } : {}), ...(sectionLookup ? { sectionLookup } : {}),
-        ...(artifactDispatch ? { artifactDispatch } : {}) }) : null;
+        ...(artifactDispatch ? { artifactDispatch } : {}), ...(reviewBinding ? { reviewBinding } : {}) }) : null;
     if (delegationKey && !old) {
       const existing = this.store.getWorkItems(b.runId).find(item => item.parentId === parent.id &&
         item.inputVersion === nativeInput.version && !item.staleInput &&
@@ -1378,7 +1417,8 @@ export class CollaborationManager {
     const attemptId = uid('try'); const childId = csv ? null : uid('collab');
     const item = { id, runId: b.runId, objective, role, dependsOn, acceptance, inputRefs, inputVersion: nativeInput?.version ?? null, taskType,attemptId, childId, parentId: parent.id, state: 'ready', maxOutputTokens, epoch: (old?.epoch ?? 0) + 1, ...(wholeTask ? { wholeTask: true } : {}), ...(scope === 'assigned' ? { evidenceScope: scope } : {}), ...(delegationKey ? { delegationKey } : {}), ...(contract ? { computation: contract, contractHash: canonicalHash(contract), completionMode: mode } : {}), ...(csv ? { csvWorkflow: copy(csv) } : {}), ...(csvStepAllowed ? { csvStepAllowed: true } : {}), ...(sectionDispatch ? { sectionDispatch } : {}),
       ...(sectionLookup ? { sectionLookup, contractHash: canonicalHash(sectionLookup) } : {}),
-      ...(artifactDispatch ? { artifactDispatch } : {}), ...(executionKind ? { executionKind } : {}) };
+      ...(artifactDispatch ? { artifactDispatch } : {}),
+      ...(reviewBinding ? { reviewBinding, reviewState: 'pending' } : {}), ...(executionKind ? { executionKind } : {}) };
     if (this.moneyBudget) Object.assign(item, { moneyContract: { policyId:this.moneyBudget.policy.id,
       currency:this.moneyBudget.policy.currency, maxBranchCost:this.moneyBudget.policy.maxBranchCost,
       scope:'work_item_including_retries', sharedPeriodAndRunLimits:true } });
@@ -1634,8 +1674,9 @@ export class CollaborationManager {
     // Keep what the failed output left in the workspace, so a later coordinator takeover can
     // prove the approved file is a different revision.
     const failedWorkspaceArtifact = state === 'failed' && item.artifactDispatch ? this.#workspaceRevision(item) : undefined;
-    const settled = this.store.saveWorkItem({ ...item, state, resultEventId: final?.id ?? event.id, settlementEventId: event.id,
+    let settled = this.store.saveWorkItem({ ...item, state, resultEventId: final?.id ?? event.id, settlementEventId: event.id,
       ...(failedWorkspaceArtifact !== undefined ? { failedWorkspaceArtifact } : {}) });
+    if (state === 'submitted' && settled.reviewBinding) settled = await this.#applyWorkReview(settled);
     const publicResult = final?.payload.result ?? { execution_status: missingFinal ? 'missing_final_result' : result.stopReason, outcome: 'inconclusive', summary: item.computation ? 'No host-validated final result was submitted.' : output.filter(x => x.type === 'text').map(x => x.text).join('\n').slice(0, 1200), raw_ref: raw.id, note: 'No structured final result; full output archived.' };
     if (!this.closing && this.backend?.getAgent?.(binding.parentId)) {
       try {
@@ -1648,6 +1689,46 @@ export class CollaborationManager {
       catch (e) { this.lastError = e.message; }
     }
     if (reschedule) await this.schedule(binding.runId);
+  }
+  /**
+   * Run the host-managed review for one submitted work item. A review problem
+   * never crashes settlement: it is recorded fail-closed and blocks acceptance.
+   */
+  async #applyWorkReview(item) {
+    const binding = item.reviewBinding;
+    const record = (payload) => this.store.appendEvent({ runId: item.runId, stepId: item.id, attemptId: item.attemptId,
+      kind: 'work_review_result', payload: { workItemId: item.id, ...payload } });
+    if (!this.reviewWorkspace) {
+      const error = { code: 'REVIEW_UNAVAILABLE', message: 'The review workspace is not connected' };
+      record({ state: 'failed', mode: binding.mode, workspace: binding.workspace, run: binding.run, error });
+      return this.store.saveWorkItem({ ...item, reviewState: 'failed', reviewError: error });
+    }
+    try {
+      const final = this.store.getEvent(item.resultEventId);
+      const sourceText = workReviewSourceText(this.store, item);
+      const resultText = workReviewResultText(final?.payload?.result);
+      const outcome = await executeWorkReview(this, { item, binding, sourceText, resultText });
+      const receipt = outcome.receipt;
+      const reviewed = receipt.deliverable === true;
+      const view = {
+        state: reviewed ? 'reviewed' : 'rejected', mode: outcome.mode,
+        workspace: binding.workspace, run: binding.run,
+        receiptId: receipt.id, deliverable: reviewed,
+        ...(reviewed && typeof receipt.final === 'string' ? { final: receipt.final } : {}),
+        plannedCalls: outcome.preview?.choices?.[outcome.mode]?.plannedCalls ?? null,
+      };
+      record({ ...view,
+        results: (receipt.results ?? []).map(({ step, decision, reason, quote, reusedFrom }) => ({
+          step, decision, reason, quote, ...(reusedFrom ? { reusedFrom } : {}) })),
+        copiedKeys: receipt.copiedKeys ?? [], usage: receipt.usage ?? null, cost: receipt.cost ?? null });
+      return this.store.saveWorkItem({ ...item, reviewState: view.state, reviewReceiptId: receipt.id,
+        reviewDeliverable: reviewed, reviewMode: outcome.mode,
+        ...(reviewed && typeof receipt.final === 'string' ? { reviewFinal: receipt.final } : {}) });
+    } catch (error) {
+      const shape = reviewErrorShape(error);
+      record({ state: 'failed', mode: binding.mode, workspace: binding.workspace, run: binding.run, error: shape });
+      return this.store.saveWorkItem({ ...item, reviewState: 'failed', reviewError: shape });
+    }
   }
   /** The workspace revision of one declared output, or undefined when the host cannot report it. */
   #workspaceRevision(item) {
@@ -1725,6 +1806,15 @@ export class CollaborationManager {
     if (typeof discard !== 'boolean') fail('INVALID_ARGUMENT', 'discard must be a boolean');
     if (typeof reason !== 'string' || !reason.trim()) fail('INVALID_ARGUMENT', 'Recorded acceptance reason required');
     if (discard && accepted) fail('INVALID_ARGUMENT', 'Discarding a result requires accepted=false');
+    if (accepted && item.reviewBinding && item.reviewState !== 'reviewed') {
+      if (item.reviewState === 'rejected') {
+        fail('REVIEW_REJECTED', `The independent review rejected work item ${item.id} (receipt ${item.reviewReceiptId}). Reject it and retry the work with changed content; a rejected review is not acceptable evidence.`);
+      }
+      if (item.reviewState === 'failed') {
+        fail('REVIEW_FAILED', `The independent review for work item ${item.id} did not complete (${item.reviewError?.code ?? 'REVIEW_FAILED'}: ${item.reviewError?.message ?? 'unknown error'}). Reject the result and retry with a review binding (set review.acceptUnknown=true only after confirming an unknown prior call).`);
+      }
+      fail('REVIEW_PENDING', `The independent review for work item ${item.id} has not completed; wait for its result before accepting.`);
+    }
     const sameDecision = item.state === 'succeeded' ? accepted : item.state === 'rejected' && !accepted;
     if (item.verificationEventId && sameDecision && Boolean(item.discarded) === discard) {
       const workspaceArtifact = item.artifactDispatch && this.store.getEvent(item.verificationEventId)?.payload.workspaceArtifact;

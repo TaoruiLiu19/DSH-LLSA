@@ -16,6 +16,7 @@ import { StreamUsageLifecycle } from "./stream-lifecycle.js";
 import { cacheRequestSettings, observeCacheReadDrop } from "./cache-read-audit.js";
 import { requestAccountingContext, requestTokenAdmission, withSharedCoordinatorAccounting } from "./accounting.js";
 import { captureUsagePricing, usagePriceCatalog } from "./cost.js";
+import { ReviewPriceCatalog } from "./review/pricing.js";
 import { loadRegistry } from "./load-registry.js";
 import { projectBridgeReport } from "./bridge-projection.js";
 import { computationSchema } from "./computation-schema.js";
@@ -170,7 +171,11 @@ export async function apply(ctx, rawConfig = {}) {
     );
     moneyPolicy = config.moneyPolicyFile ? JSON.parse(readFileSync(resolve(config.moneyPolicyFile), 'utf8')) : null;
     const usagePriceFile = config.usagePriceFile || process.env.DSH_LLSA_USAGE_PRICES;
-    usagePrices = usagePriceCatalog(usagePriceFile ? JSON.parse(readFileSync(resolve(usagePriceFile), 'utf8')) : []);
+    // Explicit operator prices win; otherwise the known DeepSeek peak/off-peak
+    // schedule from the local usage plugin fills review and request pricing.
+    usagePrices = new ReviewPriceCatalog({
+      configured: usagePriceFile ? usagePriceCatalog(JSON.parse(readFileSync(resolve(usagePriceFile), 'utf8'))) : undefined,
+    });
   } catch (error) {
     store.close();
     throw error;
@@ -347,7 +352,7 @@ export async function apply(ctx, rawConfig = {}) {
     const artifactLimits = ARTIFACT_DELEGATION_LIMITS;
     register(
       "collab_delegate_sections",
-      "Batch independent Markdown sections or declared text output files. For input sections supply sections and one shared objective; a lookup can compute exact structured rows without a model. For output files supply outputs with one predeclared path and focused objective per child. Use the current input handle and only relevant evidence references. Paid children require explicit host opt-in. Receive one result batch and use collab_accept_sections to approve its submitted results.",
+      "Batch independent Markdown sections or declared text output files. For input sections supply sections and one shared objective; a lookup can compute exact structured rows without a model. For output files supply outputs with one predeclared path and focused objective per child. Use the current input handle and only relevant evidence references. Paid children require explicit host opt-in. Receive one result batch and use collab_accept_sections to approve its submitted results. Optional review binds each submitted result to an independent host-run LeanLink review against its assigned source: preview picks the route for free, confirm runs it before delivery, and only reviewed (deliverable) results can be accepted. Reviewing retries reuse accepted branches whose exact source/candidate did not change.",
       z.object({
         input: z.string().regex(/^input:[a-f0-9]{16,64}$/u).describe("Current complete input handle from the worker context."),
         sections: z.array(z.string().min(1).max(sectionLimits.selector)).min(1).max(sectionLimits.sections)
@@ -380,6 +385,14 @@ export async function apply(ctx, rawConfig = {}) {
           workItemId: z.string().min(1).max(100),
         }).strict()).max(sectionLimits.sections).optional()
           .describe("For failed or outdated section work, pair each affected current section with its old work item ID."),
+        review: z.object({
+          mode: z.enum(["auto", "solo", "pair"]).default("auto").describe("auto compares costs when accepted branches are reusable; cold start stays solo."),
+          structured: z.boolean().default(false).describe("Require readers to return {answer, check, exceptions} JSON."),
+          incremental: z.boolean().default(false).describe("Omit unchanged approved branches from the main review after a revision."),
+          directKeys: z.array(z.enum(["L", "R"])).min(1).max(2).optional().describe("Pair + structured only: copy approved reader fields verbatim into the final JSON."),
+          reuse: z.boolean().default(true).describe("Reuse verified accepted reader branches with identical source and settings."),
+          acceptUnknown: z.boolean().default(false).describe("Retry a review whose earlier call may have been billed without a recorded completion. Use only after confirming that risk."),
+        }).strict().optional().describe("Opt in to a host-managed independent review of every submitted item in this batch. Omit on a retry to inherit the previous item's review binding."),
       }).strict().refine(args => args.outputs
         ? args.sections === undefined && args.objective === undefined && args.lookup === undefined && args.retries === undefined
         : args.sections !== undefined && args.objective !== undefined,
