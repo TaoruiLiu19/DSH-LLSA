@@ -6,6 +6,8 @@
 
 「协作模式」默认按任务形态选路：纯文本分析、写作、核对或汇总任务直接在会话内用 `collab_delegate` 并行派分支并由协调者合并（不走工单，不逐份验收），兄弟子任务的结果由宿主合并成一条 `delegate_batch_results` 通知；只有需要文件交付、`artifactFiles/artifactChecks`、追加要求或用户明确要工单时才走 `llsa_start_ticket`。`groupChildResults` 是该合并通知的 opt-in 开关（`harness-bundle` 默认启用，管理器默认关闭）。
 
+纯文本子 Agent 默认 `childReasoningEffort: off`：仍是同一个 `deepseek-flash` 模型（继承父路由），只是叶子推理档位是 Off，根协调者保持用户选择的推理档位（如 High）；`dsh-collab` 的 `childReasoningEffort` 留空时不覆盖子 Agent 原行为。
+
 ## 安装到专用 Web 配置
 
 准备 **0.2.2 系列**的 **DeepSeek Harness CLI**（测试版本 `0.2.2-rc.1`）、**Node.js 24.11+**，并确保终端能找到 **pnpm**。插件接受该基线的任意预发布版本；基线不同会拒绝加载，而不是在未验证的宿主上运行。从 [GitHub Releases](https://github.com/TaoruiLiu19/DSH-LLSA/releases) 下载 `dsh-llsa-harness-bundle-<版本>.tgz`。

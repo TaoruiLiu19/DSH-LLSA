@@ -1,3 +1,16 @@
+## 未发布 — 不换模型：纯文本子 Agent 用同款 flash 降到 Off 推理档位
+
+- **约束更正**：DSH 端可用的 DeepSeek 模型只有两档，实验已选较便宜的 `deepseek-flash`；不能再靠“换更便宜模型”。剩下的同模型杠杆是把叶子子任务的推理档位降下来（界面可选 Off/Low/High/Max）。
+- **新增 `childReasoningEffort` 配置**（`createDshBackend` / `dsh-collab` Config，默认空串=不覆盖）：仅对 `paid` 托管子 Agent 生效，在保持继承父会话的 provider/model **完全不变**的前提下，把 `agentOptions.reasoningEffort` 设为配置值；不配置时行为/测试与原来一致（仍继承父路由，只加 maxTokens）。`harness-bundle` 的 `llsa` 配置设为 `childReasoningEffort: off`，根协调者仍是 UI 选择的 flash **High**。没有切换模型、没有改价格表。新增 `test/child-reasoning-effort.test.js` 两条：Off 只出现在 `agentOptions.reasoningEffort`，不出现 provider/model；未配置时不产生该键。
+- **真实重测（LLSA 端 3 次，原生基线沿用 14.43s / 143,924 token / ¥0.10936，不重跑）**：
+  - 墙钟 **13.883 / 12.175 / 12.345 s，均值 12.80s**（原生 14.43s，**快 11.3%**）；去等待活跃时间均值 **12.06s**（原生 14.13s，快 14.6%）；
+  - 总 token **126,568 / 105,105 / 104,921，均值 112,198**（原生 143,924，**−22.0%**）；未命中输入均值 **8,368**（−37.5%）、缓存命中 **99,328**（−20.0%）、输出 **4,502**（−28.6%）；
+  - 模型调用 **7 / 7 / 8** 次（均值 7.33；正常为根 3 + 子 Agent 各 1，off-1 多 1 次 `collab_status`），原生均值 12（−38.9%）；缓存命中率均值 **92.2%**；
+  - 按峰价估费 **¥0.08457 / 0.07075 / 0.07134，均值 ¥0.07555**（原生 ¥0.10936，**−30.9%**）；
+  - 质量：3 次全部 **25/25**；子 Agent 会话 `subagent/descriptor` 核对为 `agentProvider=deepseek-official, agentModel=deepseek-flash, agentReasoningEffort=off`，根 `request/header` 仍为 flash High。LLSA 每轮总输出 token 从改前均值 7.3K 降到 4.5K，单子调用时长从 2.4–5.5s 降到 0.9–1.4s。
+  - 其中 `llsa-direct-off-1` 仍被根多调了一次 `collab_status`，多出一轮重复最终答复（8 次调用、13.88s），已计入均值；另外两次 7 次调用、12.2–12.3s。相对旧 LLSA（46.89s / 522.8K / ¥0.4057）：墙钟 −72.7%、token −78.5%、估费 −81.4%。
+- **验证**：`packages/dsh-collab` typecheck、`free-worker-route/local-child-model/child-reasoning-effort/group-child-results` 共 11 条通过；`scripts/build-local.mjs`、`npm run pack:release` 已重新构建。实验报告 `experiments/multiagent-bench-20261216/REPORT-FINAL.md`。
+
 ## 未发布 — 协作模式短任务直连：去掉 ticket worker / 内部 orchestrator 双层开销
 
 - **痛点数据**（`experiments/multiagent-bench-20261216`，同题同模型 High、固定 4 个子 Agent、DSH 原生对照）：旧 `协作模式` 走 `llsa_start_ticket → Superagent worker → collab_delegate → 验收 → 内部 orchestrator`，端到端 46.9s、总 token 522.8K、约为原生（14.4s / 143.9K）的 3.25×/3.63×。其中真正的 4 个子 Agent 均值 75.8K，反而比原生 4 个子 Agent 的 87.0K 少；贵在 ticket worker（均值 212.9K）和内部 orchestrator（185.6K）两层，合计占 LLSA token 的 76.2%，还额外多出约 10–15s 串行尾和 25–28s worker 调用时长。

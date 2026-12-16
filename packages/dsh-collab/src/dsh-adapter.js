@@ -1,9 +1,10 @@
 import { freezeMessage } from '@deepseek-ai/dsh-llm';
 import { LocalChildModel, LOCAL_CHILD_PROVIDER } from './local-child-model.js';
 
-export function createDshBackend(ctx, manager, { childPreset = 'standard', localChildModel } = {}) {
+export function createDshBackend(ctx, manager, { childPreset = 'standard', localChildModel, childReasoningEffort = undefined } = {}) {
   const history = new WeakMap();
   const localRoute = localChildModel && Object.freeze({ provider: LOCAL_CHILD_PROVIDER, model: localChildModel.model });
+  const childEffort = typeof childReasoningEffort === 'string' && childReasoningEffort.trim() ? childReasoningEffort.trim() : undefined;
   if (localRoute) ctx.llm.registerAdapter([localRoute.provider], new LocalChildModel(localChildModel));
   async function seen(agent) {
     if (history.has(agent.session)) return history.get(agent.session);
@@ -58,8 +59,12 @@ export function createDshBackend(ctx, manager, { childPreset = 'standard', local
       const subagents = parent.ctx.get('subagents') ?? ctx.subagents;
       const cwd = parent.session?.header?.cwd;
       const limit = Number.isSafeInteger(maxOutputTokens) && maxOutputTokens > 0 ? { maxTokens: maxOutputTokens } : undefined;
-      // A paid child inherits the live model route, but always receives the host's output cap.
-      const agentOptions = paid === true ? limit : { ...localRoute, ...limit, reasoningEffort: 'off', temperature: 0 };
+      // A paid child inherits the live model route and always receives the
+      // host's output cap. The optional childReasoningEffort only changes the
+      // reasoning tier of the same paid model; it never switches provider/model.
+      const agentOptions = paid === true
+        ? (childEffort ? { ...(limit ?? {}), reasoningEffort: childEffort } : limit)
+        : { ...localRoute, ...limit, reasoningEffort: 'off', temperature: 0 };
       const activation = { provider: 'spawn', label, delivery: 'caller', signal, childId };
       const request = {
         parent, agentPreset: childPreset,

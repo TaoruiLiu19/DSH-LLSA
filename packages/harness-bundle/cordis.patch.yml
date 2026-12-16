@@ -7,6 +7,7 @@
         explicitEvidenceRefs: true
         groupSectionResults: true
         groupChildResults: true
+        childReasoningEffort: off
         allowPaidManagedChildren: true
         # Declared outputs still draft in parallel through their exclusive paths.
         # General workspace writers serialize because their write sets are unknown.
